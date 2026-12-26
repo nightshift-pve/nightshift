@@ -22,6 +22,10 @@ def go(r,mode,*args):
             (w.append(v) if k=="warn" else d.__setitem__(k,v))
         if d.get("state") in("done","dead"): break
         time.sleep(.1)
+    for _ in range(200):        # it has reported "done", but is only gone a moment later
+        try: os.kill(int(open(r+"/var/lib/pve-update/work/pid").read()),0)
+        except (OSError,ValueError): break
+        time.sleep(.05)
     d["warn"]=w; d["log"]=base64.b64decode(d["log"]).decode(); return d
 def t(name,cond,d=None):
     global ok,bad
