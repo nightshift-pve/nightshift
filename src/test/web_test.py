@@ -128,8 +128,15 @@ if not KEEP:
     def klaar(k):
         for _ in range(400):
             v=api("overview",k)
-            if not v["live"] and not v["other"]: return v
+            if not v["live"] and not v["other"] and not os.path.exists(s.d+"/pve/pve-update.lock"): return v
             time.sleep(.1)
+    plain=api
+    def api(op,sess=None,/,**b):        # the background service may just be looking at a machine; then a start waits in the queue. Here it has to run now
+        for _ in range(60):
+            a=plain(op,sess,**b)
+            if op!="start" or not a.get("queued"): return a
+            plain("queue",sess,do="del",id=a["id"]); time.sleep(.5)
+        return a
     n=runs(); T("viewer may change nothing",all(api(o,PK,spec=SP("check",os=["linux"]),key="101",tag="last",on=True)["code"]==403 for o in ACTS) and runs()==n)
     nee=[("start",{"spec":SP("run",pick=["host:pve1"])}),("start",{"spec":SP("run",os=["linux","host"])}),("start",{"spec":SP("remove",pick=["101"],remove=["salt"])}),("start",{"spec":SP("run",pick=["101"],remove=["salt"])}),("stop",{"force":True}),("rollback",{"key":"101"}),("cleanup",{}),("configset",{"values":{"parallel":9}}),("plan",{"days":[1],"time":"01:00","spec":SP("run",os=["linux"])}),("plandel",{"id":0}),("tag",{"key":"101","tag":"last","on":True}),("checkmkset",{"on":True}),("notifytest",{}),("upload",{"file":"x"})]
     T("operator may not manage",all(api(o,UK,**b)["code"]==403 for o,b in nee) and runs()==n and "parallel = 9" not in open(toml).read())
