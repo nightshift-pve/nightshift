@@ -1,0 +1,63 @@
+import os; os.environ.setdefault("PVU_LANG","nl")
+import sys,os,re,json
+H=os.path.dirname(os.path.abspath(__file__)); src=open(H+"/agent_test.py").read().split('print("enterprise-repo")')[0].replace("/roots","/roots-x")
+exec(compile(src,"agent_test","exec"))
+from concurrent.futures import ThreadPoolExecutor
+A,B,Z="sha256:"+"a"*64,"sha256:"+"b"*64,"sha256:"+"c"*64
+def dk(name,cs,files=True,**k):
+    r=mk(name,{"docker":dict({"c":cs,"reg":{}},**k)}); w=r+"/stack"; os.makedirs(w+"/sub dir")
+    for c in cs:
+        if c.get("proj"): c.setdefault("wd",w+"/sub dir"); c.setdefault("files",w+"/sub dir/compose.yml"+","+w+"/override.yml")
+    if files: open(w+"/sub dir/compose.yml","w").close(); open(w+"/override.yml","w").close()
+    json.dump({"docker":dict({"c":cs,"reg":{}},**k)},open(r+"/state.json","w")); return r
+def C(n,img="app:latest",proj="web",iid=A,**k): return dict(id=n+"1",name=n,img=img,iid=iid,proj=proj,svc=n if proj else "",**k)
+st=lambda r:{c["name"]:c for c in json.load(open(r+"/state.json"))["docker"]["c"]}
+lc=lambda r:json.load(open(r+"/state.json"))["docker"]["loc"]
+calls=lambda r:open(r+"/calls").read()
+X="extras=docker,snap,flatpak"
+def a1():
+    r=dk("gewoon",[C("app"),C("db","pg:17",iid=Z)],reg={"app:latest":B,"pg:17":Z}); d=go(r,"check",X); t("check counts a new image, pulls nothing",d["extra"]=="1" and "1 Docker" in d["msg"] and " pull " not in calls(r) and st(r)["app"]["iid"]==A,d)
+    d=go(r,"update",X); s=st(r); t("only the changed service renewed",d["result"]=="ok" and s["app"]["iid"]==B and s["db"].get("ups",0)==0 and "1 Docker" in d["msg"],d)
+    up=[l for l in calls(r).splitlines() if "compose" in l and " up -d" in l]; t("compose files in the right order, no build or pull",len(up)==1 and up[0].index("compose.yml")<up[0].index("override.yml") and "--no-build" in up[0] and "--pull never" in up[0],"\n".join(up))
+    t("previous image kept",lc(r).get("pve-update-vorige:"+"a"*12)==A,d); d=go(r,"update",X); t("second time nothing",d["result"]=="uptodate",d)
+    r=dk("uit",[C("app")],reg={"app:latest":B}); d=go(r,"update"); t("without --extras: Docker untouched",not any(x in calls(r) for x in (" pull "," up -d"," prune","docker rmi")),d); d=go(r,"check"); t("check points to --extras",W(d,"--extras docker"),d)
+    r=dk("host",[C("app")],reg={"app:latest":B}); d=go(r,"update",X,"role=host"); t("never on a Proxmox host"," pull" not in calls(r),d)
+def a2():
+    for soort in("stuk","ziek","lus"):
+        r=dk(soort,[C("app")],reg={"app:latest":B},**{soort:[B]}); d=go(r,"update",X); t(f"new version {soort}: previous one back",st(r)["app"]["iid"]==A and st(r)["app"]["st"]=="running" and W(d,"vorige versie draait weer") and d.get("health")!="bad" and d["result"]=="uptodate",d)
+    n=st(r)["app"]["ups"]; d=go(r,"update",X); t("broken version not tried again",st(r)["app"]["ups"]==n and W(d,"wacht op een nieuwere"),d)
+    x=json.load(open(r+"/state.json")); x["docker"]["reg"]["app:latest"]=Z; json.dump(x,open(r+"/state.json","w")); d=go(r,"update",X); t("a newer version after that is",st(r)["app"]["iid"]==Z,d)
+    r=dk("beide",[C("app")],reg={"app:latest":B},stuk=[A,B]); d=go(r,"update",X); t("previous version broken too: look into it",d.get("health")=="bad" and W(d,"ook niet met de vorige"),d)
+def a3():
+    r=dk("vpn",[C("gluetun","vpn:1"),C("qbit","qb:1",iid=Z,net="container:gluetun1",via="gluetun"),C("los","l:1",proj="",iid=Z,net="container:gluetun1")],reg={"vpn:1":B}); d=go(r,"update",X)
+    t("container behind a VPN renewed along with it",st(r)["qbit"]["net"]=="container:gluetun1n" and st(r)["qbit"]["ups"]==1 and W(d,"Docker-container los"),d)
+    r=dk("portainer",[C("app")],files=False,reg={"app:latest":B}); d=go(r,"update",X); t("compose file elsewhere: report",st(r)["app"]["iid"]==A and W(d,"Portainer"),d)
+    r=dk("vars",[C("app")],reg={"app:latest":B},unset=["web"],nieuwehash="anders"); d=go(r,"update",X); t("missing variables: do not touch",st(r)["app"]["iid"]==A and W(d,"variabelen"),d)
+    r=dk("vars2",[C("app")],reg={"app:latest":B},unset=["web"]); d=go(r,"update",X); t("empty variable that was always empty: fine",st(r)["app"]["iid"]==B,d)
+def a6():
+    r=dk("wees",[C("foutpagina","nginx:1",proj="tunnel",kwijt=1),C("tunnel","p:1",proj="tunnel")],reg={"nginx:1":B,"p:1":B}); d=go(r,"check",X); t("orphan: check only counts what is possible",d["extra"]=="1" and W(d,"docker rm -f foutpagina"),d)
+    open(r+"/var/lib/pve-update/docker-bad","w").write("p:1|"+B+"\n"); d=go(r,"update",X); s=st(r)
+    t("orphan: rest of the project simply updated",d["result"]=="ok" and s["tunnel"]["iid"]==B and s["foutpagina"]["iid"]==A and s["foutpagina"].get("ups",0)==0 and d.get("health")!="bad" and "pull -q nginx" not in calls(r) and W(d,"service 'foutpagina'"),d)
+    t("wrongly rejected version gets another chance",not os.path.exists(r+"/var/lib/pve-update/docker-bad"),d)
+    r=dk("compose-stuk",[C("app")],reg={"app:latest":B},upfout=1); d=go(r,"update",X); t("compose refuses: nothing rejected, keeps running",st(r)["app"]["iid"]==A and lc(r)["app:latest"]==A and W(d,"alles draait nog") and W(d,"poort bezet") and d.get("health")!="bad" and not open(r+"/var/lib/pve-update/docker-fout").read(),d)
+    x=json.load(open(r+"/state.json")); x["docker"]["upfout"]=0; json.dump(x,open(r+"/state.json","w")); d=go(r,"update",X); t("after that simply updated",st(r)["app"]["iid"]==B,d)
+    r=dk("prof",[C("app"),C("extra","x:1",profiel=1)],reg={"app:latest":B,"x:1":B}); d=go(r,"update",X); t("service behind a profile comes along",st(r)["extra"]["iid"]==B and st(r)["app"]["iid"]==B and not d["warn"],d)
+    W2="/tweede.yml"; r=dk("sets",[C("app",**{"in":"compose.yml"}),C("los","l:1",**{"in":"tweede.yml"})],reg={"app:latest":B,"l:1":B}); w=r+"/stack"; open(w+W2,"w").close(); x=json.load(open(r+"/state.json")); x["docker"]["c"][1]["files"]=w+W2; json.dump(x,open(r+"/state.json","w")); d=go(r,"update",X); up=[l for l in calls(r).splitlines() if " up -d" in l]
+    t("project from two sets of files: each with its own",st(r)["app"]["iid"]==B and st(r)["los"]["iid"]==B and len(up)==2 and not any("tweede" in l and "override" in l for l in up),"\n".join(up)+str(d))
+    r=dk("hernoemd",[C("app"),C("db","d:1")],reg={"app:latest":B,"d:1":B}); x=json.load(open(r+"/state.json")); x["docker"]["c"][1]["files"]=r+"/stack/oud.yml"; json.dump(x,open(r+"/state.json","w")); d=go(r,"update",X); t("old file gone: the current one of the project",st(r)["db"]["iid"]==B and not d["warn"],d)
+def a4():
+    r=dk("mix",[C("run","r:1",proj=""),C("zwerm","z:1",swarm="z"),C("nee","n:1",en="false"),C("wt","w:1",wt="false"),C("mon","m:1",mon="true"),C("pin","p@sha256:"+"d"*64),C("eigen","e:1",iid=Z,eigen=1),C("bouw","b:1",bouw=1),C("een","o:1",one="True"),C("weg","g:1")],reg={x+":1":B for x in "rznwmeogb"},pullfout=["g:1"]); d=go(r,"update",X); s=st(r)
+    t("docker run, swarm, labels, pinned version, own build",all(c["iid"]==(Z if n=="eigen" else A) for n,c in s.items()) and "pull -q b:1" not in calls(r) and W(d,"docker run") and W(d,"Swarm") and W(d,"g:1") and "pull -q e:1" not in calls(r) and "pull -q p@" not in calls(r),d)
+    d=go(dk("limiet",[C("a","a:1"),C("b","b:1")],limit=1),"update",X); t("limit of the registry",W(d,"limiet") and len(d["warn"])==1,d)
+    d=go(dk("nobuildx",[C("app")],nobuildx=1),"check",X); t("check without buildx: unknown",d.get("unknown")=="1",d)
+    r=dk("down",[C("app")],down=1); d=go(r,"update",X); t("Docker does not respond",W(d,"reageert niet"),d)
+def a5():
+    r=mk("snap",{"snap":["lxd","firefox"],"snapvast":["firefox"],"up":["a"]}); d=go(r,"check",X); t("snap: check",d["extra"]=="2",d); d=go(r,"update",X); t("snap: updated, the rest reported",d["msg"]=="1 pakketten, 1 snap" and W(d,"firefox") and not W(d,"lxd"),d)
+    r=mk("flat",{"flatpak":["org.gimp.GIMP","org.mozilla.firefox"]}); os.makedirs(r+"/var/lib/flatpak/app"); d=go(r,"update",X); t("flatpak",d["msg"].endswith("2 flatpak") and "uninstall --system --unused" in calls(r),d)
+    d=go(mk("niets",{}),"update",X); t("nothing present: no messages",d["result"]=="uptodate" and not d["warn"],d)
+def wrap(f):
+    global bad
+    try: f()
+    except Exception: import traceback; traceback.print_exc(); bad+=1
+with ThreadPoolExecutor(5) as ex: list(ex.map(wrap,[a1,a2,a3,a4,a5,a6]))
+print(ok,"passed",bad,"failed"); shutil.rmtree(T); sys.exit(bad>0)

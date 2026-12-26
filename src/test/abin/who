@@ -1,0 +1,3 @@
+#!/bin/sh
+[ -f "$PVU_ROOT/who" ] && cat "$PVU_ROOT/who"
+exit 0

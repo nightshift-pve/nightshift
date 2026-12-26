@@ -1,0 +1,2 @@
+#!/bin/sh
+rm "$PVU_FAKE/user-$1"

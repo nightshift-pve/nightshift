@@ -1,0 +1,32 @@
+name: Something went wrong
+description: An update, restart or screen did not do what you expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please remove host names, addresses and keys before you paste anything. Security problem? Use the Security tab instead.
+  - type: input
+    id: version
+    attributes:
+      label: Nightshift version
+      description: "`nightshift version`"
+    validations:
+      required: true
+  - type: input
+    id: proxmox
+    attributes:
+      label: Proxmox VE version and number of nodes
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Report of the run
+      description: "`nightshift report --full`"
+      render: text

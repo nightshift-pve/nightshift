@@ -1,0 +1,1189 @@
+# Dutch|English for web/app.js. build.py turns the page into English with it.
+Aandacht nodig|Needs attention
+Herstart nodig|Restart needed
+Updates klaar|Updates ready
+Docker-updates|Docker updates
+Agent reageert niet|Agent does not respond
+Agent staat uit|Agent is off
+Overgeslagen|Skipped
+Nog niet gecontroleerd|Not checked yet
+Up-to-date|Up to date
+Staat uit|Powered off
+Nu bezig|Busy now
+Bijwerken|Update
+Herstarten|Restart
+Controleren|Check
+Repareren|Repair
+Software verwijderen|Remove software
+Cluster|Cluster
+Patchronde|Patch round
+Planning|Schedule
+Geschiedenis|History
+Instellingen|Settings
+Toegang|Access
+Proxmox-hosts|Proxmox hosts
+Geen verbinding met de node|No connection to the node
+er ging iets mis|something went wrong
+Niet gelukt|Did not work
+Let op|Note
+Je bent afgemeld|You are signed out
+Wat je nog niet had opgeslagen, is niet bewaard.|Changes you had not saved are lost.
+Code uit je 2FA-app|Code from your 2FA app
+Herstelcode|Recovery code
+YubiKey-code|YubiKey code
+Nog één stap|One more step
+machines hebben|machines have
+Bekijken|View
+staat uit|powered off
+guest agent uit|guest agent off
+guest agent reageert niet|guest agent does not respond
+Hangt?|Stuck?
+In de rij|Waiting
+Controleer opnieuw|Check again
+Niet gecontroleerd|Not checked
+Geen reactie|No response
+Onbekend|Unknown
+, daarna herstarten|, then restart
+Acties voor|Actions for
+, met verse backup of snapshot|, with fresh backup or snapshot
+, backup te oud|, backup too old
+Geheugen|Memory
+Schijf|Disk
+Geen machines|No machines
+Keuze wissen|Clear selection
+Kiezen|Select
+Opnieuw proberen|Try again
+Stopt|Stopping
+Bezig|Busy
+Run afgebroken|Run aborted
+Bezig op|Busy on
+Instellingen kloppen niet|Settings are not valid
+Wachtrij staat stil|Queue on hold
+Patchronde staat stil|Patch round on hold
+Patchronde wacht op akkoord|Patch round awaits approval
+is offline|is offline
+nodes zijn offline|nodes are offline
+heeft aandacht nodig|needs attention
+hebben aandacht nodig|need attention
+kan worden bijgewerkt|can be updated
+kunnen worden bijgewerkt|can be updated
+moet herstarten|needs a restart
+moeten herstarten|need a restart
+met Docker-updates|with Docker updates
+niet uit te lezen|cannot be read
+nog niet gecontroleerd|not checked yet
+Niets te doen|Nothing to do
+Alles is bij|Everything is up to date
+Planning uit|Schedule off
+Planning aan, nu rustperiode|Schedule on, quiet period now
+Planning aan|Schedule on
+Planning aan,|Schedule on,
+Een controle kijkt bij alle machines en hosts en verandert daar niets aan. Dat duurt meestal een paar minuten.|A check looks at all machines and hosts and changes nothing. It usually takes a few minutes.
+Er is nog geen controle gedaan. Vraag iemand met de rol uitvoeren om er een te starten.|No check has been done yet. Ask someone with the operate role to start one.
+wat bezig is, wordt nog afgemaakt|what is running will be finished
+lijkt te hangen|seems to be stuck
+machines lijken te hangen|machines seem to be stuck
+De testgroep is klaar. De rest wacht op je akkoord.|The test group is done. The rest is waiting for your approval.
+Filter weg|Clear filter
+Allemaal kiezen|Select all
+Volgende opdracht|Next task
+Nieuwe opdracht|New task
+Alles bijwerken|Update everything
+Komt in de wachtrij.|Goes into the queue.
+Verwijderen|Remove
+Vastzetten|Pin
+Overal aanwezig|Present everywhere
+Installeren|Install
+Per machine|Per machine
+Stopt, wat bezig is wordt afgemaakt|Stopping, what is running will be finished
+Nu|Now
+wacht op zijn beurt|waiting for its turn
+Herstart|Restart
+niet nodig|not needed
+niet gevonden|not found
+Regel|Rule
+nooit samen met|never together with
+Proxmox-host|Proxmox host
+onbekend systeem|unknown system
+Machines bijwerken|Update machines
+Machines controleren|Check machines
+Herstarten wat dat nodig heeft|Restart what needs it
+Host bijwerken|Update host
+Details van de host|Host details
+machines gekozen|machines selected
+Aanpassen|Edit
+Nu uitvoeren|Run now
+Kopie maken|Duplicate
+Uitzetten|Turn off
+Aanzetten|Turn on
+Details en logboek|Details and log
+Naam in Checkmk kopiëren|Copy the Checkmk name
+Uitvoer bekijken|View output
+Herstarten, is nodig|Restart, needed
+Herstarten als het nodig is|Restart if needed
+Niet meer kiezen|Deselect
+Weer meenemen|Include again
+Uitsluiten|Exclude
+Naam kopiëren|Copy name
+Geen herstart|No restart
+en meer|and more
+nu niet te verwachten|not expected now
+machines blijven aan|machines stay on
+machine past|machine will
+machines passen|machines will
+een minuut|a minute
+een uur|an hour
+Welke software moet weg?|Which software must go?
+Niets te doen met deze keuze|Nothing to do with this selection
+Wat|What
+Software weg|Remove software
+Welke|Which
+zelf gekozen|selected by hand
+Waar|Where
+Hele cluster|Entire cluster
+Opties|Options
+Alleen beveiliging|Security only
+Eerst een snapshot|Snapshot first
+Alleen met verse backup|Only with a fresh backup
+Docker ook|Docker too
+Vanzelf terug bij problemen|Roll back on problems
+Docker, Snap en Flatpak ook|Docker, Snap and Flatpak too
+Uitgezette machines ook|Powered-off machines too
+Meer|More
+Weg|Clear
+Ander programma|Another program
+Typ een naam|Type a name
+Niets nieuws beginnen na|Start nothing new after
+Tegelijk|At once
+Ook de hosts|The hosts too
+Als laatste de hosts, één voor één|The hosts last, one by one
+De hosts, één voor één|The hosts, one by one
+, dan|, then
+machine heeft|machine has
+machine zonder verse backup blijft|machine without a fresh backup is skipped
+machines zonder verse backup blijven|machines without a fresh backup are skipped
+gekozen machine doet|selected machine is
+gekozen machines doen|selected machines are
+Begint zodra het aan de beurt is|Starts as soon as it is its turn
+Als deze opdracht aan de beurt is, wordt opnieuw bekeken welke machines het nodig hebben|When it is this task's turn, the machines that need it are determined again
+In de wachtrij zetten|Add to queue
+In de wachtrij|In the queue
+Annuleren|Cancel
+Klaar|Done
+Even geduld|One moment
+Op de achtergrond|In the background
+Sluiten|Close
+is niet gelukt|did not work
+Kijk op de node|Look on the node
+Dit duurt te lang|This takes too long
+herstart nodig|restart needed
+Wat er meegaat|What is included
+Alleen beveiligingsupdates|Security updates only
+de rest wacht, hosts gaan niet mee|the rest waits, hosts are skipped
+Ook bijwerken|Also update
+Herstarten na bijwerken|Restart after updating
+hosts nooit|hosts never
+Nooit|Never
+Als het nodig is|If needed
+Wachten als er iemand werkt|Wait while someone is working
+de herstart komt pas als niemand meer bezig is|the restart only happens when nobody is busy any more
+Hoogstens zo lang wachten|Wait at most this long
+daarna blijft de herstart staan|after that the restart stays pending
+Alleen services herstarten|Restart services only
+alleen op Linux, als dat genoeg is|Linux only, when that is enough
+daarna gaan ze weer uit|they are powered off again afterwards
+Testgroep loopt voor|Test group goes ahead by
+de rest volgt als daar alles goed ging, 0 is meteen|the rest follows if all went well there, 0 is right away
+Updates komen van|Updates come from
+Eigen WSUS|Your own WSUS
+Extra licentie accepteren|Accept extra licence
+voor updates die daarom vragen|for updates that ask for it
+Eigen opdracht|Custom command
+Draait als root op elke Linux-machine. Mislukt de eerste, dan wordt die machine overgeslagen.|Runs as root on every Linux machine. If the first one fails, that machine is skipped.
+Voor het bijwerken|Before updating
+Na het bijwerken|After updating
+Linux zonder guest agent|Linux without guest agent
+SSH-adressen|SSH addresses
+nummer = gebruiker@adres, één per regel|number = user@address, one per line
+Onderhoud|Maintenance
+Problemen oplossen|Fix problems
+Staat iets uit, dan zie je het alleen als melding als je een systeem aanwijst.|What is turned off only shows up as a note when you point at a system.
+Pakketbeheer repareren|Repair package management
+apt, dpkg en apk|apt, dpkg and apk
+Botsende pakketten oplossen|Resolve conflicting packages
+Windows Update repareren|Repair Windows Update
+leest de foutcode en herstelt stap voor stap|reads the error code and repairs step by step
+Verlopen sleutels vernieuwen|Renew expired keys
+Enterprise-repo zonder abonnement omzetten|Switch enterprise repo without subscription
+naar no-subscription|to no-subscription
+Dode repositories uitzetten|Disable dead repositories
+Opruimen|Clean up
+Ongebruikte pakketten opruimen|Clean up unused packages
+apt autoremove, uit is alleen melden|apt autoremove, off only reports
+Ruimte maken op een volle schijf|Make room on a full disk
+uit is alleen melden|off only reports
+Oude Docker-images weghalen|Remove old Docker images
+alleen op Linux, wat nergens meer bij hoort|Linux only, what no longer belongs to anything
+Vrije schijfruimte teruggeven|Give back free disk space
+aan de opslag, met fstrim|to the storage, with fstrim
+Vangnet|Safety net
+Altijd eerst een snapshot|Always take a snapshot first
+Bij problemen vanzelf terug|Roll back automatically on problems
+naar de snapshot van vlak ervoor|to the snapshot taken just before
+Eigen snapshots bewaren|Keep own snapshots
+Als een snapshot niet kan|If a snapshot is not possible
+en er ook geen verse backup is|and there is no fresh backup either
+Eerst een backup|Backup first
+Overslaan|Skip
+Toch doen|Do it anyway
+Backup is vers tot|Backup is fresh for
+Opslag voor die backup|Storage for that backup
+Tempo|Pace
+Tegelijk bijwerken|Update at once
+Tegelijk controleren|Check at once
+Grenzen|Limits
+Stoppen na mislukkingen|Stop after failures
+daarna begint er niets nieuws|nothing new starts after that
+Hoogstens zoveel pakketten weg|Remove at most this many packages
+wil een upgrade er meer verwijderen, dan gaat hij beperkt|if an upgrade wants to remove more, it goes ahead limited
+Maximale tijd per machine|Maximum time per machine
+Zo lang stil betekent: hangt|Silent this long means: stuck
+de volgende mag dan beginnen|the next one may then start
+Wachten op een lopende backup|Wait for a running backup
+Opnieuw proberen zonder antwoord|Retry without an answer
+zo vaak, met steeds iets meer tijd ertussen, 0 is niet|this often, with a little more time in between, 0 is never
+Algemeen|General
+Taal|Language
+Taal / Language|Language / Taal
+voor de webinterface, het commando en alle berichten|for the web interface, the command and all messages
+Melding|Notification
+een schema dat niet kon beginnen altijd|always for a schedule that could not start
+Na bijwerken|After updating
+Bij problemen|On problems
+Altijd|Always
+Bewaren|Keep
+Geschiedenis bewaren|Keep history
+uitgesloten|excluded
+testgroep, als eerste|test group, goes first
+belangrijk, na de gewone machines|important, after the regular machines
+als laatste|goes last
+altijd eerst een snapshot|always a snapshot first
+Elke dag|Every day
+hosts gaan dan niet mee|hosts are skipped then
+de rest blijft staan|the rest is left alone
+docker, snap en flatpak|docker, snap and flatpak
+Docker, Snap en Flatpak|Docker, Snap and Flatpak
+niets nieuws na|nothing new after
+Nieuw schema|New schedule
+Schema aanpassen|Edit schedule
+Wat doen|What to do
+Wanneer|When
+Welke machines|Which machines
+Alles|All
+Niets|None
+Uit|Off
+Gepland|Planned
+Staat stil|On hold
+Wacht op akkoord|Awaits approval
+Gepauzeerd|Paused
+Ging mis|Went wrong
+Niet alles op tijd|Not everything in time
+Leeg|Empty
+Machines waar het mis mag gaan|Machines where things may go wrong
+Alles wat je niet apart zet|Everything you do not set apart
+Pas als de rest goed ging|Only if the rest went well
+Als laatste, één voor één|Last, one by one
+niets te doen|nothing to do
+machine ging|machine went
+machines gingen|machines went
+Eerder gestopt|Stopped early
+machine kwam|machine did
+machines kwamen|machines did
+Alles ging goed|All went well
+Hosts doen niet mee|Hosts are not included
+Nog niemand ingedeeld|No machines yet
+Voorbeeld|Preview
+Zo loopt het weekend|How the weekend goes
+, herstart|, restart
+Stand|Status
+Hervatten|Resume
+Pauzeren|Pause
+Ander weekend|Another weekend
+Deze maand overslaan|Skip this month
+Overslaan ongedaan maken|Undo skipping
+Machines indelen|Group machines
+Vorige ronde|Previous round
+Welk weekend|Which weekend
+van de maand|of the month
+Eerste|First
+Tweede|Second
+Derde|Third
+Vierde|Fourth
+Laatste|Last
+Begint op zaterdag|Starts on Saturday
+Niets nieuws meer na|Nothing new after
+op zondag, wat bezig is wordt afgemaakt|on Sunday, what is running will be finished
+Testgroep eerder|Test group earlier
+Hoe|How
+Akkoord vragen na de testgroep|Ask for approval after the test group
+anders gaat het vanzelf door als alles goed ging|otherwise it continues by itself if all went well
+Proxmox-hosts ook|Proxmox hosts too
+als laatste, herstarten start je daarna zelf|last, you start the restarts yourself afterwards
+stel eerst een adres in bij Instellingen, Algemeen|first set an address under Settings, General
+Na afloop|When finished
+Na elke golf|After each wave
+na afloop|when finished
+na elke golf|after each wave
+Gewoon|Regular
+Belangrijk|Important
+Niet mee|Excluded
+Opslaan|Save
+deze node|this node
+Hierna|Up next
+Rustperiode|Quiet period
+Nu rust|Quiet now
+Ingesteld|Set
+Vaste regels|Fixed rules
+Vandaag|Today
+Niets meer|Nothing more
+Alle schema's|All schedules
+Aan|On
+Schema aan|Schedule on
+Acties voor dit schema|Actions for this schedule
+Mislukt of nakijken|Failed or needs checking
+Niet begonnen|Not started
+Goed|Good
+Zonder controles|Without checks
+Mailadres|Mail address
+https://…/kanaal|https://…/channel
+Adres van het ntfy-kanaal|Address of the ntfy channel
+Adres van de webhook|Webhook address
+Niet|Off
+Altijd een snapshot|Always a snapshot
+Niet ingesteld|Not set
+na bijwerken|after updating
+bij problemen|on problems
+, altijd|, always
+alleen root@pam kan dit aanpassen|only root@pam can change this
+Gelden voor de webinterface, de planning en de CLI.|Apply to the web interface, the schedule and the CLI.
+Aanpassen kan alleen met de rol beheer.|Only the admin role can change them.
+Geldt voor|Applies to
+alle nodes samen|all nodes together
+gaat voor op het cluster|takes precedence over the cluster
+Eigen waarden|Own values
+Aangepast|Changed
+het cluster|the cluster
+Deze node volgt het cluster.|This node follows the cluster.
+Alles staat op de standaard.|Everything is at its default.
+Overal|Everywhere
+Wat er op de machines staat, en wat ermee moet gebeuren bij het bijwerken.|What is installed on the machines, and what should happen to it when updating.
+Programma's|Programs
+Met alle onderdelen|Including all components
+Wat het doet|What it does
+wordt geïnstalleerd waar het ontbreekt|is installed where it is missing
+je ziet het als het ergens ontbreekt|you will see it when it is missing somewhere
+Ontbrekende installeren|Install missing
+alleen op Linux|Linux only
+Ontbrekende software installeren|Install missing software
+Alle machines|All machines
+Nog geen software met deze regel. Zoek een programma en kies wat ermee moet gebeuren.|No software with this rule yet. Find a program and choose what should happen to it.
+Geen software gevonden.|No software found.
+Agent gevonden|Agent found
+Geen agent|No agent
+Doorgeven aan|Reporting on
+elke machine apart|each machine separately
+Doorgeven uit|Reporting off
+Checkmk krijgt nog niets|Checkmk gets nothing yet
+Ophalen|Collection
+begint na aanzetten|starts after turning on
+Wordt opgehaald|Being collected
+Niet meer opgehaald|No longer collected
+Nog niet opgehaald|Not collected yet
+Nog geen controle|No check yet
+niets om door te geven|nothing to report
+Controle te oud|Check too old
+Gegevens zijn vers|Data is fresh
+Geen controle gepland|No check scheduled
+de gegevens raken verouderd|the data will get outdated
+geef ze een eigen naam|give them their own name
+Namen zijn uniek|Names are unique
+volgens de vaste regel|following the fixed rule
+Tonen|Show
+geen backup|no backup
+Deze naam komt vaker voor|This name occurs more than once
+Niet doorgegeven|Not reported
+Vraagt aandacht|Needs attention
+Bijna klaar|Almost there
+Werkt|Working
+Eigen naam|Own name
+Wanneer een melding|When to alert
+WARN vanaf zoveel|WARN from this many
+WARN vanaf zoveel updates|WARN from this many updates
+geeft WARN|gives WARN
+Herstart nodig geeft WARN|Restart needed gives WARN
+Oude backup|Old backup
+WARN na, geen backup is CRIT|WARN after, no backup is CRIT
+Backup geeft WARN na|Backup gives WARN after
+Oude controle|Old check
+UNKNOWN na|UNKNOWN after
+Oude controle geeft UNKNOWN na|Old check gives UNKNOWN after
+Niet uit te lezen|Cannot be read
+geeft UNKNOWN|gives UNKNOWN
+Niet uit te lezen geeft UNKNOWN|Cannot be read gives UNKNOWN
+Uitgezette machines|Powered-off machines
+ook doorgeven|also report
+Uitgezette machines ook doorgeven|Also report powered-off machines
+Vaste regel voor namen|Fixed rule for names
+Kleine letters|Lower case
+Naam in kleine letters|Name in lower case
+in kleine letters|in lower case
+Geen machines met deze status.|No machines with this status.
+Overzicht en geschiedenis|Overview and history
+Controleren, bijwerken en herstarten|Check, update and restart
+Hosts bijwerken|Update hosts
+Terugzetten en software verwijderen|Restore and remove software
+Planning, instellingen en Checkmk|Schedule, settings and Checkmk
+Wie erin mag en wat er gebeurd is.|Who has access and what has happened.
+Jij|You
+Je kunt alles bekijken.|You can view everything.
+Je kunt controleren, bijwerken en herstarten.|You can check, update and restart.
+Je kunt alles.|You can do everything.
+Webinterface|Web interface
+Wie erin mag|Who has access
+Wat mag een rol|What a role may do
+Kijken|View
+Uitvoeren|Operate
+Beheer|Admin
+Nu aangemeld|Signed in now
+Logboek|Log
+Geweigerd of mislukt|Refused or failed
+Precies wat Checkmk krijgt|Exactly what Checkmk receives
+Deze machine wordt nu niet doorgegeven|This machine is not reported now
+Software vastzetten|Pin software
+Software die er moet zijn|Software that must be present
+Opdracht voor het bijwerken|Command before updating
+Opdracht na het bijwerken|Command after updating
+Alleen voor deze machine|For this machine only
+namen, met een komma ertussen|names, separated by commas
+Bijwerken met Docker|Update with Docker
+Van deze run is geen logboek bewaard.|No log was kept of this run.
+container met een nieuwe versie|container with a new version
+containers met een nieuwe versie|containers with a new version
+, herstart nodig|, restart needed
+Ter informatie|For your information
+nog niet bekend|not known yet
+geen backup gevonden|no backup found
+Snapshot van voor de update|Snapshot from before the update
+nieuwe versie|new version
+zelf opnieuw aanmaken|recreate it yourself
+stopt als het hier misgaat|stops if it goes wrong here
+in de patchronde|in the patch round
+één voor één, na de rest|one by one, after the rest
+programma's|programs
+Eerder|Earlier
+Terugzetten|Restore
+Akkoord gegeven|Approved
+Wordt opnieuw geprobeerd|Trying again
+De testgroep begint|The test group is starting
+Patchronde gepauzeerd|Patch round paused
+Patchronde hervat|Patch round resumed
+Gaat toch door|Goes ahead after all
+Toch doorgaan?|Continue anyway?
+Wat misging blijft zoals het is. De andere machines worden gewoon bijgewerkt, ook als die hetzelfde probleem krijgen.|What went wrong stays as it is. The other machines are updated as planned, even if they run into the same problem.
+Doorgaan|Continue
+De patchronde gaat verder|The patch round continues
+nu gekozen|selected now
+Verplaatst|Moved
+Patchronde aanzetten?|Turn on the patch round?
+De patchronde staat aan|The patch round is on
+Patchronde uitzetten?|Turn off the patch round?
+Er gaat dan niets meer vanzelf. Je instellingen en de indeling blijven bewaard.|Nothing will happen by itself any more. Your settings and groups are kept.
+De patchronde staat uit|The patch round is off
+Bezig met opslaan|Saving
+Indeling opgeslagen|Groups saved
+Gekopieerd|Copied
+Kopiëren lukt niet in deze browser|Copying does not work in this browser
+De wachtrij gaat verder|The queue continues
+Uit de wachtrij|Remove from queue
+Staat vooraan|First in line
+Er begint niets nieuws meer|Nothing new will start
+Run vrijgeven?|Release the run?
+Meteen stoppen?|Stop right now?
+Machines die nu bezig zijn, maken hun update zelf af. Zet ze niet uit en kijk ze daarna na.|Machines that are busy now finish their update by themselves. Do not power them off and check them afterwards.
+Vrijgeven|Release
+Meteen stoppen|Stop right now
+Vrijgegeven|Released
+Gestopt|Stopped
+Opruimen?|Clean up?
+Oude snapshots die Nightshift zelf maakte en oude logs gaan weg, volgens de bewaartermijn in de instellingen.|Old snapshots that Nightshift made itself and old logs are removed, according to the retention in the settings.
+Dit is geen nightshift|This is not nightshift
+Let op: dit is een oudere versie.|Note: this is an older version.
+De webinterface start opnieuw en je meldt je daarna weer aan. Plaats alleen een bestand dat je vertrouwt, het krijgt alle rechten op deze node.|The web interface restarts and you sign in again afterwards. Only install a file you trust, it gets full rights on this node.
+Plaatsen|Install
+Overgenomen|Applied
+Nog niet opgeslagen. Kijk of de namen kloppen en kies Opslaan.|Not saved yet. Check the names and choose Save.
+Hier staan geen hostnamen in|There are no host names in this
+Schema opgeslagen|Schedule saved
+Schema verwijderen?|Remove schedule?
+Schema verwijderd|Schedule removed
+Schema staat uit|Schedule is off
+Schema staat aan|Schedule is on
+Vul een begin en een eind in|Enter a start and an end
+Rustperiode opgeslagen|Quiet period saved
+Rustperiode staat uit|Quiet period is off
+Opgeslagen|Saved
+Checkmk staat aan|Checkmk is on
+Checkmk staat uit|Checkmk is off
+Je bent afgemeld.|You are signed out.
+Afmelden zonder opslaan?|Sign out without saving?
+wijziging is|change is
+wijzigingen zijn|changes are
+Afmelden|Sign out
+Vul een getal in|Enter a number
+Kies 0 tot en met 14 dagen|Choose 0 to 14 days
+Dat is geen naam van software|That is not a software name
+Zet {name} of {number} in de regel, anders heet alles hetzelfde|Put {name} or {number} in the rule, otherwise everything gets the same name
+Geen goed antwoord van de node (|No proper answer from the node (
+). Zit er een proxy tussen?|). Is there a proxy in between?
+Melding sluiten|Close message
+Versie|Version
+staat erop. Meld je opnieuw aan.|is installed. Sign in again.
+Meld je aan met je Proxmox-account|Sign in with your Proxmox account
+Gebruiker|User
+Wachtwoord|Password
+Aanmelden|Sign in
+Nog één stap: je account heeft 2FA in Proxmox|One more step: your account uses 2FA in Proxmox
+Terug|Back
+is klaar|is done
+aandacht nodig|attention
+gedaan|done
+in Docker|in Docker
+min aan|min up
+uur aan|hours up
+dagen aan|days up
+uur|h
+Hier staat niets wat past bij je keuze.|Nothing here matches your selection.
+van|of
+klaar|done
+Zoeken|Search
+Zoek op naam, nummer of systeem|Search by name, number or system
+op|on
+, gecontroleerd|, checked
+Alles controleren|Check everything
+Er klopt iets niet in de instellingen, zolang wordt er niets bijgewerkt:|Something is wrong in the settings, nothing is updated until it is fixed:
+Eerst kijken wat er klaarstaat|First see what is waiting
+Nu alles controleren|Check everything now
+Stoppen|Stop
+, door|, by
+. Volgen kan op die node.|. You can follow it on that node.
+Daarna|Up next
+Wacht op jou:|Waiting for you:
+Als eerste|Move to front
+Bij|For
+is nog niet bekend of het Linux of Windows is, controleer opnieuw|it is not known yet whether it is Linux or Windows, check again
+Of klik op machines om zelf te kiezen|Or click machines to select them yourself
+nog niet opgeslagen|not saved yet
+Ongedaan maken|Undo
+Wissen|Clear
+, daarna nog|, then
+dagen geleden|days ago
+, waarvan|, of which
+beveiliging|security
+geen,|none,
+gewone wachten|regular waiting
+met nieuwe versie|with a new version
+zelf bijwerken|to update yourself
+onbekend|unknown
+, alles bij|, all up to date
+en|and
+meer|more
+en nog|and
+om|at
+Bijwerken (|Update (
+Bijwerken met Docker (|Update with Docker (
+geen eindtijd|no end time
+Ongeveer|About
+klaar rond|done around
+niet meer|not make it
+voor de eindtijd|before the end time
+Naam van het programma|Name of the program
+In deze volgorde|In this order
+Eerst de testgroep, de andere machines mogen pas na|First the test group, the other machines only after
+als daar alles goed ging|if all went well there
+Verdwijnt er bij een machine ook iets anders, dan gebeurt daar niets|If something else would disappear on a machine as well, nothing happens there
+Windows wordt helemaal nagelopen en daarna bijgewerkt, dat kan een paar uur duren|Windows is checked completely and then updated, this can take a few hours
+Dubbele machines gaan nooit samen:|Redundant machines never go together:
+wacht op|waits for
+een probleem en|a problem and
+niet mee, daar is dit niet nodig of mogelijk|skipped, it is not needed or possible there
+Er verandert niets op de machines|Nothing changes on the machines
+Na|After
+mislukkingen begint er niets nieuws meer|failures nothing new starts
+Hosts worden niet herstart, dat start je daarna zelf|Hosts are not restarted, you start that yourself afterwards
+is gestart|started
+wordt geplaatst|is being installed
+Dit duurt een paar seconden.|This takes a few seconds.
+Ververs de pagina, of kijk op de node met: update web|Refresh the page, or look on the node with: update web
+Gemaakt met de CLI:|Made with the CLI:
+Hoe laat|What time
+wat bezig is, wordt afgemaakt|what is running will be finished
+, eenheid|, unit
+tot ongeveer|until about
+niet aan de beurt|not get a turn
+verwacht|expected
+Golf|Wave
+Nu doen|Do it now
+Herstart aan het eind|Restart at the end
+tot|to
+Zet je dit aan, dan wordt elke maand in één weekend alles bijgewerkt. Eerst een testgroep, dan pas de rest. Hiernaast zie je hoe het eerstvolgende weekend zou lopen.|Turn this on and everything is updated in one weekend each month. First a test group, only then the rest. The next weekend is shown here as an example.
+testgroep, vanaf|test group, from
+De patchronde loopt vanaf|The patch round runs from
+. Instellen en starten doe je daar.|. Set it up and start it there.
+Kies wie bij de testgroep hoort en wat belangrijk is. Nightshift doet een voorstel op naam.|Choose what belongs to the test group and what is important. Nightshift suggests groups by name.
+Indelen|Group
+, klaar|, done
+De patchronde staat stil|The patch round is on hold
+. Er wordt niets meer bijgewerkt tot jij kiest.|. Nothing more is updated until you choose.
+Toch doorgaan|Continue anyway
+De testgroep is klaar|The test group is done
+Geef je akkoord, dan gaat de rest|Once you approve, the rest continues
+Akkoord|Approve
+Het is nu rustperiode|It is a quiet period now
+De patchronde wacht tot die voorbij is. Je stelt de rustperiode in bij Planning.|The patch round waits until it is over. You set the quiet period under Schedule.
+Er is nog geen testgroep|There is no test group yet
+Alles gaat dan in één keer. Kies een paar machines die even stuk mogen zijn.|Everything then goes in one go. Choose a few machines that may be broken for a while.
+Van|From
+dagen|days
+Dit wordt bewaard als tag in Proxmox. Hosts gaan altijd als laatste.|This is stored as a tag in Proxmox. Hosts always go last.
+Zoek een machine|Find a machine
+Voorstel op naam|Suggest by name
+Niets gevonden|Nothing found
+Wat er vanzelf gebeurt, vanaf|What happens by itself, from
+Er staat de komende week niets gepland.|Nothing is planned for the coming week.
+Schema's doen dan alleen controles, bijvoorbeeld in een vakantie. Zelf starten kan altijd.|Schedules then only run checks, for example during a holiday. You can always start things yourself.
+Tot en met|Up to and including
+Nog geen. Je stelt ze in bij een machine, onder Details.|None yet. You set them on a machine, under Details.
+Komende week|Coming week
+Nog geen schema's. Met een dagelijkse controle blijven het overzicht en Checkmk actueel.|No schedules yet. A daily check keeps the overview and Checkmk current.
+Elke dag controleren|Check every day
+aan|on
+Er staat ook een met de hand aangepaste timer in systemd. Die blijft zoals hij is.|There is also a hand-edited timer in systemd. It stays as it is.
+Alle runs vanaf deze node, ook die van de planning en de CLI. Ze worden|All runs from this node, including those of the schedule and the CLI. They are kept for
+bewaard.|.
+Nog geen runs. Alles wat je start, vind je hier terug.|No runs yet. Everything you start shows up here.
+loopt nu|running
+in orde|all good
+Alleen controles tot nu toe.|Only checks so far.
+. Gestart door|. Started by
+, duurde|, took
+. Gestopt:|. Stopped:
+geen|none
+, met|, with
+Backup tot|Backup up to
+aangepast|changed
+Alleen|Only
+Terug naar|Back to
+nergens gezien|not seen anywhere
+Nu verwijderen|Remove now
+via je lijst|through your list
+hoort bij het systeem|part of the system
+gaat eraf bij elke keer bijwerken|is removed at every update
+blijft op de versie die er nu staat|stays at the version installed now
+Zoek een programma|Find a program
+Op|On
+Alles tonen|Show all
+Nog niets bekend. Na de eerste controle staat hier wat er op de machines staat.|Nothing known yet. After the first check this shows what is installed on the machines.
+Niets gevonden voor|Nothing found for
+Gezien op|Seen on
+, voor het laatst|, last
+. Windows-programma's zijn te verwijderen als ze dat zelf stil kunnen.|. Windows programs can be removed if they support a silent uninstall.
+minuten geleden|minutes ago
+installeer de Checkmk-agent op|install the Checkmk agent on
+dit cluster loopt via|this cluster runs through
+laatst|last
+gecontroleerd|checked
+dubbele namen|duplicate names
+met een eigen naam|with their own name
+Doorgeven aan Checkmk|Report to Checkmk
+Plannen|Planning
+via de eigen agent|through its own agent
+Naam in Checkmk van|Name in Checkmk of
+Terug naar de vaste regel|Back to the fixed rule
+, niet doorgegeven|, not reported
+was|was
+Updates, herstarts en backups van elke machine als eigen services.|Updates, restarts and backups of each machine as separate services.
+Namen vergelijken|Compare names
+Vaste regel voor de naam|Fixed rule for the name
+wordt|becomes
+{name} en {number} worden ingevuld.|{name} and {number} are filled in.
+Zoek op naam, nummer of naam in Checkmk|Search by name, number or name in Checkmk
+volgt een patroon:|follows a pattern:
+. Ook voor alle andere machines gebruiken?|. Use it for all other machines too?
+Nee|No
+Voor alle machines|For all machines
+Pas de naam in de rij aan, of zet overal het machinenummer erachter.|Change the name in the row, or add the machine number to all of them.
+Nummer toevoegen|Add number
+Naam in Checkmk|Name in Checkmk
+Adres|Address
+Adres kopiëren|Copy address
+Draait sinds|Running since
+Afmelden na|Sign out after
+minuten niets doen|minutes idle
+Nieuwe versie plaatsen|Install new version
+Kies het bestand nightshift. Instellingen en planning blijven staan.|Choose the file nightshift. Settings and schedule are kept.
+In orde|All good
+. Dat werkt meteen.|. It works right away.
+ja|yes
+nee|no
+sinds|since
+dit ben jij|this is you
+vanaf|from
+Plak de hostnamen uit Checkmk. Wat bij elkaar hoort, wordt vanzelf gekoppeld.|Paste the host names from Checkmk. What belongs together is matched by itself.
+Op de Checkmk-server, als site-gebruiker|On the Checkmk server, as the site user
+Kopiëren|Copy
+Hostnamen uit Checkmk|Host names from Checkmk
+Eén naam per regel|One name per line
+Vergelijken|Compare
+machines gevonden|machines found
+Overnemen|Apply
+De vaste regel wordt|The fixed rule becomes
+en past bij|and matches
+De vaste regel past bij|The fixed rule matches
+en blijft zoals hij is.|and stays as it is.
+Lijkt erop, klik aan wat klopt|Looks similar, click what is right
+al gekozen bij een andere|already chosen for another one
+Krijgt een eigen naam|Gets its own name
+Nog niet in Checkmk|Not in Checkmk yet
+Namen kopiëren|Copy names
+Maak ze in Checkmk aan met precies deze naam en draai daar daarna een service discovery. De gegevens komen vanzelf mee via|Create them in Checkmk with exactly this name and then run a service discovery there. The data comes along by itself through
+Elke machine heet in Checkmk precies zoals Nightshift hem doorgeeft.|Every machine has exactly the name in Checkmk that Nightshift reports.
+Weer als het cluster|Same as the cluster again
+Volgt de instellingen van het cluster.|Follows the settings of the cluster.
+Iets anders instellen|Set something different
+Gecontroleerd|Checked
+Er loopt al iets, dit komt in de wachtrij.|Something is already running, this goes into the queue.
+Een host herstart je zelf in Proxmox. Verplaats eerst de machines die moeten blijven draaien.|You restart a host yourself in Proxmox. First move the machines that must keep running.
+let op|note
+de rest volgt na|the rest follows after
+gezien bij de laatste controle.|seen in the last check.
+Als|As
+Wordt niet doorgegeven.|Is not reported.
+Er wordt dit weekend niets bijgewerkt. De volgende ronde begint op|Nothing is updated this weekend. The next round starts on
+Welk weekend?|Which weekend?
+Alleen voor deze keer. Daarna geldt weer het vaste weekend.|Only this time. After that the fixed weekend applies again.
+Vanaf nu wordt elke maand alles bijgewerkt. De eerste keer op|From now on everything is updated every month. The first time on
+. Schema's die ook bijwerken, kun je beter uitzetten.|. It is better to turn off schedules that also update.
+, de testgroep|, the test group
+eerder|earlier
+. Er is nog geen testgroep, alles gaat dan in één keer|. There is no test group yet, so everything goes in one go
+is uitgesloten|is excluded
+doet weer mee|is included again
+Doe dit alleen als|Only do this if
+echt uit staat. Daarna kun je hier weer iets starten.|is really off. After that you can start things here again.
+De machine gaat terug naar de snapshot van|The machine goes back to the snapshot of
+. Alles wat daarna in|. Everything that changed in
+is veranderd, is dan weg.|after that will be lost.
+gaat uit en wordt helemaal vervangen door de nieuwste backup, van|is powered off and completely replaced by the latest backup, from
+of later. Alles van daarna is dan weg. Dit kan lang duren.|or later. Everything after that will be lost. This can take a long time.
+: aan|: on
+: uit|: off
+Van versie|From version
+naar|to
+Dit klopt niet:|This is not correct:
+. Gebruik nummer = gebruiker@adres|. Use number = user@address
+. De rest wacht op jou.|. The rest is waiting for you.
+leeg: waar de meeste ruimte is|empty: where most space is free
+0 is dezelfde avond. Geldt ook buiten de patchronde|0 is the same evening. Also applies outside the patch round
+nog niet opgeslagen en will be lost.|not saved yet and will be lost.
+is offline. Check the machines that run|is offline. Check the machines that run
+was working on.|was working on.
+de planning|the schedule
+de patchronde|the patch round
+Een host doe je zelf|You handle hosts yourself
+Niets te repareren|Nothing to repair
+Heeft dit niet|Does not have this
+Geen beveiligingsupdates|No security updates
+Zoek op naam of nummer|Search by name or number
+Zoek een machine om toe te voegen|Search for a machine to add
+Alles doet al mee|Everything is already included
+Toevoegen|Add
+Klaar met toevoegen|Done adding
+Weggehaald|Removed
+Machines|Machines
+altijd eerst een backup|always a backup first
+Altijd eerst een backup|Always make a backup first
+Altijd een backup|Always a backup
+duurt langer dan een snapshot|takes longer than a snapshot
+De tijd voor de backups zit niet in de schatting|The time for the backups is not included in the estimate
+Oude bibliotheken weghalen|Remove old libraries
+van een vorige versie, als niets ze gebruikt|from a previous version, if nothing uses them
+Beveiligingsupdates|Security updates
+Lang niet bijgewerkt|Not updated in a while
+voor het laatst helemaal bij:|last fully up to date:
+nog niet helemaal bij gezien|not seen fully up to date yet
+oude bibliotheken|old libraries
+Oude bibliotheken|Old libraries
+Van de oude bibliotheken gaat alleen weg wat niets meer gebruikt, er blijft een kopie op de machine|Of the old libraries only what nothing uses anymore is removed, a copy stays on the machine
+Alle hosts zijn klaar|All hosts are done
+Alles draait weer|Everything is running again
+Restcontainers|Leftover containers
+Geen recente backup|No recent backup
+Geen backups gevonden|No backups found
+Hosts herstarten|Restart hosts
+Host herstarten|Restart host
+Wacht|Waiting
+Machines verhuizen|Moving machines
+Start opnieuw op|Restarting
+Wordt nagekeken|Being checked
+Machines gaan terug|Moving machines back
+Hosts gaan apart|Hosts go separately
+Wijzigingen|Changes
+stopt na deze host|stops after this host
+één voor één, door|one by one, by
+, gaat als laatste|, goes last
+Deze horen bij geen enkel compose-bestand meer. Nightshift heeft gezocht of iets ze nog gebruikt.|These no longer belong to any compose file. Nightshift searched for anything that still uses them.
+Alleen de container gaat weg, de gegevens in de volumes blijven staan|Only the container is removed, the data in its volumes stays
+De instellingen worden eerst bewaard op de machine, terugzetten kan dus altijd|Its settings are saved on the machine first, so you can always put it back
+nog genoemd in|still mentioned in
+niet meer in gebruik|no longer in use
+Kan niet verhuizen|Cannot move
+Even uitzetten|Turn off briefly
+Host overslaan|Skip the host
+Even kijken wat waar past|Checking what fits where
+Alles blijft bereikbaar|Everything stays available
+de rest merkt er niets van|the rest will not notice
+De volgende host begint pas als deze weer helemaal goed draait|The next host only starts once this one is fully healthy again
+Gaat er iets mis, dan stopt het en blijven de andere hosts zoals ze zijn|If something goes wrong it stops, and the other hosts stay as they are
+machine even weg|machine briefly down
+machines even weg|machines briefly down
+hier draait Nightshift|Nightshift runs here
+machine verhuist|machine moves
+machines verhuizen|machines move
+container start|container starts
+containers starten|containers start
+zonder onderbreking|without interruption
+opnieuw op de andere host, ongeveer 20 seconden weg|again on the other host, down for about 20 seconds
+Deze pagina is bij|This page is unavailable for a few minutes during
+een paar minuten weg en gaat daarna vanzelf verder|, then it continues by itself
+Kies een host.|Choose a host.
+Zoek een pakket|Find a package
+Pakketten|Packages
+Staat klaar|Ready
+Laatste keer|Last time
+staat klaar|ready
+Machines verhuizen eerst naar een andere host en komen daarna terug.|Machines move to another host first and come back afterwards.
+Er is geen andere host om machines naartoe te verhuizen. Herstart deze host zelf in Proxmox.|There is no other host to move the machines to. Restart this host yourself in Proxmox.
+hoorde bij|was part of
+hoort nergens bij|not part of anything
+restant|leftover
+Weghalen|Remove
+Restcontainers weghalen|Remove leftover containers
+restcontainer weggehaald|leftover container removed
+restcontainers weggehaald|leftover containers removed
+De gegevens zijn bewaard|The data has been kept
+Hosts herstarten is gestart|Restarting hosts has started
+Nightshift kijkt in elke opslag waar Proxmox backups bewaart. Bij geen enkele machine is er een gevonden.|Nightshift looks in every storage where Proxmox keeps backups. None was found for any machine.
+Niet bereikbaar:|Unreachable:
+. Backups die daar staan, zijn nu niet te zien.|. Backups stored there cannot be seen right now.
+Guest agent regelen|Set up guest agent
+Agent regelen|Set up agent
+Guest agent wordt geregeld|Setting up guest agent
+Even kijken wat er nodig is|Checking what is needed
+Doet Nightshift zelf|Nightshift does this
+Uit en weer aan|Off and on again
+Meteen|Right away
+Doe ik later zelf|I will do it later
+Hier ben jij één keer nodig|Needs you once
+Proxmox geeft de agent pas door nadat de machine helemaal uit en weer aan is geweest, alleen herstarten is niet genoeg|Proxmox only connects the agent after the machine has been fully powered off and on, a restart is not enough
+Containers hebben geen agent nodig|Containers do not need an agent
+Regelen|Set up
+Netjes afsluiten|Shut down cleanly
+Hard uitzetten|Cut the power
+De stroom gaat er direct af. Wat nog niet is opgeslagen, is weg. Doe dit alleen als een machine niet meer reageert.|The power is cut right away. Anything not saved is lost. Only do this when a machine no longer responds.
+De machine sluit zelf alles af. Wat na 3 minuten nog aan staat, blijft aan en dat zie je dan.|The machine closes everything itself. Anything still running after 3 minutes stays on, and you will see it.
+turned off until the host is back, because|turned off until the host is back, because
+gaat aan|turning on
+gaat uit|turning off
+Hier is niets te doen|Nothing to do here
+Nightshift, naar het overzicht|Nightshift, to the overview
+Toegang en logboek|Access and log
+mag altijd alles|always has full access
+Rechten uit Proxmox overnemen|Use the rights from Proxmox
+Administrator wordt beheer, PVEVMAdmin uitvoeren, PVEAuditor kijken. Alleen wie ze op het hele cluster heeft.|Administrator becomes admin, PVEVMAdmin operate, PVEAuditor view. Only for people who have them on the entire cluster.
+Rechten uit Proxmox gelden nu ook hier|Rights from Proxmox now apply here too
+Alleen de groepen gelden nu nog|Only the groups apply now
+Rechten uit Proxmox niet meer overnemen?|Stop using the rights from Proxmox?
+Daarna komen alleen root@pam en de leden van de groepen er nog in. Wie er nu via Proxmox in zit, wordt meteen afgemeld.|After that only root@pam and members of the groups can get in. Anyone in here through Proxmox is signed out right away.
+Niet meer overnemen|Stop using them
+staat nog uit|is still off
+staat nog aan|is still on
+uit de groep|from the group
+uit Proxmox:|from Proxmox:
+Iemand toevoegen doe je in Proxmox, onder Datacenter, Permissions. Geef een rol op het pad / of zet iemand in een van de groepen|Add people in Proxmox, under Datacenter, Permissions. Give them a role on the path / or put them in one of the groups
+Overzicht|Overview
+Verse backup|Fresh backup
+luistert nog op poort|still listening on port
+nog gebruikt door|still used by
+Traefik stuurt er nog verkeer heen|Traefik still sends traffic to it
+Gegevens in volumes blijven staan, wat alleen in de container zelf stond gaat weg|Data in volumes stays, anything stored only inside the container itself is lost
+De instellingen worden eerst bewaard op de machine, in /var/lib/pve-update/containers|The settings are saved on the machine first, in /var/lib/pve-update/containers
+Hosts herstarten is gestopt|Restarting hosts has stopped
+De rest is niet aangeraakt|The rest was not touched
+gestopt, er ging iets mis|stopped, something went wrong
+Kan niet bij een host|Not possible on a host
+Gezien|Seen
+Mislukt|Failed
+gekozen|selected
+gevonden|found
+machine gekozen|machine selected
+Verslag niet verstuurd|Report not sent
+Alle opdrachten|All actions
+In de testgroep|Add to the test group
+Uit de testgroep|Remove from the test group
+Hard uit en aan|Force off and on
+Verslag|Report
+Meldingen|Notifications
+Versturen|Sending
+Verslag sturen naar|Send the report to
+meer adressen: met een komma ertussen|more addresses: separate them with a comma
+Mailserver|Mail server
+Verstuur via|Send through
+het mailprogramma van de Proxmox-host zelf|the Proxmox host's own mail program
+zo ingesteld in Proxmox|as set up in Proxmox
+staat niet meer in Proxmox, kies iets anders|no longer exists in Proxmox, choose something else
+Deze host|This host
+Adres van de mailserver|Address of the mail server
+Beveiliging|Encryption
+Poort|Port
+leeg is zonder aanmelden|leave empty to send without signing in
+gaat nu onversleuteld over het netwerk|now travels unencrypted over the network
+is ingesteld|is set
+nog invullen|still to be entered
+Certificaat controleren|Verify certificate
+uit alleen bij een eigen certificaat|turn off only for a self-signed certificate
+Afzender|Sender
+Laatste test is verstuurd|The last test was sent
+Laatste test is niet verstuurd|The last test was not sent
+Laatste verslag is verstuurd|The last report was sent
+Laatste verslag is niet verstuurd|The last report was not sent
+Alleen zichtbaar voor beheer.|Only visible to administrators.
+Vul een poort in, zoals 587|Enter a port, such as 587
+Testbericht|Send test
+Testbericht verstuurd|Test message sent
+smtp.bedrijf.nl|smtp.company.com
+bewaart|keeps
+de rest wacht, ook Docker, Snap, Flatpak en de hosts|everything else waits, including Docker, Snap, Flatpak and the hosts
+alleen op Linux met apt, als dat genoeg is|only on Linux with apt, if that is enough
+Draait als root op elke Linux-machine waar iets wordt bijgewerkt, hoogstens 15 minuten. Mislukt de eerste, dan wordt die machine niet bijgewerkt.|Runs as root on every Linux machine that gets an update, for 15 minutes at most. If the first one fails, that machine is not updated.
+wil een upgrade er meer verwijderen, dan gaan alleen de veilige updates door. Een host of Alpine wacht dan|if an upgrade wants to remove more, only the safe updates go ahead. A host or Alpine waits
+staat al aan bij Instellingen, geldt dus ook hier|already on in Settings, so it applies here too
+stel eerst een adres in bij Instellingen, Meldingen|set an address in Settings, Notifications first
+Geen|None
+Proxmox|Proxmox
+Test|Test
+kies Mail om een mailserver op te geven|choose Mail to set up a mail server
+start op|starting up
+controle volgt|check follows
+controle na het aanzetten|check after turning on
+Daarna volgt vanzelf een controle op updates|A check for updates follows automatically
+Wacht tot je hem vrijgeeft|Waiting for you to release it
+teruggezet {}, de planning slaat hem over|restored {}, the schedule skips it
+Vrijgeven voor de planning|Release for the schedule
+Vanzelf de volgende stap|Take the next step automatically
+Zelf opmerken en controleren|Notice and check by itself
+machines die nieuw, aangezet, teruggezet of weer bereikbaar zijn|machines that are new, turned on, restored or reachable again
+Gemiste machines inhalen|Catch up missed machines
+als ze weer kunnen, zolang het venster van die run open is|when they are available again, as long as the window of that run is open
+Teruggezet wacht op jou|Restored waits for you
+de planning slaat die machine over tot je hem vrijgeeft|the schedule skips that machine until you release it
+De dag ervoor nakijken|Check the day before
+je krijgt om 9 uur een mail met wat er in de weg staat|you get an email at 9:00 with what is in the way
+{} doet weer mee|{} is included again
+{} doen weer mee|{} are included again
+teruggezet op {}, wacht tot je hem vrijgeeft|restored on {}, waiting for you to release it
+wacht tot je hem vrijgeeft|waiting for you to release it
+vervolgcontrole|follow-up check
+inhalen|catching up
+controle voor de patchronde|check before the patch round
+, de planning slaat hem over|, the schedule skips it
+doen weer mee|are included again
+doet weer mee|is included again
+Teruggezet, de planning slaat hem over tot je hem vrijgeeft.|Restored, the schedule skips it until you release it.
+Ook controleren, bijwerken, herstarten en aan- of uitzetten.|Also check, update, restart and turn on or off.
+Ook hosts, terugzetten, software verwijderen, planning en instellingen.|Also hosts, restore, remove software, schedule and settings.
+Laat andere software meekijken en opdrachten geven.|Let other software see what is going on and give orders.
+Nieuwe sleutel|New key
+Wie een geldige sleutel heeft, kan erbij.|Whoever has a valid key can get in.
+Niemand kan erbij, ook niet met een sleutel.|Nobody can get in, not even with a key.
+API aan of uit|API on or off
+Sleutels maken en een nieuwe versie plaatsen kan hier nooit|Creating keys and placing a new version is never possible here
+Alleen vanaf je eigen netwerk, altijd versleuteld|Only from your own network, always encrypted
+In een rustperiode alleen controleren|Checks only during a rest period
+Alles staat met de naam van de sleutel in het logboek|Everything is in the log with the name of the key
+, tot en met|, valid until
+Nog niet gebruikt|Not used yet
+Terugmelden lukt niet:|Reporting fails:
+Nog geen sleutel. Geef elk programma een eigen sleutel, dan zie je wie wat deed en kun je er één intrekken.|No key yet. Give each program its own key, so you can see who did what and revoke just one.
+Zo werkt het|How it works
+Kijken wat er klaarstaat|See what is ready
+Een machine bijwerken|Update a machine
+Het antwoord bevat een opdrachtnummer. Volg het met orders, of laat Nightshift het zelf terugmelden. Dezelfde Idempotency-Key wordt maar één keer uitgevoerd.|The answer contains an order number. Follow it with orders, or let Nightshift report back. The same Idempotency-Key is only carried out once.
+Zonder velden.|Without fields.
+Geef een sleutel een adres, dan stuurt Nightshift daar een bericht naartoe zodra iets klaar of mislukt is. Lukt dat niet, dan probeert hij het een dag lang opnieuw. Elk bericht heeft een vast nummer en is ondertekend.|Give a key an address and Nightshift sends a message there as soon as something finished or failed. If that does not work, it keeps trying for a day. Every message has a fixed number and is signed.
+Liever zelf ophalen? Vraag events met after, het nummer van je laatste melding.|Prefer to fetch it yourself? Ask events with after, the number of your last event.
+Nightshift-Signature: t=<tijd>,v1=<hmac-sha256 van "tijd.bericht">|Nightshift-Signature: t=<time>,v1=<hmac-sha256 of "time.body">
+Zelf kiezen|Choose
+Zoek op naam, nummer of tag|Search by name, number or tag
+Zoek een machine of tag|Search a machine or tag
+Nog niets gekozen|Nothing chosen yet
+overal op je eigen netwerk|anywhere on your own network
+Geldig tot|Valid until
+Geldig tot en met|Valid until
+Adres voor terugmelden|Report address
+Bewaar dit nu|Save this now
+Je ziet het maar één keer. Zet het in|You only see it once. Put it in
+en nergens anders.|and nowhere else.
+Ik heb het bewaard|I have saved it
+Ondertekening van terugmeldingen|Signing key for reports
+De API staat nog uit. Zet hem aan als je zover bent.|The API is still off. Turn it on when you are ready.
+De API staat aan|The API is on
+De API staat uit|The API is off
+Proefbericht is aangekomen|Test message has arrived
+De oude sleutel van|The old key of
+werkt dan meteen niet meer.|then stops working right away.
+kan er dan meteen niet meer bij. Wat van deze sleutel in de wachtrij staat, gaat niet door.|can then no longer get in. Whatever this key has in the queue will not go ahead.
+Alles bekijken, niets veranderen.|See everything, change nothing.
+Beschrijving|Description
+Vaste grenzen|Fixed limits
+Sleutels|Keys
+, vanaf|, from
+Verlopen|Expired
+Laatst gebruikt|Last used
+, teruggemeld|, reported
+, meldt terug|, reports back
+Voorbeeld kopiëren|Copy example
+Adressen|Addresses
+Doen|Do
+"tekst"|"text"
+Terugmelden|Report back
+Vorm kopiëren|Copy format
+Naam|Name
+Mag|May
+Alle|All
+weghalen|remove
+Vanaf adres|From address
+Intrekken|Revoke
+Sleutel vernieuwen|Renew key
+Proefbericht|Test message
+Maken|Create
+Sleutel|Key
+Sleutel kopiëren|Copy key
+Ondertekening kopiëren|Copy signing key
+Sleutel aangepast|Key changed
+Sleutel vernieuwen?|Renew key?
+Vernieuwen|Renew
+Sleutel intrekken?|Revoke key?
+Sleutel ingetrokken|Key revoked
+API en sleutels|API and keys
+Wat er meegaat als een machine wordt bijgewerkt.|What is included when a machine is updated.
+Testgroep|Test group
+Een paar machines eerst, de rest later.|A few machines first, the rest later.
+Zonder guest agent|Without a guest agent
+Linux-machines die Nightshift via SSH moet bereiken.|Linux machines that Nightshift has to reach over SSH.
+Of en wanneer een machine na het bijwerken opnieuw start.|Whether and when a machine restarts after updating.
+Services|Services
+Wat er klaarstaat voor als een update misgaat.|What is ready in case an update goes wrong.
+Staat iets uit, dan zie je het alleen als melding bij de machine.|If something is off, you only see it as a note on the machine.
+Repositories|Repositories
+Wat er weg mag als het bijwerken klaar is.|What may go once updating is done.
+Pakketten en images|Packages and images
+Schijfruimte|Disk space
+Vanzelf|Automatic
+Wat Nightshift zelf doet, zonder dat je iets start.|What Nightshift does by itself, without you starting anything.
+Hoeveel er tegelijk gaat, en wanneer het moet stoppen.|How much runs at once, and when it has to stop.
+Wachten|Waiting
+Wie een verslag krijgt, en wanneer.|Who gets a report, and when.
+Taal en geschiedenis.|Language and history.
+Verbindingen|Connections
+Stand van elke machine doorgeven|Pass on the state of each machine
+Sleutels voor andere programma's|Keys for other programs
+Wie erin mag, versie en logboek|Who has access, version and log
+Nooit vanzelf|Never by itself
+Alles aan|All on
+Alles uit|All off
+Zoek een instelling|Find a setting
+Wat afwijkt van de standaard|What differs from the default
+Wat afwijkt van de standaard. Met het pijltje zet je het terug.|What differs from the default. Use the arrow to put it back.
+Niets gevonden voor {}|Nothing found for {}
+Wat je hier aanpast, geldt alleen voor|What you change here only applies to
+. De rest volgt het cluster.|. Everything else follows the cluster.
+Tegelijk per node:|At once per node:
+Resultaten:|Results:
+Versie en update|Version and update
+Wie erin mag en het logboek|Who has access, and the log
+naast de gewone pakketten|besides the regular packages
+gaan even aan en daarna weer uit|turned on briefly, then off again
+Testgroep gaat eerder|Test group goes first by
+machines met de tag canary. Geldt ook voor de patchronde, daar hoogstens 14. 0 is niet wachten|machines with the tag canary. Also applies to the patch round, where 14 is the maximum. 0 means no waiting
+als dat genoeg is, op Linux met apt|when that is enough, on Linux with apt
+terugzetten kan dan met één klik|so you can go back in one click
+maakt daarvoor altijd eerst een snapshot|always takes a snapshot first to do so
+Bijvoorbeeld omdat de opslag het niet toestaat.|For example because the storage does not allow it.
+Zonder snapshot|Without a snapshot
+als er ook geen verse backup is|if there is no recent backup either
+zo oud mag die hoogstens zijn|the oldest it may be
+als pakketten elkaar tegenhouden|when packages block each other
+van repositories|of repositories
+Backup ook zonder updates|Back up even without updates
+Backup en bijwerken|Back up and update
+Verdwenen repositories uitzetten|Disable repositories that are gone
+pas als zeker is dat die niet meer bestaat, met een kopie. Die van de distributie zelf nooit|only once it is certain they no longer exist, with a copy. Never those of the distribution itself
+Niet wachten op de testgroep|Do not wait for the test group
+mee, als daar alles goed ging|, if everything went well there
+of na 5% van de machines, als dat meer is. Daarna begint er niets nieuws|or after 5% of the machines, if that is more. Nothing new starts after that
+die bestaat niet meer en houdt apt tegen|it no longer exists and blocks apt
+moet er meer weg, dan gaan alleen de veilige updates door. Een host of Alpine wacht dan|if more must go, only the safe updates are installed. A host or Alpine waits
+daarna stopt Nightshift met die machine|after that Nightshift gives up on that machine
+Hangt na|Stuck after
+zo lang geen voortgang, dan begint de volgende|no progress for this long, then the next one starts
+daarna wordt de machine overgeslagen|after that the machine is skipped
+met steeds iets meer tijd ertussen, 0 is niet|with a little more time in between, 0 is never
+oudere verslagen en logboeken gaan weg|older reports and logs are removed
+je kunt alles bekijken|you can view everything
+je kunt controleren, bijwerken en herstarten|you can check, update and restart
+je kunt alles|you can do everything
+Afmelden gaat vanzelf na|You are signed out after
+minuten niets doen.|minutes of inactivity.
+Nieuwe versie|New version
+Kies het bestand nightshift|Choose the file nightshift
+Welke versie er draait, en een nieuwe plaatsen.|Which version is running, and installing a new one.
+Draait op|Runs on
+Sinds|Since
+Instellingen, planning en geschiedenis blijven staan. De pagina komt vanzelf terug.|Settings, schedule and history are kept. The page comes back by itself.
+Alleen root@pam kan een nieuwe versie plaatsen.|Only root@pam can install a new version.
+Uitgesloten|Excluded
+Uitgesloten, gaat nergens in mee|Excluded, left out of every task
+Uitgesloten, gaan nergens in mee|Excluded, left out of every task
+Uitgesloten: gaat in geen enkele opdracht mee, behalve als je hem hier zelf start.|Excluded: left out of every task, unless you start it here yourself.
+machine doet|machine is
+machines doen|machines are
+weer mee|included again
+gaat in geen enkele opdracht mee|left out of every task
+Er ging iets mis op deze pagina:|Something went wrong on this page:
+Melding weghalen|Dismiss
+Restcontainers weghalen (|Remove leftover containers (
+Restcontainers weghalen|Remove leftover containers
+, zo ingesteld in Proxmox|, as set up in Proxmox
+" data-t="Adres kopiëren"|" data-t="Copy address"
+Machines terugzetten|Move machines back
+ en een half| and a half
+host herstarten|host to restart
+hosts herstarten|hosts to restart
+restcontainer weghalen|leftover container to remove
+restcontainers weghalen|leftover containers to remove
+begint nu|starting now
+Laatste test is afgegeven, aankomst onbekend|Last test was handed over, delivery not confirmed
+Laatste verslag is afgegeven, aankomst onbekend|Last report was handed over, delivery not confirmed
+Testbericht afgegeven, aankomst onbekend|Test message handed over, delivery not confirmed
+Licentie|License
+Broncode|Source code

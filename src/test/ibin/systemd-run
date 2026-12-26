@@ -1,0 +1,9 @@
+#!/usr/bin/env python3
+# Nep-systemd-run: start de taak los, met alleen de opgegeven extra omgeving.
+import os,subprocess,sys
+d=os.environ["PVU_FAKE"]; a=sys.argv[1:]; i=a.index("--"); o=a[:i]; get=lambda k:[x.split("=",1)[1] for x in o if x.startswith(k+"=")]
+open(d+"/systemd-run.log","a").write(repr(a)+"\n")
+if os.path.exists(d+"/norun"): print("Failed to start transient service unit",file=sys.stderr); sys.exit(1)
+f=open(next(x for x in get("--property") if x.startswith("StandardOutput=append:")).split(":",1)[1],"a")
+e={k:v for k,v in os.environ.items() if k not in("PVU_BY","PVU_LABEL")}; e.update(x.split("=",1) for x in get("--setenv")); e["INVOCATION_ID"]="1"
+p=subprocess.Popen(a[i+1:],env=e,stdin=subprocess.DEVNULL,stdout=f,stderr=f,start_new_session=True); open(f"{d}/{get('--unit')[0]}.service.pid","w").write(str(p.pid))

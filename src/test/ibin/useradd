@@ -1,0 +1,2 @@
+#!/bin/sh
+for u; do :; done; echo "$*" > "$PVU_FAKE/user-$u"

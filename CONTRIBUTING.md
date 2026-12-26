@@ -1,0 +1,37 @@
+# Contributing
+
+Thanks for helping. Bug reports with a log are just as welcome as code.
+
+## Build and test
+
+```bash
+python3 src/build.py        # writes ./nightshift
+python3 src/test/run.py     # every test group
+python3 src/test/run.py mail api   # only groups with these words
+```
+
+The tests imitate a Proxmox cluster with its guests. They need Python 3.9+ and Node.js, and never touch a real cluster. Set `PWSH` to a PowerShell 7 binary to include the Windows groups.
+
+## How it fits together
+
+| File | What |
+|---|---|
+| `src/main.py` | command line, cluster, runs |
+| `src/agent.sh`, `src/agent.ps1` | what runs inside a guest or host |
+| `src/hosts.py`, `src/round.py`, `src/haos.py` | hosts, patch round, Home Assistant |
+| `src/web.py`, `src/web/` | web interface |
+| `src/api.py`, `src/follow.py`, `src/mail.py` | API, follow-up checks, reports |
+| `src/lang.py`, `src/lang/` | languages: every text with its translation |
+
+`build.py` joins everything into one file.
+
+## House rules
+
+- Python standard library only, valid on Python 3.9.
+- Comments, tests, commits and issues are in English.
+- Texts the user sees are written in Dutch in the source, which is the key, and translated in `src/lang/*_en.txt` as `Dutch|English`. English is what people get by default. The build stops if a translation is missing, so for a new text you add one line there.
+- `agent.ps1` stays ASCII and valid on PowerShell 5.1.
+- No names, numbers or habits of one environment in the code: recognise, do not list.
+- Every fix comes with a test that fails without it.
+
+By contributing you agree that your work is published under the AGPL-3.0-or-later.

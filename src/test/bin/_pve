@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+import sys,os,json,time,re,glob,subprocess,shutil
+F=os.environ["PVU_FAKE"]; me=os.path.basename(sys.argv[0]); a=sys.argv[1:]; node=os.environ.get("FAKE_NODE","pve1")
+H=os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+with open(F+"/calls","a") as f: f.write(f"{time.time():.2f} {node} {me} {' '.join(x if len(x)<200 else x[:60] for x in a)}\n")
+C=json.load(open(F+"/cluster.json"))
+def die(m,rc=255): print(m,file=sys.stderr); sys.exit(rc)
+def genv(root): return dict(os.environ,PVU_ROOT=root,PVU_PATH=H+("/abin:" if os.path.exists(root+"/etc/alpine-release") else "/gbin:")+"/usr/bin:/bin:/usr/sbin:/sbin",PVU_LOCKWAIT="0",PVU_SETTLE="0")
+def inroot(root,cmd,**k):
+    cmd=[c.replace("/var/lib/pve-update",root+"/var/lib/pve-update") for c in cmd]
+    if cmd[0]=="sh": cmd[0]="/bin/dash"
+    B=root+"/bootid"
+    if cmd[0]=="powershell.exe" and os.path.exists(root+"/wu.json"):   # real agent.ps1 in pwsh
+        e=dict(os.environ,ProgramFiles=root+"/Program Files",POWERSHELL_TELEMETRY_OPTOUT="1",POWERSHELL_UPDATECHECK="Off"); q=[os.environ["PWSH"],"-NoProfile","-NonInteractive"]
+        q+=cmd[cmd.index("-EncodedCommand"):] if "-EncodedCommand" in cmd else ["-File",H+"/win_mock.ps1",root]+cmd[cmd.index("-File")+2:]
+        return subprocess.run(q,env=e,**k)
+    if "apt-get install -y -o" in cmd[-1]: open(root+"/qga","w").close(); return subprocess.run(cmd,env=dict(genv(root),PATH=genv(root)["PVU_PATH"]),**k)
+    if cmd[0]=="ha": return subprocess.run([H+"/bin/_ha",root]+cmd[1:],**k)
+    if cmd[0]=="cat" and cmd[1].endswith("boot_id"): return subprocess.run(["/bin/bash","-c",f"cat {B} 2>/dev/null || echo 1"],**k)
+    if cmd[-1]=="bootid": return subprocess.run(["/bin/bash","-c",f"cat {B} 2>/dev/null || echo 0"],**k)
+    if cmd[0]=="powershell.exe": return subprocess.run([H+"/bin/_win",root]+cmd[1:],**k)
+    if "systemctl reboot" in cmd[-1]: n=int(open(B).read() or 0) if os.path.exists(B) else 0; open(B,"w").write(str(n+1)); s=json.load(open(root+"/state.json")); s["reboots"]=s.get("reboots",0)+1; s.update(s.get("naboot",{})); os.path.exists(root+"/var/run/reboot-required") and os.remove(root+"/var/run/reboot-required"); s.get("blijftuit") and open(F+"/status/"+root.rsplit("/",1)[1],"w").write("stopped"); json.dump(s,open(root+"/state.json","w")); cmd=["/bin/bash","-c","exit 0"]
+    return subprocess.run(cmd,env=genv(root),**k)
+HB=f"{F}/hosts/{node}/bootid"; hb=lambda: int(open(HB).read()) if os.path.exists(HB) else 1
+if me=="sh" and "boot_id" in a[-1]: print(hb()); sys.exit()
+if me=="sh" and "/sys/class/net" in a[-1]: print("\n".join(["lo",*C.get("nets",{}).get(node,["vmbr0"])])+"\n\nmodel name\t: "+C.get("cpus",{}).get(node,"EPYC")); sys.exit()
+if me=="sh" and "command -v ceph" in a[-1]: sys.exit(0 if "ceph" in C else 1)
+if me=="pvecm": n=len(C["nodes"]); print(f"Expected votes:   {n}\nTotal votes:      {n}\nQuorum:           {n//2+1}"); sys.exit()
+if me=="ceph":
+    fl=F+"/noout"
+    if a[:2]==["osd","dump"]: print("epoch 1\nflags sortbitwise"+(",noout" if os.path.exists(fl) else "")+"\npool 1 'x'")
+    elif a[0]=="osd": open(fl,"w").close() if a[1]=="set" else os.remove(fl)
+    else: k=F+"/cephziek"; n=int(open(k).read()) if os.path.exists(k) else 0; n and open(k,"w").write(str(n-1)); print(json.dumps({"pgmap":{"num_pgs":64,"pgs_by_state":[{"state_name":"active+clean","count":64-4*(n>0)},{"state_name":"active+undersized","count":4*(n>0)}]},"osdmap":{"num_up_osds":6,"num_in_osds":6}}))
+    sys.exit()
+if me=="systemctl":
+    if a[0]=="is-active" and a[1] in("pve-cluster","pvedaemon"): print("\n".join("failed" if x in C.get("dienststuk",{}).get(node,[]) and hb()>1 else "active" for x in a[1:]))
+    elif a[0]=="list-units": print("\n".join(x+" loaded failed failed y" for x in C.get("unitstuk",{}).get(node,[])))
+    elif a==["reboot"]:
+        aan=[c.rsplit("/",1)[1][:-5] for c in glob.glob(f"{F}/pve/nodes/{node}/*/*.conf") if open(f"{F}/status/{c.rsplit('/',1)[1][:-5]}").read()=="running"]
+        with open(F+"/reboots","a") as f: f.write(f"{node} aan={','.join(sorted(aan))} noout={int(os.path.exists(F+'/noout'))}\n")
+        if node in C.get("koppig",[]): sys.exit()
+        n1=str(hb()+1); open(HB,"w").write(n1); open(f"{F}/hosts/{node}/weg","w").write(str(C.get("wegblijven",{}).get(node,3))); os.path.exists(F+"/cephziek") or "ceph" in C and open(F+"/cephziek","w").write("3")
+        if node=="pve1": import signal; os.kill(os.getppid(),signal.SIGKILL)
+    sys.exit()
+if me=="sh": sys.exit(inroot(f"{F}/hosts/{node}",["sh"]+a).returncode)
+if me=="ssh":
+    if "beheer@10.9.9.9" in a:
+        import shlex; w=shlex.split(a[-1])
+        if w[:2]!=["sudo","-n"]: die("geen sudo")
+        sys.exit(inroot(F+"/guests/210",w[2:]).returncode)
+    i=next(i for i,x in enumerate(a) if x.startswith("root@")); ip=a[i][5:]
+    n=next((n for n,d in C["nodes"].items() if d["ip"]==ip),None)
+    if not n: die("ssh: no route")
+    w=f"{F}/hosts/{n}/weg"
+    if os.path.exists(w) and (k:=int(open(w).read())): open(w,"w").write(str(k-1)); die("ssh: connect timed out")
+    cmd=re.sub(r"PATH=\S+ ","",a[i+1]); sys.exit(subprocess.run(["/bin/bash","-c",cmd],env=dict(os.environ,FAKE_NODE=n)).returncode)
+def conf(id,sub):
+    p=f"{F}/pve/nodes/{node}/{sub}/{id}.conf"
+    if not os.path.exists(p): die(f"Configuration file 'nodes/{node}/{sub}/{id}.conf' does not exist",2)
+    return p
+st=lambda id: f"{F}/status/{id}"
+if me=="pvesh":
+    p=a[1]
+    if a[0]=="set":
+        _,_,n,sub,id,_=p.split("/"); c=f"{F}/pve/nodes/{n}/{'lxc' if sub=='lxc' else 'qemu-server'}/{id}.conf"; t=re.sub(r"(?m)^tags: .*\n","",open(c).read())
+        if a[2]=="--tags": t=f"tags: {a[3]}\n"+t
+        open(c,"w").write(t); sys.exit(0)
+    if p=="/cluster/resources" and "node" in a:
+        print(json.dumps([{"node":n,"maxcpu":C.get("cpun",{}).get(n,16),"maxmem":C.get("mem",{}).get(n,[64,8])[0]<<30,"mem":C.get("mem",{}).get(n,[64,8])[1]<<30,"uptime":864000} for n in C["nodes"]])); sys.exit()
+    if p=="/cluster/resources":
+        r=[]
+        for c in glob.glob(F+"/pve/nodes/*/*/*.conf"):
+            _,n,sub,f=c.rsplit("/",3); id=int(f[:-5]); t=open(c).read(); m=re.search(r"^(?:hostname|name): (.*)",t,re.M)
+            r.append({"vmid":id,"type":"lxc" if sub=="lxc" else "qemu","node":n,"name":m[1],"status":"running" if str(id) in C.get("traag",()) else open(st(id)).read(),"template":int("template: 1" in t),"disk":C.get("vol",{}).get(str(id),1e9),"maxdisk":3e10 if C.get("vol") else 1e9,**({"lock":C["slot"][str(id)]} if str(id) in C.get("slot",{}) else {}),**({"uptime":C["op"][str(id)]} if str(id) in C.get("op",{}) else {})})
+        print(json.dumps(r))
+    elif p.endswith("/agent/ping"): sys.exit(1 if int(p.split("/")[4]) in C.get("doofagent",[]) else 0)
+    elif p.endswith("/agent/get-fsinfo"): print(json.dumps({"result":[{"mountpoint":"/","total-bytes":3e10,"used-bytes":C.get("vol",{}).get(p.split("/")[4],1e9)}]}))
+    elif p.endswith("/status/current"): print(json.dumps({"status":open(st(p.split("/")[4])).read()}))
+    elif a[0]=="create" and "/status/" in p:
+        id,w=p.split("/")[4],p.split("/")[6]
+        if w=="start" and int(id) in C.get("nostart",[]) or w=="start" and os.path.exists(f"{F}/nostart{id}"): die("start failed: org.freedesktop.systemd1.UnitExists")
+        if not (w=="shutdown" and int(id) in C.get("doof",[])): open(st(id),"w").write("running" if w=="start" else "stopped")
+        print("UPID:x")
+    elif p.endswith("/version") and C.get("versie"): print(json.dumps({"version":C["versie"],"release":"9.1","repoid":"x"}))
+    elif p.endswith("/storage"): print(json.dumps(C["storages"][p.split("/")[2]]))
+    elif p.endswith("/content") and "iso" in a: print(json.dumps([{"volid":v} for v in C.get("isos",{}) if v.startswith(p.split("/")[4]+":")]))
+    elif p.endswith("/content"): print(json.dumps(C["backups"].get(p.split("/")[4],[])))
+    elif p.endswith("/feature"): print(json.dumps({"hasFeature":int(int(p.split("/")[4]) not in C.get("nosnap",[]))}))
+    else: die("404")
+elif me=="lvs": print(json.dumps({"report":[{"lv":[{"vg_name":"pve","lv_name":"data","data_percent":str(C.get("thin",40)),"metadata_percent":"5"}]}]}))
+elif me=="pvesm":
+    v=a[1]; id=v.split("/")[-2]
+    if v in C.get("noconf",[]): die("kan config niet lezen")
+    if v in C.get("foreign",[]): print("hostname: van-ander-cluster\nnet0: name=eth0,hwaddr=BC:24:11:00:00:01")
+    else:
+        for c in glob.glob(f"{F}/pve/nodes/*/*/{id}.conf"): print(open(c).read())
+elif me=="vzdump":
+    if C.get("dumpfail"): die("ERROR: Backup of VM failed - kapot")
+    print("INFO:  50% (1 GiB of 2 GiB)"); print("INFO: Finished")
+elif me in("pct","qm"):
+    def hik(id):        # {"101":[count,"part of the command"]}: that many times no answer
+        n,x=C.get("hik",{}).get(id,[0,""]); p=f"{F}/guests/{id}/hik"; m=int(open(p).read()) if os.path.exists(p) else 0
+        if x in " ".join(a) and m<n: open(p,"w").write(str(m+1)); die(f"lxc-attach: {id}: Connection refused - Failed to get attach context" if me=="pct" else "QEMU guest agent is not running")
+    sub="lxc" if me=="pct" else "qemu-server"
+    if a[0]=="guest":
+        id=a[2]; c=conf(id,sub); root=f"{F}/guests/{id}"
+        if C.get("strikt") and (not re.search(r"(?m)^agent: (1|enabled=1)",open(c).read().split("\n[")[0]) or int(id) in C.get("geenagent",[]) and not os.path.exists(root+"/qga")): die("No QEMU guest agent configured")
+        hik(id)
+        if id in map(str,C.get("deadagent",[])): die("QEMU guest agent is not running")
+        if a[1]=="cmd":
+            if a[3]=="get-osinfo": print(json.dumps({"id":C.get("osid",{}).get(id,"debian"),"pretty-name":"Home Assistant OS 16.3" if C.get("osid",{}).get(id)=="haos" else "X OS"}))
+            sys.exit(0)
+        if id in map(str,C.get("noexec",[])): die("Agent error: Command guest-exec has been disabled: the command is not allowed")
+        if a[1]=="exec-status":
+            q=f"{root}/pid-{a[3]}"; x=json.load(open(q)); x["n"]-=1; json.dump(x,open(q,"w")); print(json.dumps(x["r"] if x["n"]<0 else {"exited":0})); sys.exit(0)
+        if "--synchronous" in a:
+            r=inroot(root,a[a.index("--")+1:],stdin=subprocess.DEVNULL,capture_output=True,text=True); q=len(glob.glob(root+"/pid-*"))+7
+            json.dump({"n":2,"r":{"exited":1,"exitcode":r.returncode,"out-data":r.stdout,"err-data":r.stderr}},open(f"{root}/pid-{q}","w")); print(json.dumps({"pid":q})); sys.exit(0)
+        r=inroot(root,a[a.index("--")+1:],stdin=None if "--pass-stdin" in a else subprocess.DEVNULL,capture_output=True,text=True)
+        print(json.dumps({"exited":1,"exitcode":r.returncode,"out-data":r.stdout,"err-data":r.stderr})); sys.exit(0)
+    id=a[1]; mg=f"{F}/migr-{id}"
+    if os.path.exists(mg): n2=open(mg).read(); os.remove(mg); shutil.move(glob.glob(f"{F}/pve/nodes/*/{sub}/{id}.conf")[0],f"{F}/pve/nodes/{n2}/{sub}/{id}.conf")
+    c=conf(id,sub); root=f"{F}/guests/{id}"
+    if a[0]=="migrate":
+        assert a[3]==("--online" if me=="qm" else "--restart") and a[2]!=node and os.path.isdir(f"{F}/pve/nodes/{a[2]}")
+        if int(id) in C.get("migfout",[]): die("ERROR: migration aborted: storage kapot")
+        if "ha" in C: open(mg,"w").write(a[2])
+        else: shutil.move(c,f"{F}/pve/nodes/{a[2]}/{sub}/{id}.conf")
+    elif a[0]=="status": print("status: "+open(st(id)).read())
+    elif a[0]=="exec":
+        if open(st(id)).read()!="running": die("container not running")
+        hik(id)
+        sys.exit(inroot(root,a[3:]).returncode)
+    elif a[0]=="pending":
+        print("cur name: x"); p=root+"/pending"; os.path.exists(p) and print("new agent: "+open(p).read())
+    elif a[0]=="set" and a[2]=="--agent":
+        if open(st(id)).read()=="running": open(root+"/pending","w").write(a[3])
+        else: t=re.sub(r"(?m)^agent: .*\n","",open(c).read()); open(c,"w").write(f"agent: {a[3]}\n"+t)
+    elif a[0]=="reboot":
+        if int(id) in C.get("doof",[]): die("VM quit/powerdown failed - got timeout")
+        p=root+"/pending"
+        if os.path.exists(p): t=re.sub(r"(?m)^agent: .*\n","",open(c).read()); open(c,"w").write(f"agent: {open(p).read()}\n"+t); os.remove(p)
+    elif a[0]=="set":
+        slot,v=a[2][2:],a[3]; t=open(c).read(); assert re.search(rf"(?m)^{slot}: ",t); vol=v.split(",")[0]
+        if vol in C.get("isostuk",[]): die("storage 'local' is not online")
+        open(c,"w").write(re.sub(rf"(?m)^{slot}: .*$",f"{slot}: {v}",t)); f=root+"/cdrom"; os.path.exists(f) and os.remove(f); b=C.get("isos",{}).get(vol)
+        if b: json.dump({"kind":"wim","build":b},open(f,"w"))
+    elif a[0]=="start": open(st(id),"w").write("running")
+    elif a[0]=="shutdown": open(st(id),"w").write("stopped")
+    elif a[0]=="snapshot":
+        shutil.copy(root+"/state.json",f"{root}/snap-{a[2]}"); open(c,"a").write(f"\n[{a[2]}]\nostype: debian\n")
+    elif a[0]=="rollback": shutil.copy(f"{root}/snap-{a[2]}",root+"/state.json"); open(st(id),"w").write("stopped")
+    elif a[0]=="delsnapshot": t=open(c).read(); open(c,"w").write(t.replace(f"\n[{a[2]}]\nostype: debian\n",""))
+    elif a[0]=="restore": pass
+elif me=="qmrestore": pass
