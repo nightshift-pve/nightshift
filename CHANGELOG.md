@@ -28,6 +28,7 @@ Patch round and hosts
 - The message the day before says so when the round has stopped or waits for approval, and comes again after moving the round
 - A machine that cannot be reached no longer keeps others off after a host restart, and what is still off is always named
 - The quorum check counts a host with extra votes properly
+- Turning off the follow-up checks counts right away, also while the background service is just looking
 
 Command line and web interface
 

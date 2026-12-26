@@ -65,6 +65,14 @@ def z_hosts():
     w=lambda **k: json.dump({"start":1,"end":2,"by":"CLI","terug":True,"noout":False,"hosts":[{**H("done"),"self":False,"notes":[]}],**k},open(s.d+"/log/hosts-herstart.json","w")); w(); s.t("all went well: off the screen",M.show_roll() is None)
     w(hosts=[{**H("done"),"self":False,"notes":["mislukte diensten op deze host: zfs"]}]); s.t("something to look at: stays on the screen",M.show_roll()["hosts"][0]["notes"]); s.pu("hosts"); s.t("and in the command","mislukte diensten" in s.out)
     w(noout=True); M.roll_unit=lambda x: None; M.roll_begin(["pve2"]); s.t("noout of the previous time is not forgotten",M.read_roll()["noout"] is True)
+def z_follow():
+    s=cl("volg"); M=mod(s); f=M.Follow(types.SimpleNamespace(state=lambda u:(False,)))
+    order=[]; keep={k:getattr(M,k) for k in("home_node","lock_held","load_config","machines")}; run=M.subprocess.run
+    M.home_node=lambda:""; M.lock_held=lambda n:False; M.load_config=lambda *a:order.append("settings") or {"follow_up":False,"catch_up":False}
+    M.machines=lambda *a:order.append("machines") or (0,0,[]); f.ahead=lambda c:False; M.subprocess.run=lambda *a,**k: types.SimpleNamespace(returncode=0,stdout="[]")
+    try: f.step()
+    finally: M.subprocess.run=run; [setattr(M,k,v) for k,v in keep.items()]
+    s.t("a setting turned off while the background service looks counts right away",order==["machines","settings"])
 def z_mail():
     s=cl("afscheid"); M=mod(s); S=socket.create_server(("127.0.0.1",0)); got=[]
     def server():

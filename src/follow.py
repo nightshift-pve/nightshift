@@ -67,7 +67,6 @@ class Follow:
     def step(self):
         if home_node() or lock_held(cluster_node()) or self.unit and self.doer.state(self.unit)[0]:
             return
-        cfg = load_config()
         r = subprocess.run(["pvesh", "get", "/cluster/resources", "--type", "vm", "--output-format", "json"], capture_output=True, text=True, timeout=60)
         if r.returncode:
             return
@@ -76,6 +75,7 @@ class Follow:
         if lock_held(cluster_node()):           # started meanwhile: a machine may be off for a moment now
             return
         self.stopped(rows, live)
+        cfg = load_config()                     # last, so that what was just turned off really is off
         if self.ahead(cfg):
             return
         if cfg["follow_up"] and (todo := self.wanted(rows, live, cfg)):
