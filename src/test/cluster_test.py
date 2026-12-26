@@ -45,11 +45,11 @@ class Cl:
     def calls(s,x=""): return [l for l in open(s.d+"/calls") if x in l] if os.path.exists(s.d+"/calls") else []
     def r(s,k): return s.j.get(str(k),{}).get("result")
     def t(s,name,cond): res.append(bool(cond)); print(("  ok   " if cond else "  FAIL ")+f"{s.n}: {name}"+("" if cond else f"\n    rc={s.rc}\n{s.out[-2500:]}\n{json.dumps(s.j)[:1500]}"),flush=True)
-def wacht(s,key):
+def wacht(s,key,fase=None):
     for _ in range(300):
         try:
             r=sorted(x for x in os.listdir(s.d+"/log") if x[:2]=="20")[-1]; j={x["key"]:x for x in json.load(open(f"{s.d}/log/{r}/state.json"))["jobs"]}
-            if j[key]["start"]: return
+            if j[key]["start"] and fase in (None,j[key]["phase"]): return
         except Exception: pass
         time.sleep(.05)
 def s_extra():
@@ -404,7 +404,7 @@ def s_parallel():
     s=Cl("namen"); [s.g(i,n,p,state=slow) for i,n,p in((161,"proxy01","pve1"),(163,"proxy02","pve2"),(164,"NPM3.a.nl","pve3"),(165,"npm4.a.nl","pve1"),(166,"ct166","pve2"),(167,"ct167","pve3"))]; s.pu("run","all"); j=s.j
     s.t("sequence numbers one after another, also across nodes",all(s.r(i)=="ok" for i in(161,163,164,165,166,167)) and not ov("161","163") and not ov("164","165")); s.t("other names and default names may go together",ov("161","164") and ov("166","167"))
     s=Cl("migratie"); s.g(101,"eerst",state=slow); s.g(102,"verhuist",state={"up":["a"]})
-    p=subprocess.Popen([sys.executable,PU,"run","all","--parallel","1"],env=s.env(),stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True); time.sleep(1.5)
+    p=subprocess.Popen([sys.executable,PU,"run","all","--parallel","1"],env=s.env(),stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True); wacht(s,"101")
     os.rename(s.d+"/pve/nodes/pve1/lxc/102.conf",s.d+"/pve/nodes/pve2/lxc/102.conf")
     q=subprocess.run([sys.executable,PU,"run","102"],env=s.env(),capture_output=True,text=True); s.rc=q.returncode; s.out=q.stderr
     s.t("second run refuses",q.returncode==2 and "loopt al" in q.stderr)
@@ -426,7 +426,11 @@ def s_parallel():
             except OSError: return
             if not x: return
             buf.append(x)
-    th=threading.Thread(target=lees,daemon=True); th.start(); wacht(s,"101"); time.sleep(.7); os.write(ms,b"\x03")
+    th=threading.Thread(target=lees,daemon=True); th.start(); wacht(s,"101")
+    for _ in range(200):        # the live screen has to be open before the key means anything
+        if b"\033[?25l" in b"".join(buf): break
+        time.sleep(.05)
+    time.sleep(.7); os.write(ms,b"\x03")
     try: p.wait(5)
     except subprocess.TimeoutExpired: p.kill()
     time.sleep(.3); s.rc=p.returncode; s.out=b"".join(buf).decode(errors="replace"); open_=not fixpoint(s); os.close(sl)
@@ -436,7 +440,7 @@ def s_parallel():
     p=subprocess.Popen([sys.executable,PU,"run","all"],env=s.env(),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); wacht(s,"101"); p.kill(); p.wait()
     s.pu("watch","--plain"); s.t("screen gone: run goes on, watch picks it up",s.r(101)=="ok" and s.st["done"] and s.rc==0 and vrij(s))
     s=Cl("forceer"); s.g(101,"a",state={"up":["a","b","c","d","e","f"],"slow":.5}); s.g(102,"b"); s.pu("stop","--force"); s.t("stop --force without a run",s.rc==0 and "geen run" in s.out)
-    p=subprocess.Popen([sys.executable,PU,"run","all","--parallel","1"],env=s.env(),stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True); wacht(s,"101"); time.sleep(3); t0=time.time(); w=json.load(open(s.d+"/pve/pve-update.lock/owner"))["pid"]
+    p=subprocess.Popen([sys.executable,PU,"run","all","--parallel","1"],env=s.env(),stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True); wacht(s,"101","updaten"); t0=time.time(); w=json.load(open(s.d+"/pve/pve-update.lock/owner"))["pid"]
     s.pu("stop","--force"); weg=time.time()-t0<4 and subprocess.run(["ps","-p",str(w)],capture_output=True).returncode!=0; uit=p.communicate(timeout=20)[0]
     s.t("stop --force: gone at once",weg); s.t("stop --force: open screen shows the report","VOORTIJDIG" in uit and "Fout:" not in uit or print(uit)); s.t("stop --force: lock free, report is right",s.rc==0 and vrij(s) and "101 a: updaten" in s.out and s.r(101)=="failed" and "losgelaten" in s.j["101"]["msg"] and s.r(102)=="skipped" and s.st["done"])
     for _ in range(100):
