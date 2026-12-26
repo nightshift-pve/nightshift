@@ -1,0 +1,16 @@
+# Guards that every option, setting and command is in the help.
+import os; os.environ.setdefault("PVU_LANG","nl")
+import os,re,subprocess,sys
+B=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); s=open(B+"/main.py").read(); s=s.replace("@@WEB@@",open(B+"/web.py").read()).replace("@@HOSTS@@",open(B+"/hosts.py").read()); bad=[]
+def h(*a):
+    p=subprocess.run([sys.executable,B+"/../nightshift",*a],capture_output=True,text=True); return p.returncode,p.stdout,p.stderr
+rc,full,_=h("help")
+def eis(ok,wat):
+    if not ok: bad.append(wat)
+opts=set(re.findall(r'add_argument\("(--[\w-]+)"',s)); run=set(re.findall(r'add_argument\("(--[\w-]+)"',s[s.index("def run_parser("):s.index("def cmd_worker(")]))-{"--always","--also","--containers","--restart"}
+cmds=set(re.findall(r'"(\w+)": lambda',s))-{"_worker","_backups","_round","_power","_hosts","_look","_ahead"}; d=s[s.index("DEFAULTS = {"):]; keys=set(re.findall(r'^    "(\w+)":',d[:d.index("\n}")],re.M))
+eis(rc==0,"help returns an error"); [eis(re.search(re.escape(o)+r"(?![\w-])",full),"option "+o) for o in opts]; [eis(re.search(rf"^  {c}\b",full,re.M),"command "+c) for c in cmds]
+[eis(re.search(rf"^  {k} ",full,re.M),"setting "+k) for k in keys]; [eis(o in h("run","--help")[1],"run --help: "+o) for o in run]
+[eis(h("help",c)[0]==0,"help "+c) for c in cmds]; eis("INSTELLINGEN" in h("help","config")[1] and "DOCKER" not in h("help","run")[1],"topics"); eis(h("help","onzin")[0]==2,"unknown topic")
+for t in [full]: [eis(len(l)<=80,"too wide: "+l) for l in t.splitlines()]
+eis("--containers" in h("remove","--help")[1] and "--restart" in h("agent","--help")[1] and "--leave" in h("hosts","--help")[1],"options of its own"); [eis(o in h("reboot","--help")[1],"reboot --help: "+o) for o in("--always","--not","--parallel","--max-failures","--plain")]; eis(not re.search(r"\{(?!name)\w",full),"text not filled in"); print(f"{len(opts)+len(cmds)+len(keys)-len(bad)} passed {len(bad)} failed"); [print("  FAIL",b) for b in bad]; sys.exit(bool(bad))

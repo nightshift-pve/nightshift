@@ -1,0 +1,1391 @@
+# Dutch|English for everything the command, the web interface and the mail say. {} is a filled-in value.
+altijd eerst een snapshot maken|always take a snapshot first
+zo oud mag een verse backup hoogstens zijn|how old a fresh backup may be at most
+snapshot kan niet: backup, skip of continue|no snapshot possible: backup, skip or continue
+storage voor die backup; leeg = meeste ruimte|storage for that backup; empty = most free space
+guests tegelijk bijwerken, per node|guests to update at once, per node
+guests tegelijk controleren, per node|guests to check at once, per node
+zoveel mislukkingen (of 5%): niets nieuws|this many failures (or 5%): start nothing new
+al bijgewerkt, backup gemaakt|already up to date, backup made
+ook een backup als er niets bij te werken is|a backup even if there is nothing to update
+niet wachten op de testgroep|do not wait for the test group
+upgrade die er meer verwijdert, gaat beperkt|an upgrade that removes more goes ahead limited
+eigen snapshots daarna opruimen|clean up own snapshots after this
+logs daarna opruimen|clean up logs after this
+maximale tijd per guest|maximum time per guest
+zo lang stil = hangt, volgende mag beginnen|silent this long = stuck, the next may start
+wachten op een guest waarvan een backup loopt|wait for a guest that is being backed up
+geen antwoord: zo vaak opnieuw, 0 = niet|no answer: retry this often, 0 = never
+ongebruikte pakketten opruimen|clean up unused packages
+never, of if-needed (hosts nooit)|never, or if-needed (hosts never)
+uitgezette guests ook bijwerken|also update guests that are powered off
+bij problemen terug naar de nieuwe snapshot|on problems, go back to the new snapshot
+docker, snap en/of flatpak|docker, snap and/or flatpak
+kapotte apt, dpkg of apk repareren|repair broken apt, dpkg or apk
+conflict tussen pakketten oplossen|resolve conflicts between packages
+kapotte Windows Update repareren|repair a broken Windows Update
+ruimte maken op een volle schijf|make room on a full disk
+enterprise-repo zonder abonnement omzetten|switch an enterprise repo without subscription
+verlopen sleutels van repo's vernieuwen|renew expired repo keys
+repo's die niet meer bestaan uitzetten|disable repos that no longer exist
+alleen beveiligingsupdates|security updates only
+diensten op een oude versie herstarten|restart services running an old version
+vrije ruimte teruggeven aan de opslag|give free space back to the storage
+oude Docker-images opruimen|clean up old Docker images
+de rest wacht zoveel dagen op tag canary|the rest waits this many days for tag canary
+deze software overal verwijderen|remove this software everywhere
+deze software nooit vanzelf bijwerken|never update this software automatically
+deze software moet overal staan|this software must be present everywhere
+en installeren als die ontbreekt|and install it if it is missing
+opdracht voor een update (Linux)|command before an update (Linux)
+opdracht na een update (Linux)|command after an update (Linux)
+microsoft, of wsus als je die gebruikt|microsoft, or wsus if you use that
+Windows-updates met extra licentie accepteren|accept Windows updates with an extra licence
+run, problems (ook na check), of all|run, problems (also after check), or all
+rust: planning doet dan alleen controles|quiet: the schedule then only runs checks
+SSH-adres voor Linux-VM's zonder guest agent|SSH address for Linux VMs without guest agent
+niet herstarten zolang er iemand werkt|do not restart while someone is working
+zo lang wachten, dan een volgende keer|wait this long, then leave it for next time
+de maandelijkse patchronde|the monthly patch round
+namen en grenzen voor Checkmk|names and limits for Checkmk
+afwijkingen per machine|exceptions per machine
+ongeldige tijdsduur '{}', gebruik bijvoorbeeld 30m, 24h of 7d|invalid duration '{}', use for example 30m, 24h or 7d
+regel {} klopt niet: {}|line {} is not correct: {}
+{}: onbekende instelling '{}'|{}: unknown setting '{}'
+{}: '{}' heeft het verkeerde type|{}: '{}' has the wrong type
+no_safety_net moet backup, skip of continue zijn|no_safety_net must be backup, skip or continue
+reboot moet never of if-needed zijn|reboot must be never or if-needed
+windows_source moet microsoft of wsus zijn|windows_source must be microsoft or wsus
+notify_when moet run, problems of all zijn|notify_when must be run, problems or all
+onbekende extra '{}', kies uit: {} of all|unknown extra '{}', choose from: {} or all
+{} klopt niet, gebruik het nummer van een machine|{} is not correct, use the number of a machine
+heeft het verkeerde type|has the wrong type
+kan niet per machine|cannot be set per machine
+{}{} kan niet tegelijk weg moeten en overal moeten staan|{}{} cannot both be removed and required everywhere
+{}{} is te lang of bevat een vreemd teken|{}{} is too long or contains an invalid character
+test_days moet tussen 0 en 60 liggen|test_days must be between 0 and 60
+retries moet tussen 0 en 10 liggen|retries must be between 0 and 10
+{} moet minstens 1 zijn|{} must be at least 1
+max_removals kan niet onder 0|max_removals cannot be below 0
+pause moet twee datums zijn, bijvoorbeeld 2026-12-24..2027-01-02|pause must be two dates, for example 2026-12-24..2027-01-02
+backup_storage is geen geldige naam van een storage|backup_storage is not a valid storage name
+[ssh]: gebruik "nummer" = "gebruiker@adres", dit klopt niet: {} = {}|[ssh]: use "number" = "user@address", this is not correct: {} = {}
+[ssh]: {} is een Proxmox-host, geen guest|[ssh]: {} is a Proxmox host, not a guest
+notify bevat een vreemd teken|notify contains an invalid character
+notify moet beginnen met mail:, ntfy:https:// of webhook:https://|notify must start with mail:, ntfy:https:// or webhook:https://
+{}{}: '{}' is geen naam van software, zie: nightshift software|{}{}: '{}' is not a software name, see: nightshift software
+{}{} is beschermd en kan niet worden verwijderd|{}{} is protected and cannot be removed
+{}ensure: '{}' kan niet, noem het hele pakket|{}ensure: '{}' is not possible, name the full package
+Proxmox op Debian|Proxmox on Debian
+deze versie ({}) krijgt geen gewone beveiligingsupdates meer sinds {}: plan een upgrade|this version ({}) has had no regular security updates since {}: plan an upgrade
+deze versie ({}) krijgt nog updates tot {}: plan een upgrade|this version ({}) gets updates until {}: plan an upgrade
+geen antwoord binnen {} seconden|no answer within {} seconds
+{}: onleesbaar antwoord van pvesh|{}: unreadable answer from pvesh
+kan geen commando's uitvoeren: {}|cannot run commands: {}
+kan geen PowerShell uitvoeren: {}|cannot run PowerShell: {}
+agent kwam onvolledig aan in Windows ({} van {} tekens)|agent arrived incomplete in Windows ({} of {} characters)
+de guest agent in deze VM staat geen commando's toe (guest-exec is uitgezet); sta het daar toe, of zet voor een Linux-VM een adres onder [ssh] in de instellingen|the guest agent in this VM does not allow commands (guest-exec is disabled); allow it there, or for a Linux VM add an address under [ssh] in the settings
+status onbekend: {}|status unknown: {}
+onleesbaar antwoord van de guest agent|unreadable answer from the guest agent
+commando in de guest duurt te lang|command in the guest takes too long
+node '{}' bestaat niet; wel: {}|node '{}' does not exist; available: {}
+{} is een template en kan niet draaien|{} is a template and cannot run
+naam '{}' komt vaker voor, gebruik het ID:|name '{}' occurs more than once, use the ID:
+'{}' niet gevonden, zie: nightshift list|'{}' not found, see: nightshift list
+backupstorage {} is nu niet te lezen|backup storage {} cannot be read right now
+thin pool {} is {}% vol|thin pool {} is {}% full
+storage {} is {}% vol|storage {} is {}% full
+het cluster heeft geen quorum, er wordt niets gestart|the cluster has no quorum, nothing is started
+die node is offline. Lock vrijgeven kan met: nightshift stop --force|that node is offline. Release the lock with: nightshift stop --force
+kijk daar mee met: nightshift watch|watch it there with: nightshift watch
+kan geen lock maken in {}: {}|cannot create a lock in {}: {}
+kan de lock niet krijgen, probeer het zo nog eens|cannot get the lock, try again in a moment
+een andere node begon net iets eerder, probeer het zo nog eens|another node just started slightly earlier, try again in a moment
+rollback mislukt: {}|rollback failed: {}
+teruggezet, maar starten mislukt: {}|restored, but starting failed: {}
+{} {}: vergrendeld ({}), snapshot {} blijft staan|{} {}: locked ({}), snapshot {} is kept
+NIET verwijderd: {}|NOT removed: {}
+LET OP: {}|NOTE: {}
+status bewaren mislukt: {}|saving the state failed: {}
+gestopt door gebruiker|stopped by user
+kan niet zien welke software hier staat, daarom niets gedaan: {}|cannot see which software is installed here, so nothing was done: {}
+lijst met software niet gelezen: {}|software list not read: {}
+ontbreekt, in Windows zelf installeren: {}|missing, install it in Windows itself: {}
+Windows-ISO zit nog in het cd-station ({}), haal hem er zelf uit: {}|Windows ISO is still in the CD drive ({}), eject it yourself: {}
+deze VM heeft geen cd-station voor een Windows-ISO: voeg er een toe, zet de VM uit en aan en kies Repareren|this VM has no CD drive for a Windows ISO: add one, power the VM off and on and choose Repair
+geen Windows-ISO van deze versie gevonden in de opslag|no Windows ISO of this version found in the storage
+{} niet in het cd-station te leggen: {}|could not insert {} into the CD drive: {}
+andere versie|other version
+past bij deze Windows|matches this Windows
+zoeken naar een Windows-ISO mislukt: {}|searching for a Windows ISO failed: {}
+in deze guest loopt nog een eerdere update, probeer het later opnieuw|an earlier update is still running in this guest, try again later
+agent start niet: {}|agent does not start: {}
+duurt langer dan {}; de update loopt in de guest nog door|takes longer than {}; the update is still running inside the guest
+{} minuten geen contact, de update loopt mogelijk nog: {}|{} minutes without contact, the update may still be running: {}
+. Heb je een WSUS-server, gebruik dan --windows-source wsus|. If you have a WSUS server, use --windows-source wsus
+te weinig geheugen, daardoor afgebroken: geef de machine wat meer en probeer het opnieuw|not enough memory, so it was aborted: give the machine some more and try again
+de agent is onverwacht gestopt, zie het log|the agent stopped unexpectedly, see the log
+machine is verhuisd van {} naar {}|machine moved from {} to {}
+geen verse backup, die mag hoogstens {} oud zijn|no fresh backup, it may be at most {} old
+geen verse backup te vinden: {}|no fresh backup found: {}
+storage of bind mount staat geen snapshot toe|storage or bind mount does not allow snapshots
+snapshot maken|taking snapshot
+Gemaakt door nightshift|Created by nightshift
+snapshot mislukt: {}|snapshot failed: {}
+vangnet is alleen de backup, zonder {} ({})|the backup is the only safety net, without {} ({})
+nieuwe backup|new backup
+geen verse backup en geen snapshot mogelijk ({})|no fresh backup and no snapshot possible ({})
+geen vangnet: {}|no safety net: {}
+zonder vangnet bijgewerkt: {}|updated without safety net: {}
+geen vangnet: {}, en geen backupstorage met genoeg ruimte|no safety net: {}, and no backup storage with enough room
+backup maken|taking backup
+{{guestname}} - voor nightshift|{{guestname}} - for nightshift
+geen vangnet: backup mislukt: {}|no safety net: backup failed: {}
+gestart, maar niet bereikbaar: {}|started, but not reachable: {}
+guest bestaat niet meer|guest no longer exists
+node {} is offline|node {} is offline
+wacht op {}|waiting for {}
+vergrendeld door Proxmox ({})|locked by Proxmox ({})
+Firewall of ander apparaat: werk het bij via de eigen interface.|Firewall or other appliance: update it through its own interface.
+installeer guest-agent\qemu-ga-x86_64.msi van de virtio-win-iso|install guest-agent\qemu-ga-x86_64.msi from the virtio-win ISO
+Anders in|Otherwise, in
+In|In
+guest agent staat uit. {}{} de VM: {}. Op {}: qm set {} --agent 1, daarna de VM uit en aan|guest agent is off. {}{} the VM: {}. On {}: qm set {} --agent 1, then power the VM off and on
+staat uit|powered off
+status is {}|status is {}
+starten mislukt: {}|starting failed: {}
+blijft aan staan, want er kan nog een update lopen|stays on, because an update may still be running
+weer uitzetten|powering off again
+kon niet weer worden uitgezet: {}|could not be powered off again: {}
+guest agent reageert niet: {}|guest agent does not respond: {}
+{} werkt zichzelf bij via de eigen interface|{} updates itself through its own interface
+{} wordt nog niet ondersteund|{} is not supported yet
+kan niet zien welk systeem dit is: {}|cannot see which system this is: {}
+{} werk je bij via de eigen interface|update {} through its own interface
+dit systeem|this system
+al bijgewerkt|already up to date
+vrije ruimte teruggeven|giving back free space
+pct fstrim lukt hier niet, dat is niet erg: {}|pct fstrim does not work here, that is not a problem: {}
+deze Windows-versie|this Windows version
+{} is te oud (minimaal Windows 8 of Server 2012)|{} is too old (Windows 8 or Server 2012 at least)
+de agent werkt niet in Windows: {}|the agent does not work in Windows: {}
+Windows Update werkt niet|Windows Update does not work
+moet eerst herstarten om eerdere updates af te maken: herstart zelf of gebruik --reboot|must restart first to finish earlier updates: restart it yourself or use --reboot
+niet nodig|not needed
+Windows moet eerst herstarten, maar er werkt nog iemand|Windows must restart first, but someone is still working
+problemen na de herstart|problems after the restart
+moet eerst herstarten|must restart first
+Windows draait een update bij de herstart weer terug|Windows undoes an update during the restart
+{} update(s) door Windows teruggedraaid bij de herstart, zie Windows Update op de machine|{} update(s) undone by Windows during the restart, see Windows Update on the machine
+er wordt in deze machine nog iets geïnstalleerd, daarom nu niet herstart|something is still being installed on this machine, so it was not restarted now
+controle voor de herstart mislukt, niet herstart: {}|check before the restart failed, not restarted: {}
+herstart is niet nodig|no restart needed
+herstart, maar niet alles draait weer, zie LET OP|restarted, but not everything is running again, see NOTE
+herstart en gecontroleerd in {}|restarted and checked in {}
+niet te zien of er iemand is aangemeld, dat houdt de herstart niet tegen|cannot see whether someone is signed in, that does not hold back the restart
+wacht met herstarten, er werkt nog iemand|waiting to restart, someone is still working
+herstart nodig, er werken nog {} mensen|restart needed, {} people are still working
+herstart nodig, er werkt nog iemand|restart needed, someone is still working
+niet herstart, want de machine geeft geen antwoord: {}|not restarted, because the machine does not answer: {}
+machine is uit gebleven, aanzetten|machine stayed off, powering on
+na de herstart {} minuten niet teruggekomen|not back {} minutes after the restart
+controle na de herstart gaf geen antwoord|check after the restart gave no answer
+alleen virusdefinities|virus definitions only
+{} updates en {}x virusdefinities|{} updates and {}x virus definitions
+, {} te verwijderen|, {} to be removed
+node is offline|node is offline
+cluster heeft geen quorum|cluster has no quorum
+Proxmox kent geen aparte beveiligingsupdates: werk deze host gewoon bij|Proxmox has no separate security updates: update this host normally
+cluster heeft na deze update geen quorum|cluster has no quorum after this update
+deze host is na de update niet meer in het cluster te zien|this host is no longer visible in the cluster after the update
+wacht op de testgroep: {} ging mis|waiting for the test group: {} went wrong
+wacht op de testgroep, die is nog niet bijgewerkt|waiting for the test group, it has not been updated yet
+wacht op de testgroep tot {}|waiting for the test group until {}
+opnieuw proberen, {} van {}|trying again, {} of {}
+interne fout: {}|internal error: {}
+canary {} ging mis|canary {} went wrong
+host {} ging mis, volgende hosts niet aangeraakt|host {} went wrong, next hosts not touched
+gaat weer verder|is moving again
+geen voortgang meer, plek vrijgegeven|no more progress, slot released
+{} machines hangen of zijn mislukt|{} machines are stuck or failed
+run gestopt: {}|run stopped: {}
+niet aangeraakt, want {}|not touched, because {}
+kwam niet goed terug|did not come back properly
+{} minuten|{} minutes
+hangt: al {} geen voortgang bij '{}'. Kijk op de machine zelf, daar loopt het mogelijk nog|hangs: no progress for {} during '{}'. Look on the machine itself, it may still be running there
+opgegeven, de machine hangt|given up, the machine is stuck
+rapport maken mislukt: {}|writing the report failed: {}
+melding versturen mislukt: {}|sending the notification failed: {}
+Geplande run is niet begonnen|Scheduled run did not start
+Service omgevallen|Service crashed
+gestopt: {}|stopped: {}
+Poort luistert niet meer|Port no longer listening
+poort dicht: {}|port closed: {}
+Service draait niet|Service is not running
+{} draait niet|{} is not running
+Pakketbeheer is kapot, vanzelf repareren staat uit|Package management is broken, automatic repair is off
+{} is kapot|{} is broken
+Conflict tussen pakketten, vanzelf oplossen staat uit|Conflict between packages, automatic resolving is off
+Windows Update is kapot, vanzelf repareren staat uit|Windows Update is broken, automatic repair is off
+Windows Update kapot|Windows Update broken
+vanzelf repareren staat uit|automatic repair is off
+Vanzelf repareren lukte niet, dit is de volgende stap|Automatic repair did not work, this is the next step
+vervolg nodig|follow-up needed
+Beschadigde onderdelen van Windows|Damaged Windows components
+Windows beschadigd|Windows damaged
+DISM kon Windows niet herstellen|DISM could not repair Windows
+Eerst herstarten, daarna nog eens Repareren|Restart first, then Repair once more
+eerst herstarten|restart first
+Repareren hielp deze week al niet en is niet herhaald|Repair already did not help this week and was not repeated
+Geen cd-station voor een Windows-ISO|No CD drive for a Windows ISO
+geen cd-station|no CD drive
+voeg er een toe, zet de VM uit en aan en kies Repareren|add one, power the VM off and on and choose Repair
+Update niet geïnstalleerd|Update not installed
+update mislukt|update failed
+Docker niet bijgewerkt|Docker not updated
+Docker-project niet bijgewerkt, de vorige versie draait nog|Docker project not updated, the previous version is still running
+Container staat niet meer in het compose-bestand|Container is no longer in the compose file
+{} niet meer in compose|{} no longer in compose
+{} (project {}): niet meer nodig? docker rm -f {}|{1} (project {2}): no longer needed? docker rm -f {3}
+Eigen opdracht gaf een fout|Custom command returned an error
+eigen opdracht mislukt|custom command failed
+Weinig ruimte op de schijf|Little space left on the disk
+nog {} vrij|{} free
+Beschermd, wordt niet verwijderd|Protected, will not be removed
+{} is beschermd|{} is protected
+Niet verwijderd, want dan verdwijnt er meer|Not removed, because more would disappear
+{} niet verwijderd|{} not removed
+Software verwijderen of installeren mislukt|Removing or installing software failed
+Installeren zou iets anders verwijderen|Installing would remove something else
+{} niet geïnstalleerd|{} not installed
+Software die er hoort te staan, ontbreekt|Software that should be present is missing
+apt is kapot|apt is broken
+apt/dpkg is kapot: 'run' of 'repair' probeert dit te herstellen|apt/dpkg is broken: 'run' or 'repair' tries to fix this
+apk is kapot|apk is broken
+apk is kapot: 'run' of 'repair' probeert dit te herstellen|apk is broken: 'run' or 'repair' tries to fix this
+Pakketten waren kapot en zijn gerepareerd met apk fix|Packages were broken and were repaired with apk fix
+Draait vanuit het geheugen: updates zijn na een herstart weg|Runs from memory: updates are gone after a restart
+draait vanuit geheugen|runs from memory
+Windows Update gerepareerd|Windows Update repaired
+Windows Update was kapot en is gerepareerd|Windows Update was broken and has been repaired
+Al geprobeerd om Windows te repareren|Already tried to repair Windows
+apt/dpkg was kapot en is gerepareerd|apt/dpkg was broken and has been repaired
+Krijgt geen beveiligingsupdates meer: plan een upgrade|Gets no more security updates: plan an upgrade
+OS te oud|OS too old
+Sleutel van een repo ontbreekt of is verlopen|Key of a repo is missing or has expired
+repo-sleutel verlopen|repo key expired
+Sleutel van een repo is vernieuwd|Key of a repo has been renewed
+repo-sleutel vernieuwd|repo key renewed
+Repo bestaat niet meer|Repo no longer exists
+repo bestaat niet|repo does not exist
+Repo niet bereikbaar|Repo not reachable
+repo onbereikbaar|repo unreachable
+Proxmox enterprise-repo|Proxmox enterprise repo
+Repository die niet meer bestaat|Repository that no longer exists
+repo bestaat niet meer|repo no longer exists
+Pakketten op hold, worden niet bijgewerkt|Packages on hold, not updated
+pakketten op hold|packages on hold
+{} pakketten wachten|{} packages waiting
+Pakketten tegengehouden of gefaseerd, komen later|Packages held back or phased, coming later
+geen snapshot mogelijk|no snapshot possible
+Snapshot kan niet en er is geen verse backup|Snapshot not possible and there is no fresh backup
+Vastgezet, wordt niet bijgewerkt|Pinned, not updated
+Gewone updates wachten, alleen beveiliging gaat mee|Regular updates wait, only security updates go along
+{} gewone wachten|{} regular waiting
+Krijgt binnenkort geen updates meer|Will soon stop getting updates
+updates tot {}|updates until {}
+{}, tot {}|{}, until {}
+Diensten draaien nog op de oude versie, een herstart lost dat op|Services still running the old version, a restart fixes that
+oude versie in gebruik|old version in use
+Ongebruikte pakketten, opruimen staat uit|Unused packages, cleaning up is off
+Oude Docker-images, opruimen staat uit|Old Docker images, cleaning up is off
+{} oude images|{} old images
+Alpine kent geen aparte beveiligingsupdates, daarom gaat alles mee|Alpine has no separate security updates, so everything goes along
+alles gaat mee|everything goes along
+{} pakketten zonder repo|{} packages without repo
+Pakketten zonder repo, daar zijn geen updates voor te vinden|Packages without a repo, no updates can be found for these
+Nieuwe standaardconfig om te vergelijken|New default config to compare
+nieuwe config|new config
+Gaat niet mee zonder --extras|Not included without --extras
+{} gaat niet mee|{} not included
+app zelf bijwerken|update the app itself
+App zelf bijwerken: geef 'update' in de container (Proxmox-helper-script)|Update the app itself: run 'update' in the container (Proxmox helper script)
+Staat uit|Powered off
+Guest agent staat uit|Guest agent is off
+guest agent uit|guest agent off
+Guest agent reageert niet|Guest agent does not respond
+guest agent reageert niet|guest agent does not respond
+Werkt zichzelf bij, via de eigen interface|Updates itself, through its own interface
+werkt zichzelf bij|updates itself
+Niet ondersteund (wel: Debian, Ubuntu, Alpine, Home Assistant en Windows)|Not supported (supported: Debian, Ubuntu, Alpine, Home Assistant and Windows)
+niet ondersteund|not supported
+Wacht op de testgroep|Waiting for the test group
+Hosts gaan niet mee met alleen beveiliging|Hosts are skipped with security updates only
+alleen beveiliging|security only
+Geen verse backup (--with-backup)|No fresh backup (--with-backup)
+geen verse backup|no fresh backup
+Niet aangeraakt|Not touched
+Niet aan de beurt gekomen, run gestopt|Turn never came, run stopped
+run gestopt|run stopped
+firewall of ander apparaat: bijwerken via de eigen interface|firewall or other appliance: update through its own interface
+Linux:   apt install qemu-guest-agent (Alpine: apk add, rc-update add)|Linux:   apt install qemu-guest-agent (Alpine: apk add, rc-update add)
+Windows: guest-agent\qemu-ga-x86_64.msi van de virtio-win-iso|Windows: guest-agent\qemu-ga-x86_64.msi from the virtio-win ISO
+daarna op de node: qm set ID --agent 1, en de VM uit en aan|then on the node: qm set ID --agent 1, and power the VM off and on
+in de VM: installeer of start de guest agent|in the VM: install or start the guest agent
+iets te doen|something to do
+{} bijgewerkt|{} updated
+in orde|all good
+niet aanwezig|not present
+hangt? al een tijd geen voortgang|stuck? no progress for a while
+nieuwe virusdefinities|new virus definitions
+met updates|with updates
+reboot nodig|reboot needed
+{} t/m {} van {} · muiswiel of pijltjes · klik op een kolomkop = sorteren ·|{} to {} of {} · mouse wheel or arrows · click a column header = sort ·
+Esc = actieve vooraan|Esc = active first
+… en nog {} · scrollen met muiswiel of pijltjes · klik op een kolomkop = sorteren|… and {} more · scroll with mouse wheel or arrows · click a column header = sort
+klik op een kolomkop = sorteren · nog een keer = omdraaien ·|click a column header = sort · once more = reverse ·
+Ctrl+C = scherm sluiten|Ctrl+C = close screen
+Er start niets nieuws meer: {}|Nothing new will start: {}
+OVERGESLAGEN|SKIPPED
+WORDT OPGERUIMD (autoremove)|WILL BE CLEANED UP (autoremove)
+VERWIJDERD DOOR DE UPGRADE|REMOVED BY THE UPGRADE
+WORDT VERWIJDERD DOOR DE UPGRADE|WILL BE REMOVED BY THE UPGRADE
+WORDT VERWIJDERD (--remove)|WILL BE REMOVED (--remove)
+LET OP|NOTE
+geen gevonden|none found
+BACKUP ONTBREEKT OF IS OUD|BACKUP MISSING OR OLD
+REBOOT NODIG|REBOOT NEEDED
+, MAAR CONTROLEREN|, BUT CHECK IT
+BIJGEWERKT|UPDATED
+HERSTART|RESTARTED
+MISLUKT|FAILED
+terugdraaien: nightshift rollback {}|undo: nightshift rollback {}
+RUN VOORTIJDIG GESTOPT|RUN STOPPED EARLY
+Logs: {} (op node {})|Logs: {} (on node {})
+{} · {} in {}|{} · {} in {}
+… en nog {}|… and {} more
+(terugdraaien: nightshift rollback {})|(undo: nightshift rollback {})
+GESTOPT|STOPPED
+CONTROLEREN|CHECK IT
+GEEN BACKUP|NO BACKUP
+OUDE BACKUP|OLD BACKUP
+GAAT WEG|WILL GO
+nightshift report          de tabel, om te scrollen en te sorteren|nightshift report          the table, to scroll and sort
+nightshift report --full   alle details en uitleg|nightshift report --full   all details and explanation
+Fout: de run is niet gestart, zie {}/worker.log|Error: the run did not start, see {}/worker.log
+Fout: het achtergrondproces is gestopt, zie {}/worker.log|Error: the background process stopped, see {}/worker.log
+Scherm gesloten, de run gaat gewoon door.|Screen closed, the run simply continues.
+weer meekijken:  nightshift watch|watch again:     nightshift watch
+stoppen:         nightshift stop|stop:            nightshift stop
+sorteren op '{}' kan niet, kies uit: {}|cannot sort by '{}', choose from: {}
+alles achter --not wordt uitgesloten, er is niets gedaan. Zet het doel ervoor, bijvoorbeeld: nightshift {} {}all --not 105 106|everything after --not is excluded, nothing was done. Put the target first, for example: nightshift {} {}all --not 105 106
+geen doel opgegeven, er is niets gedaan. Bijvoorbeeld: nightshift {} 103, nightshift {} lxc of nightshift {} all|no target given, nothing was done. For example: nightshift {} 103, nightshift {} lxc or nightshift {} all
+geef de eindtijd als 05:00|give the end time as 05:00
+onbekende schakelaar '{}', kies uit: {}|unknown switch '{}', choose from: {}
+er is nog geen software gekozen om te verwijderen. Kies die op de pagina Software, of noem hem: nightshift remove zabbix-agent all|no software has been chosen for removal yet. Choose it on the Software page, or name it: nightshift remove zabbix-agent all
+Rustperiode {}: er is niets gedaan.|Quiet period {}: nothing was done.
+Let op: {}|Note: {}
+geen van de machines in dit schema bestaat nog|none of the machines in this schedule exist any more
+Niets geselecteerd (alles uitgesloten, of geen enkele machine past bij dit doel).|Nothing selected (everything excluded, or no machine matches this target).
+Proxmox-hosts herstart dit script niet: verplaats eerst de guests en herstart de host zelf|This script does not restart Proxmox hosts: move the guests first and restart the host yourself
+node uit|node offline
+er is op deze node nog geen run geweest|there has been no run on this node yet
+stop kent alleen de optie --force|stop only knows the option --force
+Er loopt nu geen run.|There is no active run.
+Node {} is offline, de lock van run {} is vrijgegeven.|Node {} is offline, the lock of run {} has been released.
+Kijk de machines na waar die node mee bezig was.|Check the machines that node was working on.
+De run {} loopt op node {}, geef het commando daar.|Run {} is active on node {}, give the command there.
+nu loopt '{}', dat kan niet worden bekeken of gestopt; wacht tot het klaar is|'{}' is running now, that cannot be watched or stopped; wait until it is done
+Er start niets nieuws meer, lopende updates worden afgemaakt.|Nothing new will start, running updates will be finished.
+losgelaten bij '{}', loopt in de machine mogelijk nog door|let go at '{}', may still be running inside the machine
+run geforceerd gestopt|run stopped by force
+geforceerd gestopt|stopped by force
+Het script is gestopt.|The script has stopped.
+Hier was het nog mee bezig. Zet deze machines niet uit en kijk ze straks na:|It was still working on these. Do not power them off and check them later:
+Controleer in Proxmox ook of ze aan staan en niet vergrendeld zijn.|Also check in Proxmox that they are on and not locked.
+het laatste rapport is niet leesbaar|the last report cannot be read
+agent uit|agent off
+agent stil|agent silent
+Let op: node {} is offline|Note: node {} is offline
+rollback werkt met precies één guest: geef het ID of de naam|rollback works with exactly one guest: give the ID or the name
+guest is vergrendeld ({})|guest is locked ({})
+snapshot {} bestaat niet meer, er is niets teruggezet|snapshot {} no longer exists, nothing was restored
+geen snapshot van nightshift gevonden.|no nightshift snapshot found.
+Wel een backup van {}: nightshift rollback {} --from-backup (alles van daarna in deze guest is dan weg)|There is a backup from {}: nightshift rollback {} --from-backup (everything after that in this guest will be lost)
+Ook geen backup.|No backup either.
+{} {}: terug naar {} ...|{} {}: back to {} ...
+{} zit niet in de backup en zou verloren kunnen gaan. Zet deze guest met de hand terug via de Proxmox-interface|{} is not in the backup and could be lost. Restore this guest by hand through the Proxmox interface
+geen bruikbare backup van deze machine gevonden|no usable backup of this machine found
+niet na te gaan of {} echt van {} is, er is niets teruggezet. Zet hem met de hand terug via de Proxmox-interface|cannot verify that {} really belongs to {}, nothing was restored. Restore it by hand through the Proxmox interface
+{} {}: backup van {} terugzetten ({}), dit kan even duren ...|{} {}: restoring backup from {} ({}), this can take a while ...
+uitzetten mislukt, er is niets teruggezet: {}|powering off failed, nothing was restored: {}
+de machine gaat niet uit, er is niets teruggezet|the machine does not power off, nothing was restored
+terugzetten mislukt, {} staat nu uit: {}|restoring failed, {} is now off: {}
+Klaar.|Done.
+geef eerst wat weg moet en dan waar, bijvoorbeeld: nightshift remove zabbix-agent all|first say what must go and then where, for example: nightshift remove zabbix-agent all
+er is nog geen lijst met software. Doe eerst een controle: nightshift check all|there is no software list yet. Run a check first: nightshift check all
+'{}' is op geen enkele machine gezien|'{}' was not seen on any machine
+Geef eerst wat weg moet en dan waar: nightshift remove zabbix-agent all|First say what must go and then where: nightshift remove zabbix-agent all
+Nog geen lijst met software. Die komt vanzelf bij: nightshift check all|No software list yet. It appears by itself with: nightshift check all
+Op|On
+{}  {}  Machines|{}  {}  Machines
+en {} meer|and {} more
+Alleen wat iemand zelf heeft geïnstalleerd; alles zien: nightshift software --all|Only what someone installed on purpose; see everything: nightshift software --all
+Niets gevonden.|Nothing found.
+# Actieve instellingen. Aanpassen kan in (tweede gaat voor):|# Active settings. Change them in (the second takes precedence):
+(bestaat niet)|(does not exist)
+[ssh]   # VM's zonder guest agent, bijv. "120" = "root@10.0.0.5"|[ssh]   # VMs without guest agent, e.g. "120" = "root@10.0.0.5"
+[checkmk.names]   # uitzonderingen op nummer, bijv. "112" = "web02.klant.nl"|[checkmk.names]   # exceptions by number, e.g. "112" = "web02.customer.com"
+[machines.{}]   # afwijkingen voor deze machine|[machines.{}]   # exceptions for this machine
+geen hulp over '{}', kies uit: {}|no help on '{}', choose from: {}
+MEER HULP|MORE HELP
+nightshift help                           alles, met alle opties en instellingen|nightshift help                           everything, with all options and settings
+nightshift help run                       één onderwerp: run, reboot, remove, list,|nightshift help run                       one topic: run, reboot, remove, list,
+{}install, web, checkmk, timer, config, tags|{}install, web, checkmk, timer, config, tags
+- werkt je hele Proxmox-cluster bij vanaf één node|- updates your entire Proxmox cluster from one node
+In plaats van 'nightshift' mag je ook {} typen|Instead of 'nightshift' you can also type {}
+onbekend commando '{}', zie: nightshift help|unknown command '{}', see: nightshift help
+nightshift moet als root draaien|nightshift must run as root
+dit is geen Proxmox-host: start nightshift op een van je nodes|this is not a Proxmox host: start nightshift on one of your nodes
+Mislukt: {}|Failed: {}
+de configuratie van Proxmox ({}) is nu niet te lezen, probeer het zo nog eens|the Proxmox configuration ({}) cannot be read right now, try again in a moment
+nog niet gecontroleerd|not checked yet
+apt/dpkg is kapot|apt/dpkg is broken
+pakketten kapot|packages broken
+herstart nodig|restart needed
+teruggezet, controleer opnieuw|restored, check again
+gegevens onleesbaar|data unreadable
+naam in kleine letters|name in lower case
+vaste regel voor de naam; {name} en {number} mogen erin|fixed rule for the name; {name} and {number} may be used
+WARN als een herstart nodig is|WARN if a restart is needed
+WARN vanaf zoveel updates|WARN from this many updates
+UNKNOWN als de controle ouder is|UNKNOWN if the check is older
+WARN als de backup ouder is|WARN if the backup is older
+machines die niet uit te lezen zijn als UNKNOWN|machines that cannot be read as UNKNOWN
+uitgezette machines ook|also machines that are off
+[checkmk]: '{}' bestaat niet of heeft het verkeerde type|[checkmk]: '{}' does not exist or has the wrong type
+[checkmk.names]: zet namen tussen aanhalingstekens, bijvoorbeeld "112" = "web02.klant.nl"|[checkmk.names]: put names in quotes, for example "112" = "web02.customer.com"
+{} dagen|{} days
+{} uur|{} hours
+wordt overgeslagen, tag noupdate|is skipped, tag noupdate
+niet uit te lezen: {}|cannot be read: {}
+laatste controle is {} geleden|last check was {} ago
+geen backup gevonden|no backup found
+laatste backup {} geleden|last backup {} ago
+deze naam komt vaker voor, zie [checkmk.names] in nightshift.toml|this name occurs more than once, see [checkmk.names] in nightshift.toml
+; zelfde Checkmk-naam voor meer machines:|; same Checkmk name for several machines:
+nog nooit gecontroleerd, stel in: nightshift timer 06:00 check all host|never checked yet, set up: nightshift timer 06:00 check all host
+laatste controle {} geleden, {} machines|last check {} ago, {} machines
+geen Checkmk-agent gevonden op deze node ({} bestaat niet), installeer die eerst|no Checkmk agent found on this node ({} does not exist), install it first
+Checkmk staat aan. De agent op deze node geeft de laatste controle door.|Checkmk is on. The agent on this node passes on the last check.
+uitvoer bekijken:        nightshift checkmk show|see the output:          nightshift checkmk show
+namen controleren:       nightshift checkmk names|check the names:         nightshift checkmk names
+Let op: er is geen dagelijkse controle. Instellen: nightshift timer 06:00 check all host|Note: there is no daily check. Set it up: nightshift timer 06:00 check all host
+Checkmk staat uit.|Checkmk is off.
+gebruik: nightshift checkmk on, off, show of names|use: nightshift checkmk on, off, show or names
+Checkmk staat {}. Aanpassen: nightshift checkmk on of off|Checkmk is {}. Change it: nightshift checkmk on or off
+Proxmox geeft geen antwoord op deze host|Proxmox gives no answer on this host
+logboek schrijven mislukt: {}|writing the log failed: {}
+vul een gebruiker en wachtwoord in|enter a user and password
+te veel foute pogingen, probeer het over {} seconden opnieuw|too many wrong attempts, try again in {} seconds
+aanmelden mislukt|sign-in failed
+gebruiker of wachtwoord klopt niet|user or password is not correct
+Proxmox kan nu niemand aanmelden (fout {})|Proxmox cannot sign anyone in right now (error {})
+geweigerd: geen rechten op deze webinterface|refused: no rights on this web interface
+aangemeld zonder 2FA|signed in without 2FA
+dit account heeft alleen een beveiligingssleutel (WebAuthn). Voeg in Proxmox een 2FA-app of herstelcodes toe|this account only has a security key (WebAuthn). Add a 2FA app or recovery codes in Proxmox
+duurde te lang, meld je opnieuw aan|took too long, sign in again
+dat is geen geldige code|that is not a valid code
+die code klopt niet|that code is not correct
+meld je opnieuw aan|sign in again
+aangemeld met 2FA|signed in with 2FA
+je bent afgemeld|you are signed out
+afgemeld: rechten zijn ingetrokken|signed out: rights were withdrawn
+je rechten zijn ingetrokken|your rights were withdrawn
+deze run bestaat niet meer|this run no longer exists
+lijkt te hangen|seems to be stuck
+deze machine bestaat niet meer|this machine no longer exists
+alleen zichtbaar voor beheer|only visible to admins
+verkeerd soort waarde|wrong kind of value
+alleen root@pam kan een nieuwe versie plaatsen|only root@pam can install a new version
+geweigerd: {}, te weinig rechten|refused: {}, not enough rights
+daar heb je geen rechten voor|you do not have the rights for that
+mislukt: {}, {}|failed: {}, {}
+onleesbare vraag|unreadable request
+onbekende vraag|unknown request
+interne fout, zie: journalctl -u nightshift-gate|internal error, see: journalctl -u nightshift-gate
+eigen aanpassing in {}, die blijft zoals hij is|custom change in {}, it stays as it is
+Geen planning ingesteld. Instellen: nightshift timer 06:00 run all|No schedule set. Set one up: nightshift timer 06:00 run all
+elke dag|every day
+(uit)|(off)
+Planning uitgezet, {} schema's verwijderd.|Schedule turned off, {} schedules removed.
+Planning uitgezet.|Schedule turned off.
+gebruik: nightshift timer 06:00 run all|use: nightshift timer 06:00 run all
+geen doel opgegeven, bijvoorbeeld: nightshift timer {} {} all|no target given, for example: nightshift timer {} {} all
+Ingesteld: elke dag om {} 'nightshift {}' vanaf deze node.|Set: every day at {} 'nightshift {}' from this node.
+ongeldige opdracht|invalid task
+ongeldig aantal tegelijk|invalid number at once
+ongeldige eindtijd|invalid end time
+kies eerst welke machines|choose the machines first
+Proxmox-hosts herstart je zelf: verplaats eerst de machines die moeten blijven draaien|You restart Proxmox hosts yourself: first move the machines that must keep running
+kies eerst wat er weg moet|first choose what must go
+op {}|on {}
+onbekende fout|unknown error
+backups opzoeken mislukt: {}|looking up backups failed: {}
+de vorige opdracht is gestopt: {}|the previous task was stopped: {}
+stond langer dan een dag in de rij|was in the queue for more than a day
+{} mag dit niet meer|{} is no longer allowed to do this
+die machines bestaan niet meer|those machines no longer exist
+die machines bestaan niet meer of zijn uitgesloten|those machines no longer exist or are excluded
+er loopt al een run|a run is already active
+Niet gestart: {}, {}. {}.|Not started: {}, {}. {}.
+wachtrij gaat verder|queue continues
+deze opdracht is al begonnen of weggehaald|this task has already started or was removed
+dit mag je niet|you are not allowed to do this
+vooraan in de wachtrij|first in the queue
+uit de wachtrij gehaald|removed from the queue
+onbekende opdracht|unknown task
+het commando mislukte|the command failed
+systemd start de taak niet: {}|systemd does not start the task: {}
+deze taak bestaat niet meer|this task no longer exists
+deze opdracht staat al in de wachtrij|this task is already in the queue
+de wachtrij is vol, er staan al {} opdrachten in|the queue is full, it already holds {} tasks
+de run is niet gestart|the run did not start
+deze run is al klaar, er is niets gestopt|this run is already done, nothing was stopped
+er loopt geen run|there is no active run
+uit de nieuwste backup|from the latest backup
+naar snapshot|to snapshot
+deze snapshot is er niet meer, kijk eerst opnieuw|this snapshot is gone, take another look first
+terugzetten van {} ({})|restoring {} ({})
+oude snapshots en logs opgeruimd|old snapshots and logs cleaned up
+onbekende instelling|unknown setting
+{}: verkeerd soort waarde|{}: wrong kind of value
+een eigen opdracht voor of na een update kan alleen root@pam aanpassen|only root@pam can change a custom command before or after an update
+de patchronde geldt voor het hele cluster|the patch round applies to the entire cluster
+de patchronde stel je in op node {}|set up the patch round on node {}
+# Instellingen van nightshift. Ook aan te passen in de webinterface.|# Settings of nightshift. Can also be changed in the web interface.
+Opgeslagen voor het cluster, maar deze node heeft een eigen waarde voor: {}|Saved for the cluster, but this node has its own value for: {}
+voor deze node|for this node
+instellingen aangepast|settings changed
+kies minstens één dag|choose at least one day
+vul een tijd in|enter a time
+dit schema bestaat niet meer|this schedule no longer exists
+kies een groep voor een schema|choose a group for a schedule
+er zijn al te veel schema's|there are already too many schedules
+schema verwijderd: {}, {}|schedule removed: {}, {}
+ongeldige keuze|invalid choice
+Proxmox weigert de tag: {}|Proxmox refuses the tag: {}
+tag {} {} op {} ({})|tag {} {} on {} ({})
+Proxmox weigert de tag bij {} van {} machines. {}|Proxmox refuses the tag for {} of {} machines. {}
+patchronde: {} machines ingedeeld|patch round: {} machines grouped
+dit is geen Nightshift|this is not Nightshift
+deze versie heet nog pve-update, die kan niet over Nightshift heen|this version is still called pve-update, it cannot replace Nightshift
+het bestand is beschadigd, er is niets veranderd|the file is damaged, nothing was changed
+er loopt nog een run, wacht die af of stop hem eerst|a run is still active, wait for it or stop it first
+deze versie start niet op deze node, er is niets veranderd|this version does not start on this node, nothing was changed
+nieuwe versie|new version
+nieuwe versie geplaatst: {} naar {}, sha256 {}|new version installed: {} to {}, sha256 {}
+er is nog geen melding ingesteld|no notification has been set up yet
+versturen mislukt: {}|sending failed: {}
+testmelding verstuurd|test message sent
+ongeldige vraag|invalid request
+dit duurt te lang, kijk op de node|this takes too long, look on the node
+mislukt: {}, zie: journalctl -u nightshift-do|failed: {}, see: journalctl -u nightshift-do
+software verwijderen|remove software
+de webinterface is alleen bereikbaar vanaf het eigen netwerk|the web interface can only be reached from your own network
+deze vraag komt van een andere site|this request comes from another site
+niet gevonden|not found
+er wordt al een bestand geplaatst|a file is already being installed
+het rootdeel antwoordt niet, kijk op de host: nightshift web|the root part does not answer, look on the host: nightshift web
+geen bruikbaar certificaat in {}; maak het opnieuw met: pvecm updatecerts --force|no usable certificate in {}; create it again with: pvecm updatecerts --force
+het webdeel hoort zonder rootrechten te draaien, gebruik: nightshift web on|the web part must run without root rights, use: nightshift web on
+wordt gestart door systemd, gebruik: nightshift web on|is started by systemd, use: nightshift web on
+{} is niet geschikt voor een service. Installeer het script eerst:|{} is not suitable for a service. Install the script first:
+python3 {} install|python3 {} install
+Webinterface uitgezet, iedereen is afgemeld.|Web interface turned off, everyone is signed out.
+kies een poort van 1024 tot en met 65535, bijvoorbeeld: nightshift web on 8008|choose a port from 1024 to 65535, for example: nightshift web on 8008
+installeer het script eerst: python3 {} install|install the script first: python3 {} install
+nightshift webinterface: {}|nightshift web interface: {}
+poort {} is al in gebruik door iets anders. Kies een andere: nightshift web on {}|port {} is already in use by something else. Choose another: nightshift web on {}
+de webinterface start niet, zie de regels hierboven. Uitzetten: nightshift web off|the web interface does not start, see the lines above. Turn it off: nightshift web off
+gebruik: nightshift web on, nightshift web on 8008, nightshift web off of nightshift web|use: nightshift web on, nightshift web on 8008, nightshift web off or nightshift web
+Webinterface staat uit. Aanzetten: nightshift web on|Web interface is off. Turn it on: nightshift web on
+Webinterface draait|Web interface is running
+Webinterface draait niet|Web interface is not running
+Wie mag erin|Access
+Toevoegen      zet iemand in Proxmox in een van deze groepen:|Add people     put someone in one of these groups in Proxmox:
+Inloggen       root, of een ander Proxmox-account met toegang|Sign in        root, or another Proxmox account with access
+Let op         de firewall van Proxmox staat aan: sta daar poort {} (tcp) toe|Note           the Proxmox firewall is on: allow port {} (tcp) there
+versie {} start hier niet ({}). Versie {} is teruggezet|version {} does not start here ({}). Version {} was put back
+en draait weer.|and is running again.
+, maar die start ook niet. Zie: journalctl -u nightshift-gate -u nightshift-web|, but it does not start either. See: journalctl -u nightshift-gate -u nightshift-web
+geef de tijd als 06:00|give the time as 06:00
+er loopt nog een run, wacht die af. Daarna verhuist de installatie alles van pve-update naar nightshift|a run is still active, wait for it. After that the installation moves everything from pve-update to nightshift
+Oude kopie|Old copy
+{} wordt niet meer gebruikt en mag weg|{} is no longer used and can be deleted
+Nightshift {} start hier niet ({}). Er is niets veranderd: je oude pve-update|Nightshift {} does not start here ({}). Nothing has changed: your old pve-update
+draait weer.|is running again.
+, want 'update' is al iets anders|, because 'update' is already something else
+eigen aanpassing in {}, die blijft staan|custom change in {}, it stays
+loopt al vanaf node {}|already runs from node {}
+{} schema{}|{} schedule{}
+elke dag om {} een controle|a check every day at {}
+loopt al via node {}|already runs through node {}
+uit, zo ingesteld|off, set that way
+geen agent op deze node|no agent on this node
+alles van pve-update, het oude commando werkt nog|everything from pve-update, the old command still works
+Let op|Note
+node {} houdt dit cluster bij, installeer Nightshift ook daar|node {} looks after this cluster, install Nightshift there too
+er loopt nog een run, wacht die af of stop hem eerst: nightshift stop|a run is still active, wait for it or stop it first: nightshift stop
+was er niet|was not there
+Bewaard (weg met: uninstall --purge)|Kept (remove with: uninstall --purge)
+Blijft staan: kopieën van je eigen repo's en /etc, in {}|Stays: copies of your own repos and /etc, in {}
+Dit vraagt aandacht|This needs attention
+Eén ding vraagt aandacht|One thing needs attention
+en nog {} andere, zie Nightshift|and {} more, see Nightshift
+In deze volgorde gepatcht|Patched in this order
+Wat er is bijgewerkt|What was updated
+Wat gebruikers merkten|What users noticed
+heeft je nodig na de update|needs you after the update
+is niet goed bijgewerkt|was not updated properly
+is teruggezet|was restored
+en meer|and more
+niet aan de beurt gekomen|never got their turn
+De updates staan erop, alleen de herstart moet nog.|The updates are installed, only the restart remains.
+Een Proxmox-host herstart je zelf: verplaats eerst de machines die moeten blijven draaien.|You restart a Proxmox host yourself: first move the machines that must keep running.
+wacht nog op een herstart|is waiting for a restart
+wachten nog op een herstart|are waiting for a restart
+bijgewerkt|updated
+Langste onderbreking|Longest interruption
+{}, herstart|{}, restart
+waren al bij|were up to date
+was al bij|was up to date
+vraagt aandacht|needs attention
+vragen aandacht|need attention
+Er was niets te doen|There was nothing to do
+Geen enkele machine kwam aan de beurt.|No machine got a turn.
+Alle {} {} zijn bij|All {} {} are up to date
+Alles is bij|Everything is up to date
+{} van {} {} {} bij|{} of {} {} {} up to date
+Alles draait en er is niets dat je hoeft te doen.|Everything is running and there is nothing you need to do.
+Eén ding heeft je nodig, de rest draait.|One thing needs you, everything else runs fine.
+{} dingen hebben je nodig, de rest draait.|{} things need you, everything else runs fine.
+Controle|Check
+Herstarten|Restart
+Software verwijderen|Remove software
+{} van {} machines {} mis|{} of {} machines {} wrong
+niet begonnen|not started
+Er is niets dat je hoeft te doen.|There is nothing you need to do.
+De run is eerder gestopt: {}.|The run was stopped early: {}.
+{}, {} tot {}|{}, {} to {}
+, alles goed|, all good
+, {} niet op tijd|, {} not in time
+Eerst een testgroep, dan pas de rest.|First a test group, only then the rest.
+Klaar om {}, het kon tot {}.|Finished at {}, it had until {}.
+wacht op akkoord|waiting for approval
+De patchronde staat stil|The patch round is on hold
+De patchronde wacht op je akkoord|The patch round is waiting for your approval
+De testgroep is klaar. Zonder akkoord begint de rest niet.|The test group is done. Without approval the rest does not start.
+{}. Er wordt niets meer bijgewerkt tot jij kiest: opnieuw of toch door.|{}. Nothing more is updated until you choose: retry or continue anyway.
+Volgende ronde: weekend van {}|Next round: weekend of {}
+De testgroep gaat {} al, de rest zaterdag om {}.|The test group goes on {}, the rest on Saturday at {}.
+Begint vanzelf op {} om {}.|Starts by itself on {} at {}.
+weekend van {}|weekend of {}
+Vooruitblik, er wordt niets gedaan. {}|Forecast, nothing is being done. {}
+, herstart waarschijnlijk|, restart likely
+Klaar rond {}|Finished around {}
+Komt waarschijnlijk niet aan de beurt: {}|Will probably not get a turn: {}
+begin, op zaterdag|start, on Saturday
+patchronde aan|patch round on
+welk weekend: 1 tot en met 4, of 5 = het laatste|which weekend: 1 to 4, or 5 = the last
+daarna begint er niets nieuws meer|nothing new starts after this
+ook de Proxmox-hosts, als laatste|the Proxmox hosts too, at the end
+tot zo laat mag de testgroep beginnen|the test group may start until this time
+eerst een snapshot|snapshot first
+pas verder na de testgroep als iemand akkoord geeft|continue after the test group only once someone approves
+bij problemen terug naar de snapshot|on problems, back to the snapshot
+herstarten als dat nodig is|restart if needed
+bericht: end (na afloop) of waves (na elke golf)|message: end (when finished) or waves (after each wave)
+ook Docker, Snap en Flatpak|Docker, Snap and Flatpak too
+Belangrijk|Important
+Gewoon|Regular
+Testgroep|Test group
+[round]: '{}' bestaat niet of heeft het verkeerde type|[round]: '{}' does not exist or has the wrong type
+[round]: week moet 1 tot en met 5 zijn|[round]: week must be 1 to 5
+[round]: test_days moet tussen 0 en 14 liggen|[round]: test_days must be between 0 and 14
+[round]: geef {} als 22:00|[round]: give {} as 22:00
+[round]: mail moet end of waves zijn|[round]: mail must be end or waves
+er is geen volgende patchronde te vinden|no next patch round found
+{} kon niet beginnen: {}|{} could not start: {}
+{} werd steeds afgebroken|{} kept being interrupted
+{} is met de hand gestopt|{} was stopped by hand
+de patchronde staat uit, zet hem eerst aan|the patch round is off, turn it on first
+de patchronde loopt vanaf node {}, doe het daar|the patch round runs from node {}, do it there
+er loopt nu een golf, wacht die af of stop hem eerst|a wave is running now, wait for it or stop it first
+geef de datum als 2027-01-23|give the date as 2027-01-23
+kies een zaterdag die nog komt|choose a Saturday that is still to come
+deze ronde is al begonnen|this round has already started
+{} verplaatst naar {}|{} moved to {}
+{} overgeslagen|{} skipped
+overgeslagen patchronde gaat toch door|skipped patch round goes ahead after all
+akkoord gegeven voor {}|approved: {}
+het weekend is al begonnen, de testgroep gaat dan vanzelf als eerste|the weekend has already started, the test group then goes first by itself
+testgroep nu begonnen|test group started now
+de patchronde staat niet stil|the patch round is not on hold
+opnieuw proberen|trying again
+toch doorgaan|continue anyway
+node {} houdt dit cluster bij, stel de patchronde daar in|node {} looks after this cluster, set up the patch round there
+Patchronde staat uit.|Patch round is off.
+gebruik: nightshift round, of round met on, off, set,|use: nightshift round, or round with on, off, set,
+De patchronde staat uit. Aanzetten: nightshift round on|The patch round is off. Turn it on: nightshift round on
+staat stil: {}|on hold: {}
+{}, {} {} tot {} {}|{}, {} {} to {} {}
+Stand: {}|Status: {}
+ging mis|went wrong
+niet alles op tijd|not everything in time
+geen machines|no machines
+, {} passen niet meer|, {} no longer fit
+{} {}, klaar rond {}|{} {}, finished around {}
+, {} tot {}|, {} to {}
+Er is nog geen testgroep. Zet in Proxmox de tag canary op een paar machines die kapot mogen.|There is no test group yet. In Proxmox, give a few machines that may break the tag canary.
+nightshift round again     opnieuw proberen wat misging|nightshift round again     retry what went wrong
+nightshift round go        toch doorgaan met de rest|nightshift round go        continue with the rest anyway
+nightshift round ok        akkoord, begin maar|nightshift round ok        approved, go ahead
+geen run|no run
+in de testgroep ging{} {} mis|in the test group{} {} went wrong
+in de testgroep ging {} mis|in the test group {} went wrong
+in de testgroep gingen {} mis|in the test group {} went wrong
+node offline|node offline
+Fout: {}|Error: {}
+Verder: {}|More: {}
+taal: en of nl|language: en or nl
+language moet en of nl zijn|language must be en or nl
+wacht|waiting
+bezig|busy
+klaar|done
+nodig|needed
+geen|none
+snapshot|snapshot
+herstart|restarted
+mislukt|failed
+{} mislukt|{} failed
+overgeslagen|skipped
+controleren|check it
+teruggedraaid|rolled back
+verwijderd|removed
+{} verwijderd|{} removed
+{} verwijderd bij opruimen|{} removed by cleanup
+{} te verwijderen|{} to be removed
+up-to-date|up to date
+UP-TO-DATE|UP TO DATE
+GOED|GOOD
+UPDATES|UPDATES
+UPDATE KLAAR|UPDATES READY
+OPGERUIMD (autoremove)|CLEANED UP (autoremove)
+VERWIJDERD (--remove)|REMOVED (--remove)
+VERWIJDERD|REMOVED
+TERUGGEDRAAID|ROLLED BACK
+TER INFORMATIE|FOR YOUR INFORMATION
+Overig|Other
+reden|reason
+reden: {}|reason: {}
+NAAM|NAME
+SOORT|TYPE
+OPMERKING|NOTE
+BEREIKBAAR|REACHABLE
+ja|yes
+nee|no
+uit|off
+aan|on
+ssh faalt|ssh fails
+duur|duration
+{} updates|{} updates
+{} pakketten|{} packages
+{} pakket|{} package
+{} machines|{} machines
+1 uur|1 hour
+1 minuut|1 minute
+{} beveiliging|{} security
+{} meer|{} more
+(uitzondering)|(exception)
+q = sluiten|q = close
+Opgeruimd.|Cleaned up.
+vastgezet|pinned
+verwijderen|remove
+overal|everywhere
+verkennen|exploring
+opruimen|cleaning up
+herstarten|restarting
+repareren|repairing
+bijwerken|updating
+updates zoeken|searching for updates
+backup|backup
+starten|starting
+afsluiten|shutting down
+controle|check
+Planning|Schedule
+planning|schedule
+patchronde|patch round
+Patchronde|Patch round
+Bijwerken|Update
+Controleren|Check
+Repareren|Repair
+testmelding|test message
+kijken|view
+uitvoeren|operate
+beheer|admin
+gebruikt|used
+vrij|free
+Geheugen|Memory
+Schijf|Disk
+gestopt door {}|stopped by {}
+gestopt|stopped
+begin|start
+eind|end
+Tijdstip|Time
+Commando|Command
+Webinterface|Web interface
+Verhuisd|Moved
+Backup|Backup
+Host|Host
+testgroep|test group
+Onbekend|Unknown
+onbekend|unknown
+voor nightshift|for nightshift
+zie|see
+ongeveer|about
+Openen         {}|Open           {}
+Bekijk in Nightshift|View in Nightshift
+In het plaatje is elk gebouw een host en elk raam een machine.|In the picture every building is a host and every window a machine.
+Fel verlicht is bijgewerkt, rood vraagt aandacht.|Brightly lit means updated, red needs attention.
+Patchronde {}|Patch round {}
+{} ging mis|{} went wrong
+{} gingen mis|{} went wrong
+{}x {}|{}x {}
+problemen|problems
+goed|good
+gecontroleerd|checked
+{} machine gecontroleerd|{} machine checked
+{} machines gecontroleerd|{} machines checked
+{} machine herstart|{} machine restarted
+{} machines herstart|{} machines restarted
+{} machine opgeschoond|{} machine cleaned up
+{} machines opgeschoond|{} machines cleaned up
+{} machine nagelopen|{} machine repaired
+{} machines nagelopen|{} machines repaired
+draait|running
+Oude pve-update|Old pve-update
+naam|name
+soort|type
+opmerking|note
+bereikbaar|reachable
+
+er loopt al een run ({}) op node {}|a run ({}) is already active on node {}
+guest agent staat uit|guest agent is off
+Mislukt|Failed
+Fout|Error
+resultaat|result
+{} van {} machines zijn bij|{} of {} machines are up to date
+{} van {} machine is bij|{} of {} machine is up to date
+Eerst een testgroep, dan pas de rest|First a test group, only then the rest
+Klaar om {}, het kon tot {}|Finished at {}, it had until {}
+bedoel je {}?|did you mean {}?
+Geef eerst wat weg moet en dan waar: {}|First say what to remove, then where: {}
+'{}' is op geen enkele machine gezien, bedoel je {}? Geef eerst wat weg moet en dan waar: {}|'{}' was not seen on any machine, did you mean {}? First say what to remove, then where: {}
+gebruik: nightshift round, of round met {} of move {}|use: nightshift round, or round with {} or move {}
+{} start hier niet ({}). Er is niets veranderd: je oude pve-update draait weer|{} does not start here ({}). Nothing was changed: your old pve-update is running again
+versie {} start hier niet ({}). Versie {} is teruggezet en draait weer|version {} does not start here ({}). Version {} was restored and is running again
+Er is niets veranderd: je oude pve-update draait weer|Nothing was changed: your old pve-update is running again
+Wel een backup van {}: {} (alles van daarna in deze guest is dan weg)|There is a backup from {}: {} (everything after that in this guest will be lost)
+Windows Update-server niet bereikbaar ({})|Windows Update server not reachable ({})
+Heb je een WSUS-server, gebruik dan --windows-source wsus|If you have a WSUS server, use --windows-source wsus
+'{}' kan niet, noem het hele pakket|'{}' is not possible, name the whole package
+Firewall of ander apparaat: werk het bij via de eigen interface|Firewall or other appliance: update it through its own interface
+Firewall of ander apparaat: werk het bij via de eigen interface. Anders in de VM: {}|Firewall or other appliance: update it through its own interface. Otherwise, in the VM: {}
+In de VM: installeer {} van de virtio-win-iso|In the VM: install {} from the virtio-win ISO
+Op {}: {}, daarna de VM uit en aan|On {}: {}, then power the VM off and on
+het uitvoerdeel antwoordt niet, kijk op de node: {}|the executing part does not answer, look on the node: {}
+zelfde Checkmk-naam voor meer machines: {}|same Checkmk name for several machines: {}
+{} is geen naam van software, zie: nightshift software|{} is not a software name, see: nightshift software
+upgrade wil belangrijke pakketten verwijderen: {}; host niet bijgewerkt|upgrade wants to remove important packages: {}; host not updated
+wacht op de testgroep: {} gingen mis|waiting for the test group: {} went wrong
+wacht op de testgroep|waiting for the test group
+reparatie-upgrade met de ISO van {}, maak eerst een backup|repair upgrade with the ISO of {}, make a backup first
+service omgevallen sinds de update: {}|service crashed since the update: {}
+poort luistert niet meer sinds de update: {}|port no longer listening since the update: {}
+service omgevallen sinds de update: {} ; poort luistert niet meer sinds de update: {}|service crashed since the update: {} ; port no longer listening since the update: {}
+terugzetten naar snapshot gestart: {}|restoring the snapshot started: {}
+terugzetten naar backup gestart: {}|restoring the backup started: {}
+updatecache opnieuw opgebouwd|update cache rebuilt
+DISM met Windows-ISO|DISM with Windows ISO
+updatecache opnieuw opgebouwd, DISM met Windows-ISO, sfc|update cache rebuilt, DISM with Windows ISO, sfc
+zet de ISO van {} bij de ISO-images in Proxmox en kies Repareren|add the ISO of {} to the ISO images in Proxmox and choose Repair
+de lock van run {} is vrijgegeven|the lock of run {} has been released
+seconden|seconds
+Wel een backup van {}: {}|There is a backup from {}: {}
+alles van daarna in deze guest is dan weg|everything after that in this guest will be lost
+Versie {} is teruggezet en draait weer|Version {} was restored and is running again
+Uitzetten: nightshift web off|Turn it off: nightshift web off
+het achtergrondproces is gestopt, zie {}|the background process stopped, see {}
+week moet 1 tot en met 5 zijn|week must be 1 to 5
+in de wachtrij: controleren, {}|queued: check, {}
+in de wachtrij: bijwerken, {}|queued: update, {}
+in de wachtrij: herstarten, {}|queued: restart, {}
+in de wachtrij: repareren, {}|queued: repair, {}
+in de wachtrij: {}, {}|queued: {}, {}
+vooraan in de wachtrij: {}, {}|moved to the front of the queue: {}, {}
+uit de wachtrij gehaald: {}, {}|taken out of the queue: {}, {}
+Proxmox-hosts|Proxmox hosts
+afgemeld|signed out
+controleren: {}|check: {}
+bijwerken: {}|update: {}
+herstarten: {}|restart: {}
+repareren: {}|repair: {}
+software verwijderen: {}|remove software: {}
+is teruggezet, maar de webinterface start niet. Kijk met: {}|was restored, but the web interface does not start. Look with: {}
+Versie {} is teruggezet, maar de webinterface start niet. Kijk met: {}|Version {} was restored, but the web interface does not start. Look with: {}
+alles goed|all good
+{}, alles goed|{}, all good
+{} updates geïnstalleerd|{} updates installed
+{} update geïnstalleerd|{} update installed
+, of korter: update|, or shorter: update
+terugzetten mislukte: {}|restoring failed: {}
+, ook {}|, also {}
+, zonder {}|, without {}
+altijd eerst een backup maken|always make a backup first
+eerst een nieuwe backup|new backup first
+geen snapshot, wel een nieuwe backup: {}|no snapshot, but a new backup: {}
+geen backupstorage met genoeg ruimte, daarom niet bijgewerkt|no backup storage with enough space, so not updated
+## Home Assistant
+Home Assistant geeft geen antwoord: {}|Home Assistant does not answer: {}
+Home Assistant meldt: {}|Home Assistant reports: {}
+geen contact meer tijdens het bijwerken|contact lost while updating
+opdracht start niet: {}|command does not start: {}
+{} bijwerken|updating {}
+de nieuwe versie staat er nog niet op|the new version is not installed yet
+Home Assistant kun je alleen controleren, bijwerken en herstarten|Home Assistant can only be checked, updated and restarted
+Home Assistant kent geen aparte beveiligingsupdates: werk deze machine gewoon bij|Home Assistant has no separate security updates: update this machine normally
+{} updates beschikbaar, {}|{} updates available, {}
+de OS-update herstart Home Assistant meteen, zet daarvoor herstarten aan|the OS update restarts Home Assistant right away, turn on restarting for it
+{} niet bijgewerkt: {}|{} not updated: {}
+niet bijgewerkt: {}|not updated: {}
+Home Assistant meldt sinds de update een probleem: {}|Home Assistant reports a problem since the update: {}
+Home Assistant gaat niet mee met alleen beveiliging|Home Assistant is not included in security only
+Home Assistant: alleen controleren, bijwerken en herstarten|Home Assistant: only check, update and restart
+kan hier niet|not possible here
+## Oude bibliotheken en losse programma's
+oude bibliotheken weghalen die niets gebruikt|remove old libraries that nothing uses
+Oude bibliotheken van een vorige versie, opruimen staat uit|Old libraries from a previous version, cleanup is off
+Oude bibliotheken die nog gebruikt worden, die blijven staan|Old libraries that are still in use, those stay
+Programma's buiten het pakketbeheer, die werk je zelf bij|Programs outside the package manager, you update those yourself
+{} oude bibliotheken|{} old libraries
+rechten van mensen uit Proxmox overnemen|take people's rights from Proxmox
+je account mag hier niet in. Daarvoor heb je in Proxmox rechten op het hele cluster nodig, of een van de groepen {}|your account has no access here. You need rights on the entire cluster in Proxmox, or one of the groups {}
+wie erin mag geldt voor het hele cluster|who has access applies to the entire cluster
+dan sluit je jezelf buiten. Zet jezelf in Proxmox eerst in de groep {}|that would lock you out. First add yourself to the group {} in Proxmox
+Rechten        uit Proxmox, voor wie ze op het hele cluster heeft|Rights         from Proxmox, for people who have them on the entire cluster
+daar loopt nog iets: {}|something is still running there: {}
+hard uitgezet: {}|power cut: {}
+uitgezet: {}|turned off: {}
+aangezet: {}|turned on: {}
+sluit zelf niet af|does not shut down by itself
+Proxmox krijgt dit niet voor elkaar|Proxmox could not do this
+Proxmox geeft geen antwoord|Proxmox does not answer
+De optie in Proxmox gaat aan. Zit het programma nog niet in de machine, geef dan daar eerst dit|The option in Proxmox is turned on. If the program is not in the machine yet, run this there first
+Wordt via SSH geïnstalleerd en aangezet|Is installed and turned on over SSH
+Staat al aan in Proxmox, maar werkt pas als de machine uit en weer aan is geweest|Already on in Proxmox, but only works after the machine has been powered off and on
+Staat aan in Proxmox, maar het programma ontbreekt of staat stil. Geef dit in de machine|On in Proxmox, but the program is missing or stopped. Run this in the machine
+Nightshift legt de virtio-cd in het cd-station. Open daarna in Windows op die cd dit bestand|Nightshift puts the virtio CD in the CD drive. Then open this file on that CD in Windows
+Geen virtio-win-ISO gevonden in de opslag, zet die eerst bij de ISO-bestanden in Proxmox|No virtio-win ISO found in the storage, add it to the ISO images in Proxmox first
+Deze VM heeft geen cd-station voor de virtio-win-ISO, voeg er een toe|This VM has no CD drive for the virtio-win ISO, add one
+--containers past niet bij de gekozen machines: {}|--containers does not match the chosen machines: {}
+Proxmox-hosts herstart je met: nightshift hosts restart|Restart Proxmox hosts with: nightshift hosts restart
+de hosts worden herstart, kijk of stop met: nightshift hosts|the hosts are being restarted, watch or stop with: nightshift hosts
+optie guest agent staat aan in Proxmox|guest agent option is on in Proxmox
+geef containers als nummer:naam, bijvoorbeeld: nightshift remove {} 101 --containers 101:oude-web|give containers as number:name, for example: nightshift remove {} 101 --containers 101:old-web
+lijst met wijzigingen niet bewaard: {}|list of changes not saved: {}
+virtio-cd past niet in het cd-station: {}|the virtio CD does not fit in the CD drive: {}
+{} ligt in cd-station {}|{} is in CD drive {}
+de optie is niet te zetten: {}|the option cannot be set: {}
+uit en weer aan|off and on again
+guest agent nakijken|checking the guest agent
+guest agent installeren|installing the guest agent
+installeren via SSH mislukt: {}|installing over SSH failed: {}
+wacht op guest agent|waiting for the guest agent
+guest agent werkt|guest agent works
+agent werkt|agent works
+werkt al|already works
+de machine sluit zelf niet af, zet hem zelf een keer uit en weer aan: {}|the machine does not shut down by itself, power it off and on yourself once: {}
+guest agent staat uit. De optie is gezet en werkt zodra de VM uit en weer aan is geweest|guest agent is off. The option is set and works once the VM has been powered off and on
+virtio-cd zit nog in {}: {}|the virtio CD is still in {}: {}
+{} gaat alleen los, bijvoorbeeld: nightshift remove {} all|{} only works on its own, for example: nightshift remove {} all
+guest agent reageert niet: geef in de machine: {}|guest agent does not respond: run in the machine: {}
+guest agent reageert niet: open in Windows op de virtio-cd {}|guest agent does not respond: in Windows, open on the virtio CD {}
+'{}' bestaat niet in dit cluster|'{}' does not exist in this cluster
+Van deze machine is nog niets bekend. Dat komt vanzelf na: nightshift check|Nothing is known about this machine yet. That follows after: nightshift check
+geen machine die hierbij past, er is niets gedaan|no machine matches this, nothing was done
+dit gaat niet bij Proxmox-hosts|this is not possible on Proxmox hosts
+hosts herstarten: {}|restart hosts: {}
+hosts herstarten stopt na deze host|restarting hosts stops after this host
+er worden nog hosts herstart, wacht dat af|hosts are still being restarted, wait for that
+Er is nog geen run geweest die iets heeft veranderd.|There has been no run yet that changed anything.
+VERANDERD op {}|CHANGED on {}
+KLAAR OM BIJ TE WERKEN ({})|READY TO UPDATE ({})
+er worden geen hosts herstart|no hosts are being restarted
+Nu niet te bekijken: {}|Cannot be checked right now: {}
+guest agent regelen|set up guest agent
+in het cd-station zit een cd uit lokale opslag|the CD drive holds a CD from local storage
+een schijf staat op lokale opslag|a disk is on local storage
+een map van de host is gekoppeld|a folder of the host is attached
+er is hardware van de host gekoppeld|hardware of the host is attached
+past niet in het geheugen van de andere hosts|does not fit in the memory of the other hosts
+het netwerk bestaat niet op een andere host|the network does not exist on another host
+de processor is op elke host anders|the processor differs on every host
+machines verhuizen|moving machines
+start opnieuw op|restarting
+wordt nagekeken|being checked
+machines gaan terug|machines moving back
+Alles wat nodig is herstarten: nightshift hosts restart|Restart everything that needs it: nightshift hosts restart
+HOSTS HERSTARTEN|RESTARTING HOSTS
+HOSTS HERSTARTEN, gestopt|RESTARTING HOSTS, stopped
+{} van {} groepen in Ceph zijn nog niet hersteld|{} of {} placement groups in Ceph have not recovered yet
+{} schijven van Ceph zijn weg|{} Ceph disks are gone
+Ceph geeft geen antwoord: {}|Ceph does not answer: {}
+{} kan niet verhuizen: {}|{} cannot move: {}
+{} ({}) naar {}|{} ({}) to {}
+er blijven machines bijkomen op deze host|machines keep appearing on this host
+de hosts worden al herstart|the hosts are already being restarted
+er is geen andere host om de machines naartoe te verhuizen|there is no other host to move the machines to
+{} is niet bereikbaar, er is niets gestart|{} cannot be reached, nothing was started
+De host die nu bezig is wordt afgemaakt, daarna stopt het.|The host in progress is finished first, then it stops.
+Begonnen, één voor één: {}|Started, one by one: {}
+Meekijken kan met: nightshift hosts|Watch with: nightshift hosts
+er is niets om uit te voeren|there is nothing to do
+{} is niet bereikbaar|{} cannot be reached
+deze host zit niet meer in het cluster|this host is no longer in the cluster
+er is geen andere host|there is no other host
+zonder deze host heeft het cluster geen quorum, en dan zet HA de andere hosts ook uit|without this host the cluster has no quorum, and then HA turns off the other hosts too
+mislukte diensten op deze host: {}|failed services on this host: {}
+geen host gekozen, er is niets gedaan|no host chosen, nothing was done
+onbekende host: {}|unknown host: {}
+Hosts herstarten is gestopt|Restarting hosts has stopped
+Er worden nu geen hosts herstart.|No hosts are being restarted now.
+Geen enkele host heeft een herstart nodig. Toch doen: nightshift hosts restart NAAM|No host needs a restart. Do it anyway: nightshift hosts restart NAME
+{} verhuizen zonder onderbreking|{} move without interruption
+even opnieuw gestart: {}|restarted briefly: {}
+even uit: {}|off for a while: {}
+{} is nu niet te bekijken: {}|{} cannot be checked right now: {}
+het cluster heeft geen quorum|the cluster has no quorum
+het cluster geeft geen antwoord: {}|the cluster does not answer: {}
+{} is niet aangekomen op {}|{} did not arrive on {}
+hier staan machines die niet kunnen verhuizen|there are machines here that cannot move
+{} is vergrendeld door Proxmox ({})|{} is locked by Proxmox ({})
+deze host geeft geen antwoord|this host does not answer
+deze host is na een half uur nog niet terug|this host is still not back after half an hour
+deze host is nog niet terug in het cluster|this host is not back in the cluster yet
+{} is klaar|{} is done
+{} is aan de beurt|{} is next
+{} start opnieuw op|{} is restarting
+Herstart nodig, al {} aan|Restart needed, up for {}
+Herstart is niet nodig, al {} aan|No restart needed, up for {}
+{} start niet|{} does not start
+{} sluit zelf niet af|{} does not shut down by itself
+niet teruggezet: {}|not moved back: {}
+deze host start niet opnieuw op|this host does not restart
+dienst {} draait niet|service {} is not running
+opslag {} is niet bereikbaar|storage {} cannot be reached
+niet begonnen, want bij {} ging het mis|not started, because {} went wrong
+hier draait Nightshift|Nightshift runs here
+notify: '{}' is geen mailadres|notify: '{}' is not an email address
+vanzelf terugdraaien kan hier niet, er is geen snapshot|automatic rollback is not possible here, there is no snapshot
+backupopslag {} is er niet op {}, daarom niet bijgewerkt|backup storage {} is not available on {}, so not updated
+wacht op de testgroep: {} deed niet mee|waiting for the test group: {} did not take part
+de eindtijd ging voorbij terwijl er nog een andere run liep, er is niets gedaan|the end time passed while another run was still active, nothing was done
+de eindtijd was al voorbij|the end time had already passed
+deze opties horen bij: nightshift mail server ADRES|these options belong to: nightshift mail server ADDRESS
+zo werkt dat niet, zie: nightshift help mail|that is not how it works, see: nightshift help mail
+Probeer het met: nightshift mail test|Try it with: nightshift mail test
+instellingen voor mail aangepast|mail settings changed
+Proxmox weigert de tag{}: {}|Proxmox refuses the tag{}: {}
+bij|for
+dit SMTP-doel staat niet in Proxmox, wel: {}|this SMTP target is not in Proxmox, available: {}
+nog niet ingesteld|not set up yet
+uit en weer aan gezet:|turned off and on again:
+hard uit en weer aan gezet:|forced off and on again:
+opslag {} voor backups bestaat niet, kies uit: {}|storage {} for backups does not exist, choose from: {}
+versturen, zie: help mail|sending, see: help mail
+  Naar:     {}|  To:       {}
+  Via:      |  Through:  
+  Afzender: {}|  Sender:   {}
+  Laatste:  {}, {}|  Last:     {}, {}
+, wachtwoord ontbreekt|, password missing
+niet verstuurd: {}|not sent: {}
+het mailprogramma van deze host|the mail program of this host
+Wachtwoord:|Password:
+Gelukt: {}|Sent: {}
+Aankomst onbekend: {}|Delivery not confirmed: {}
+auto, server, host, of proxmox:NAAM (een SMTP-doel uit Proxmox)|auto, server, host, or proxmox:NAME (an SMTP target from Proxmox)
+adres van je mailserver|address of your mail server
+0 is de standaard bij de beveiliging|0 is the default for the encryption
+starttls, tls of none|starttls, tls or none
+leeg is zonder aanmelden|empty means without signing in
+afzender, leeg is die van Proxmox|sender, empty means the one from Proxmox
+certificaat van de mailserver controleren|verify the certificate of the mail server
+[mail]: verkeerd soort waarde|[mail]: wrong type of value
+[mail]: onbekende instelling {}|[mail]: unknown setting {}
+[mail]: {}: verkeerd soort waarde|[mail]: {}: wrong type of value
+[mail]: via: kies auto, server, host of proxmox:NAAM|[mail]: via: choose auto, server, host or proxmox:NAME
+[mail]: security: kies uit starttls, tls, none|[mail]: security: choose from starttls, tls, none
+[mail]: port: dat is geen poort|[mail]: port: that is not a port
+[mail]: server: vul het adres van je mailserver in, bijvoorbeeld smtp.bedrijf.nl|[mail]: server: enter the address of your mail server, for example smtp.company.com
+[mail]: from: '{}' is geen mailadres|[mail]: from: '{}' is not an email address
+het SMTP-doel {} bestaat niet meer in Proxmox|the SMTP target {} no longer exists in Proxmox
+het SMTP-doel {} meldt zich aan op een manier die hier niet kan, vul bij Nightshift zelf een mailserver in|the SMTP target {} signs in with a method that is not possible here, enter a mail server in Nightshift itself
+het wachtwoord van de mailserver is niet ingevuld|the password of the mail server has not been entered
+de mailserver weigert een ontvanger: {}|the mail server refuses a recipient: {}
+de mailserver weigert de naam of het wachtwoord: {}|the mail server refuses the name or the password: {}
+de mailserver weigert afzender {}: {}|the mail server refuses sender {}: {}
+de mailserver weigert ontvanger {}: {}|the mail server refuses recipient {}: {}
+de mailserver weigert het bericht: {}|the mail server refuses the message: {}
+{} kan dit niet, kies een andere beveiliging of vul geen gebruiker in: {}|{} does not support this, choose another encryption or leave the user empty: {}
+{} op poort {}|{} on port {}
+het certificaat van {} wordt niet vertrouwd: {}|the certificate of {} is not trusted: {}
+{} spreekt deze beveiliging niet, kies een andere beveiliging of poort|{} does not speak this encryption, choose another encryption or port
+mailserver {} is niet te vinden|mail server {} cannot be found
+geen antwoord van mailserver {}: {}|no answer from mail server {}: {}
+geen antwoord van {}: {}|no answer from {}: {}
+deze host heeft geen mailprogramma, stel een mailserver in|this host has no mail program, set up a mail server
+het mailprogramma van deze host weigert het bericht: {}|the mail program of this host refuses the message: {}
+geen verbinding naar buiten over poort 25, dus deze host kan de mail naar {} niet zelf bezorgen. Kies bij Meldingen een mailserver|no outgoing connection on port 25, so this host cannot deliver the mail to {} itself. Choose a mail server under Notifications
+deze host krijgt de mail niet weg naar {}: {}|this host cannot deliver the mail to {}: {}
+{} weigert het bericht: {}, {}|{} refuses the message: {}, {}
+{} weigert het bericht: {}|{} refuses the message: {}
+aanmelden is nodig|signing in is required
+geen toegang|no access
+dit adres bestaat niet|this address does not exist
+aangenomen door {}|accepted by {}
+afgegeven aan het mailprogramma van deze host, niet te zien of het aankwam|handed to the mail program of this host, cannot see whether it arrived
+Testbericht|Test message
+Meldingen werken|Notifications work
+Dit is een testbericht. Verslagen van Nightshift komen voortaan hier aan.|This is a test message. Reports from Nightshift will arrive here from now on.
+Nightshift kan de hosts één voor één herstarten: kies op het overzicht Herstart nodig.|Nightshift can restart the hosts one by one: choose Restart needed on the overview.
+is overgeslagen|was skipped
+zijn overgeslagen|were skipped
+opgeschoond|cleaned
+nagelopen|gone through
+Alleen de testgroep is bijgewerkt|Only the test group has been updated
+Er kwam geen akkoord, daarom is de rest niet aan de beurt geweest.|No approval was given, so the rest did not get its turn.
+op zondag, daarna begint er niets nieuws|on Sunday, nothing new starts after this
+de eigen opdracht vooraf gaf foutcode {}, niets bijgewerkt|the custom command beforehand returned error code {}, nothing updated
+geen vangnet|no safety net
+overgeslagen: {}|skipped: {}
+start op|starting up
+controle volgt|check follows
+controle na het aanzetten|check after turning on
+nieuw, aangezet, teruggezet: zelf controleren|new, turned on, restored: check by itself
+gemiste machines inhalen binnen het venster|catch up missed machines within the window
+na terugzetten wacht de planning op jou|after a restore the schedule waits for you
+teruggezet op {}, wacht tot je hem vrijgeeft|restored on {}, waiting for you to release it
+{} wordt niet vastgehouden, de planning neemt hem al mee|{} is not on hold, the schedule already includes it
+{} doet weer mee met de planning.|{} is included in the schedule again.
+De planning slaat {} over tot je hem vrijgeeft: nightshift rollback {} --release|The schedule skips {} until you release it: nightshift rollback {} --release
+de dag ervoor melden wat in de weg staat|report the day before what is in the way
+vervolgcontrole|follow-up check
+vervolgcontrole: {}|follow-up check: {}
+inhalen|catching up
+inhalen: {}|catching up: {}
+controle voor de patchronde|check before the patch round
+vrijgegeven voor de planning:|released for the schedule:
+nog {} GB vrij|{} GB left
+laatste backup is {} oud|last backup is {} old
+heeft nu al een probleem|already has a problem
+hebben nu al een probleem|already have a problem
+heeft weinig ruimte|is low on disk space
+hebben weinig ruimte|are low on disk space
+Een update kan daardoor mislukken.|An update may fail because of that.
+is niet bereikbaar|cannot be reached
+zijn niet bereikbaar|cannot be reached
+De guest agent antwoordt niet, dan wordt de machine overgeslagen.|The guest agent does not answer, so the machine is skipped.
+wordt nu overgeslagen|is currently skipped
+worden nu overgeslagen|are currently skipped
+past niet in het venster|does not fit in the window
+passen niet in het venster|do not fit in the window
+Begin eerder, eindig later of zet Tegelijk bijwerken hoger.|Start earlier, end later or raise Update at the same time.
+heeft geen recente backup|has no recent backup
+hebben geen recente backup|have no recent backup
+Ze worden wel bijgewerkt.|They are still updated.
+wacht tot jij hem vrijgeeft|waits for you to release it
+wachten tot jij ze vrijgeeft|wait for you to release them
+Teruggezet, daarom slaat de planning ze over.|Restored, so the schedule skips them.
+staan uit|are powered off
+Wat uit staat wordt overgeslagen.|What is powered off is skipped.
+Alles staat klaar voor morgen|Everything is ready for tomorrow
+{} nog aandacht voor morgen|{} attention before tomorrow
+machine vraagt|machine needs
+machines vragen|machines need
+De testgroep begint|The test group starts
+De patchronde begint|The patch round starts
+{} {} om {}.|{} {} at {}.
+ Naar verwachting klaar om {}.| Expected to finish at {}.
+de testgroep|the test group
+wacht op herstart|waits for a restart
+wachten op herstart|wait for a restart
+## API
+de API is voor programma's, niet voor webpagina's|the API is for programs, not for web pages
+onleesbare vraag, stuur JSON van hoogstens 65 kB|unreadable request, send JSON of at most 65 kB
+weer vrij|free again
+vergrendeld door Proxmox|locked by Proxmox
+of een groep: linux, windows, hosts|or a group: linux, windows, hosts
+namen of nummers|names or numbers
+naam of nummer|name or number
+alleen op deze hosts|only on these hosts
+deze niet|not these
+zoveel tegelijk per host|this many at once per host
+na deze tijd niets nieuws, 06:00|nothing new after this time, 06:00
+achteraan aansluiten als er iets loopt [standaard: ja]|join the queue if something is running [default: yes]
+eerst een backup|a backup first
+terugdraaien als het misgaat|roll back if it goes wrong
+alleen met een verse backup|only with a fresh backup
+ook Docker|Docker too
+ook machines die uit staan|also machines that are off
+versie, cluster en wat deze sleutel mag|version, cluster and what this key may do
+deze lijst, voor programma's|this list, for programs
+alle machines met hun stand (?state= ?os= ?node= ?tag=)|all machines with their state (?state= ?os= ?node= ?tag=)
+één machine, met wat er klaarstaat|one machine, with what is ready
+wat er op die machine staat|what is on that machine
+alle software en op welke machines|all software and on which machines
+wat er is gedaan (?limit=)|what has been done (?limit=)
+één run, per machine|one run, per machine
+welke pakketten veranderden|which packages changed
+het logboek van één machine|the log of one machine
+meldingen na een nummer (?after= ?limit=)|events after a number (?after= ?limit=)
+hoe het met een opdracht staat|how an order is doing
+de wachtrij|the queue
+de vaste schema's|the schedules
+de patchronde|the patch round
+de instellingen|the settings
+herstarten wat dat nodig heeft|restart what needs it
+ook als het niet nodig is|even if not needed
+wat er weg moet|what to remove
+aan- of uitzetten|turn on or off
+aan of uit|on or off
+on, off of restart|on, off or restart
+zonder netjes afsluiten, alleen beheer|without a clean shutdown, admin only
+naam, of latest|name, or latest
+na terugzetten weer meenemen|include again after a restore
+vaste regel op machines|fixed rule on machines
+niets nieuws meer beginnen|start nothing new
+meteen afbreken, alleen beheer|abort right away, admin only
+uit de wachtrij halen|take out of the queue
+schema maken|create a schedule
+schema weghalen|remove a schedule
+mon tot en met sun|mon to sun
+check, update of restart|check, update or restart
+patchronde: {}|patch round: {}
+bij move: de zaterdag|for move: the Saturday
+Proxmox-hosts één voor één herstarten|restart Proxmox hosts one by one
+machines die niet kunnen verhuizen: off of skip|machines that cannot move: off or skip
+daarna terugverhuizen|move back afterwards
+daarna geen host meer|no host after this one
+instellingen wijzigen, null is weer standaard|change settings, null is back to default
+naam en waarde|name and value
+dit kan niet via de API|this is not possible through the API
+deze instelling kan niet via de API|this setting is not available through the API
+deze opdracht is niet van deze sleutel|this order does not belong to this key
+deze sleutel geldt voor bepaalde machines, dit gaat over het hele cluster|this key is for certain machines, this concerns the whole cluster
+deze sleutel mag niet bij die machines|this key has no access to those machines
+deze opdracht is niet bekend|this order is unknown
+geef machines, of all met linux, windows of hosts|give machines, or all with linux, windows or hosts
+nodes hoort bij all|nodes goes with all
+er blijft geen machine over|no machine is left
+always kan alleen met machines|always only works with machines
+limit is een getal van 1 tot en met {}|limit is a number from 1 to {}
+deze machine zat niet in die run|this machine was not in that run
+after is het nummer van de laatste melding die je hebt|after is the number of the last event you have
+geef machines, en als action on, off of restart|give machines, and as action on, off or restart
+geef de machines, zonder hosts|give the machines, without hosts
+kies een snapshot, of backup|choose a snapshot, or backup
+rule is een van: {}, en on is true of false|rule is one of: {}, and on is true or false
+geef type (check, update of restart) en days (mon tot en met sun)|give type (check, update or restart) and days (mon to sun)
+de API staat uit|the API is turned off
+deze sleutel is niet geldig|this key is not valid
+deze sleutel mag niet vanaf dit adres|this key may not be used from this address
+te veel vragen, hoogstens {} per minuut|too many requests, at most {} per minute
+Idempotency-Key: hoogstens 100 tekens, zonder spaties|Idempotency-Key: at most 100 characters, no spaces
+deze Idempotency-Key is al voor een andere vraag gebruikt|this Idempotency-Key was already used for a different request
+deze vraag loopt nog, of het antwoord is onbekend. Kijk in runs of hij is uitgevoerd|this request is still running, or the answer is unknown. Look in runs to see if it was done
+dit adres voor terugmelden klopt niet|this report address is not valid
+dit adres voor terugmelden klopt niet, bijvoorbeeld: https://scanner.example.org/hook|this report address is not valid, for example: https://scanner.example.org/hook
+{} is niet te vinden|{} cannot be found
+buiten het eigen netwerk mag terugmelden alleen met https|outside your own network, reporting requires https
+het certificaat is onbekend|the certificate is unknown
+geen verbinding: {}|no connection: {}
+antwoord {}|response {}
+sleutels maken of wijzigen kan niet via de API|keys cannot be created or changed through the API
+{} is beschadigd, haal het weg en maak de sleutels opnieuw|{} is damaged, remove it and create the keys again
+deze sleutel bestaat niet meer|this key no longer exists
+deze sleutel heeft geen adres voor terugmelden|this key has no report address
+terugmelden lukt niet: {}|reporting fails: {}
+geef een naam van letters, cijfers, - en _, hoogstens 32|give a name of letters, digits, - and _, at most 32
+er is al een sleutel {}|there already is a key {}
+er zijn al te veel sleutels|there are already too many keys
+kies wat de sleutel mag|choose what the key may do
+kies de machines voor deze sleutel, of alle|choose the machines for this key, or all
+een adres klopt niet, bijvoorbeeld 10.0.0.5 of 10.0.0.0/24|an address is not valid, for example 10.0.0.5 or 10.0.0.0/24
+geef de einddatum als 2027-01-23|give the end date as 2027-01-23
+die einddatum is al voorbij|that end date has already passed
+zo werkt dat niet, zie: nightshift help api|that does not work, see: nightshift help api
+Dit is maar één keer te zien, bewaar het goed.|You only see this once, keep it safe.
+De API staat nog uit, aanzetten: nightshift api on|The API is still off, turn it on: nightshift api on
+Nog geen sleutel. Maken: nightshift api new NAAM --role view|No key yet. Create one: nightshift api new NAME --role view
+alle machines|all machines
+dit adres bestaat, maar niet op deze manier|this address exists, but not with this method
+onbekend veld: {}|unknown field: {}
+veld {}: verkeerd soort waarde|field {}: wrong type of value
+machine {} bestaat niet|machine {} does not exist
+er zijn meer machines met de naam {}, gebruik het nummer|there are several machines named {}, use the number
+API aangezet|API turned on
+API uitgezet|API turned off
+API-sleutel ingetrokken: {}|API key revoked: {}
+API-sleutel aangepast: {}, {}|API key changed: {}, {}
+API-sleutel gemaakt: {}, {}|API key created: {}, {}
+API-sleutel vernieuwd: {}, {}|API key renewed: {}, {}
+terugmelden geprobeerd: {}|reporting tested: {}
+API: deze sleutel is verlopen|API: this key has expired
+API: verkeerde sleutel|API: wrong key
+API: geweigerd, verkeerd adres|API: refused, wrong address
+API: sleutel in gebruik|API: key in use
+  API:      aan|  API:      on
+  API:      uit|  API:      off
+  Adres:    {}|  Address:  {}
+  Sleutel:       {}|  Key:          {}
+  Ondertekening: {}|  Signing key:  {}
+gebruikt {}|used {}
+nog niet gebruikt|not used yet
+verlopen|expired
+machines controleren|check machines
+machines bijwerken|update machines
+machines repareren|repair machines
+een machine terugzetten|restore a machine
+namen van de hosts|names of the hosts
+deze waarde kan niet worden bewaard|this value cannot be saved
+terugmelden kan niet naar Proxmox zelf|reports cannot go to Proxmox itself
+geen verbinding|no connection
+de sleutels zijn net ergens anders gewijzigd, probeer het opnieuw|the keys were just changed elsewhere, try again
+te veel verschillende Idempotency-Keys, hoogstens {} per dag|too many different Idempotency-Keys, at most {} per day
+de run is halverwege gestopt, kijk in {}/worker.log|the run stopped halfway, see {}/worker.log
+{} moet minstens {} zijn|{} must be at least {}
+{} gaat niet mee in de backup|{} is not included in the backup
+Windows weigert de herstart: {}|Windows refuses the restart: {}
+{} is uitgesloten maar niet meer te vinden, daarom is er niets gedaan. Gebruik het nummer: {}|{} is excluded but can no longer be found, so nothing was done. Use the number: {}
+van het cluster blijven staan, want node {} gebruikt ze|of the cluster stay, because node {} uses them
+lock van {} vrijgegeven, die run loopt niet meer|lock of {} released, that run is no longer running
+op node {} loopt een opdracht. Zet machines daar aan of uit, of wacht tot die klaar is|a job is running on node {}. Turn machines on or off there, or wait until it is done
+{} verwijst door naar {}://{}, vul dat adres in|{} redirects to {}://{}, enter that address
+nog onderweg naar {}, wordt vanzelf opnieuw geprobeerd: {}|still on its way to {}, will be retried automatically: {}
+dan is de volgende patchronde al ({}), kies een zaterdag daarvoor of sla deze over|the next patch round is already then ({}), pick an earlier Saturday or skip this one
+De patchronde is niet afgemaakt|The patch round was not finished
+{}. De rest is niet bijgewerkt.|{}. The rest was not updated.
+zonder deze host heeft het cluster geen quorum (of dat is niet te zien), en dan zet HA de andere hosts ook uit|without this host the cluster has no quorum (or that cannot be seen), and then HA turns off the other hosts too
+{}. Nog uit: {}|{}. Still off: {}
+{} start niet meer|{} does not start any more

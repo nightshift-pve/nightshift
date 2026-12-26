@@ -1,0 +1,662 @@
+# ------------------------------------------------------------------ restarting hosts one by one
+# A service of its own, because this takes long and goes on after the host of Nightshift itself has restarted.
+# Everything already done is in ROLL, so after an interruption it continues where it was.
+ROLL = LOGDIR / "hosts-herstart.json"
+ROLL_UNIT = "nightshift-hosts.service"
+SHARED = {"pbs", "nfs", "cifs", "cephfs", "rbd", "iscsi", "iscsidirect", "glusterfs", "zfs"}
+CORE = ("pve-cluster", "pvedaemon", "pveproxy", "pvestatd")
+LOCAL_CD = "in het cd-station zit een cd uit lokale opslag"
+LOCAL_DISK, HOST_DIR, HOST_DEV = "een schijf staat op lokale opslag", "een map van de host is gekoppeld", "er is hardware van de host gekoppeld"
+NO_ROOM, NO_NET, NO_CPU = "past niet in het geheugen van de andere hosts", "het netwerk bestaat niet op een andere host", "de processor is op elke host anders"
+
+
+def quick(seconds):
+    """In the tests the clock runs faster."""
+    return seconds * min(1, POLL / 2)
+
+
+def read_roll():
+    try:
+        d = json.loads(ROLL.read_text())
+        return d if isinstance(d, dict) and isinstance(d["hosts"], list) else None
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def storage_map():
+    """{storage: (shared, nodes or None)} according to Proxmox."""
+    out, name = {}, None
+    try:
+        text = (ETC_PVE / "storage.cfg").read_text()
+    except OSError:
+        text = ""
+    for line in text.splitlines():
+        if m := re.match(r"(\w+):\s*(\S+)", line):
+            name = m[2]
+            out[name] = [m[1] in SHARED, None]
+        elif name and (m := re.match(r"\s+(shared|nodes|disable)(?:\s+(.*))?$", line)):
+            if m[1] == "nodes":
+                out[name][1] = set((m[2] or "").replace(" ", "").split(","))
+            elif m[1] == "shared":
+                out[name][0] = m[2] != "0"
+    return {k: tuple(v) for k, v in out.items()}
+
+
+def guest_lines(g):
+    """The lines of the config itself, without snapshots; with containers a line may occur more than once."""
+    sub = "lxc" if g.kind == "lxc" else "qemu-server"
+    try:
+        text = (ETC_PVE / "nodes" / g.node.name / sub / f"{g.id}.conf").read_text(errors="replace")
+    except OSError:
+        return []
+    out = []
+    for line in text.splitlines():
+        if line.startswith("["):
+            break
+        if ":" in line and not line.startswith("#"):
+            k, v = line.split(":", 1)
+            out.append((k.strip(), v.strip()))
+    return out
+
+
+class Room:
+    """What each host has: storage, networks, processor and free memory. Fetched once, then used for the calculations."""
+
+    def __init__(self, cluster):
+        self.cl, self.stores = cluster, storage_map()
+        here = [n for n in cluster.nodes.values() if n.online]
+        rows = {r.get("node"): r for r in cluster.local.api("/cluster/resources", "--type", "node")}
+        use = cluster.local.api("/cluster/resources", "--type", "vm")
+        self.used = {str(r.get("vmid")): int(r.get("mem") or 0) for r in use}
+
+        def look(n):
+            r = n.run(["sh", "-c", "ls /sys/class/net; echo; grep -m1 '^model name' /proc/cpuinfo"], timeout=30)
+            if r.rc not in (0, 1) or "\n\n" not in r.out:
+                raise Fail(f"{n.name} is nu niet te bekijken: {r.error}")
+            nets, _, cpu = r.out.partition("\n\n")
+            return n.name, set(nets.split()), cpu.strip()
+        with ThreadPoolExecutor(8) as pool:
+            found = list(pool.map(look, here))
+        self.nets = {n: x for n, x, _ in found}
+        self.cpu = {n: x for n, _, x in found}
+        self.free, self.cores = {}, {}
+        self.up = {n: int(r.get("uptime") or 0) for n, r in rows.items()}
+        for n in here:
+            r = rows.get(n.name, {})
+            total = int(r.get("maxmem") or 0)
+            self.free[n.name] = total - int(r.get("mem") or 0) - max(total // 20, 1 << 30)
+            self.cores[n.name] = int(r.get("maxcpu") or 0)
+
+    def need(self, g):
+        """A VM may start using all of its memory, for a container what it uses now counts."""
+        size = re.match(r"(?:current=)?(\d+)", g.conf.get("memory", "512"))
+        full = int(size[1] if size else 512) << 20
+        return full if g.kind == "vm" else min(full, max(self.used.get(g.key, 0) * 5 // 4, 64 << 20))
+
+    def targets(self, g, home):
+        """(hosts this machine can go to, why not)."""
+        go = {n for n in self.free if n != home}
+        disks = r"rootfs|mp\d+" if g.kind == "lxc" else r"(scsi|virtio|sata|ide|efidisk|tpmstate)\d+"
+        cpu = False
+        for k, v in guest_lines(g):
+            first, *rest = v.split(",")
+            opts = dict(x.split("=", 1) for x in rest if "=" in x)
+            if re.fullmatch(disks, k) or k.startswith("unused"):
+                if k.startswith("unused") or first in ("none", "cdrom"):
+                    continue
+                if first.startswith("/"):
+                    if opts.get("shared") == "1":
+                        continue
+                    return set(), HOST_DEV if first.startswith("/dev/") else HOST_DIR
+                shared, nodes = self.stores.get(first.split(":", 1)[0], (False, None))
+                if not shared:
+                    return set(), LOCAL_CD if opts.get("media") == "cdrom" and "cloudinit" not in v else LOCAL_DISK
+                go &= nodes or go
+                if not go:
+                    return set(), LOCAL_DISK
+            elif re.fullmatch(r"hostpci\d+", k) or re.fullmatch(r"usb\d+", k) and "spice" not in v or re.fullmatch(r"(serial|parallel)\d+", k) and "/dev/" in v \
+                    or re.fullmatch(r"dev\d+", k) and "/dev/net/tun" not in v:
+                return set(), HOST_DEV
+            elif re.fullmatch(r"virtiofs\d+", k) or k == "lxc.mount.entry" and "dev/net/tun" not in v:
+                return set(), HOST_DIR
+            elif re.fullmatch(r"net\d+", k) and (m := re.search(r"(?:^|,)bridge=([^,]+)", v)):
+                go = {n for n in go if m[1] in self.nets[n]}
+                if not go:
+                    return set(), NO_NET
+            elif k == "cpu" and g.kind == "vm":
+                cpu = re.match(r"(cputype=)?(host|max)(,|$)", v) is not None
+        if g.kind == "vm":
+            if cpu:
+                go = {n for n in go if self.cpu[n] == self.cpu.get(home)}
+                if not go:
+                    return set(), NO_CPU
+            number = lambda k: int(g.conf[k]) if g.conf.get(k, "").isdigit() else 1
+            go = {n for n in go if not self.cores[n] or number("cores") * number("sockets") <= self.cores[n]}
+        return go, "" if go else NO_CPU
+
+    def plan(self, home):
+        """Divides the running machines of a host over the others: ([(machine, target)], [(machine, why)])."""
+        free, move, stay = dict(self.free), [], []
+        for g in sorted((g for g in self.cl.guests if g.node.name == home and g.status != "stopped" and not g.template), key=lambda g: (-self.need(g), g.id)):
+            go, why = self.targets(g, home)
+            best = max(go, key=lambda n: (free[n], n), default=None)
+            if best is not None and free[best] < self.need(g):
+                best, why = None, NO_ROOM
+            if best is None:
+                stay.append((g, why))
+            else:
+                free[best] -= self.need(g)
+                move.append((g, best))
+        return move, stay
+
+
+def roll_seconds(move, stay, back=True):
+    live = sum(g.kind == "vm" for g, _ in move)
+    return round((live * 45 + (len(move) - live) * 30) * (2 if back else 1) + (90 if stay else 0) + 330)
+
+
+def host_plans(cluster, need=()):
+    """What happens to the machines of each host when it restarts. Changes nothing."""
+    room, out = Room(cluster), []
+    for n in cluster.nodes.values():
+        if n.online:
+            move, stay = room.plan(n.name)
+            out.append({"name": n.name, "self": n.local, "why": f"Herstart nodig, al {ago(room.up.get(n.name, 0))} aan" if n.name in need else f"Herstart is niet nodig, al {ago(room.up.get(n.name, 0))} aan",
+                        "live": sum(g.kind == "vm" for g, _ in move), "kort": [g.name for g, _ in move if g.kind == "lxc"], "vast": [g.name for g, _ in stay],
+                        "waarom": list(dict.fromkeys(w for _, w in stay)), "sec": roll_seconds(move, stay)})
+    return out
+
+
+def ceph_state(node):
+    """None without Ceph, otherwise '' if everything is in order, or what is wrong."""
+    if not (ETC_PVE / "ceph.conf").exists() or node.run(["sh", "-c", "command -v ceph"]).rc:
+        return None
+    r = node.run(["ceph", "status", "--format", "json"], timeout=60)
+    try:
+        d = json.loads(r.out)
+        pg, osd = d["pgmap"], d["osdmap"]
+        osd = osd.get("osdmap", osd)
+        good = sum(x["count"] for x in pg.get("pgs_by_state", []) if {"active", "clean"} <= set(x["state_name"].split("+")))
+        if good < pg.get("num_pgs", 0):
+            return f"{pg['num_pgs'] - good} van {pg['num_pgs']} groepen in Ceph zijn nog niet hersteld"
+        if osd["num_up_osds"] < osd["num_in_osds"]:
+            return f"{osd['num_in_osds'] - osd['num_up_osds']} schijven van Ceph zijn weg"
+        return ""
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return f"Ceph geeft geen antwoord: {r.error}"
+
+
+def votes_left(node):
+    """Does the cluster keep enough votes without this host?"""
+    r = node.run(["pvecm", "status"], timeout=30)
+    have = re.search(r"^Total votes:\s*(\d+)", r.out, re.M)
+    want = re.search(r"^Quorum:\s*(\d+)", r.out, re.M)
+    return bool(have and want) and int(have[1]) - 1 >= int(want[1])
+
+
+def has_ha():
+    try:
+        return bool(re.search(r"^(vm|ct):", (ETC_PVE / "ha/resources.cfg").read_text(), re.M))
+    except OSError:
+        return False
+
+
+class Roll:
+    """Carries out ROLL. Every step first looks at how things really are, so starting again is always possible."""
+
+    def __init__(self):
+        self.d = read_roll()
+        if not self.d:
+            raise Usage("er is niets om uit te voeren")
+        self.cl = None
+
+    def save(self, h=None, **kw):
+        """The stop button writes in a file of its own, so we never overwrite anything of someone else here."""
+        if h is not None:
+            h.update(kw)
+        else:
+            self.d.update(kw)
+        write_atomic(ROLL, json.dumps(self.d, ensure_ascii=False))
+
+    def log(self, text):
+        print(f"{time.strftime('%F %T')} {T(text)}", flush=True)
+
+    def fresh(self, wait=0):
+        """Reads the cluster again; after a restart it takes a while until everything answers."""
+        end = time.time() + quick(wait)
+        while True:
+            try:
+                self.cl = Cluster(load_config())
+                if self.cl.quorate:
+                    return self.cl
+                e = Fail("het cluster heeft geen quorum")
+            except (Fail, OSError, KeyError, ValueError, StopIteration) as x:
+                e = x
+            if time.time() > end:
+                raise Fail(f"het cluster geeft geen antwoord: {e}") from None
+            time.sleep(quick(10))
+
+    def guest(self, key):
+        g = next((g for g in self.cl.guests if g.key == key), None)
+        for n in range(6):
+            if not g or not g.reload():
+                return None
+            try:
+                g.refresh_status()
+                return g
+            except Fail:            # just on its way to another host, or a hiccup in the connection
+                if n == 5:
+                    raise
+                time.sleep(quick(5))
+
+    def ready(self, h):
+        """May this host go down now? Otherwise what is in the way."""
+        cl = self.fresh(300)
+        off = [n.name for n in cl.nodes.values() if not n.online]
+        if off:
+            raise Fail(f"{join_names(off)} is niet bereikbaar")
+        if h["name"] not in cl.nodes:
+            raise Fail("deze host zit niet meer in het cluster")
+        if len(cl.nodes) < 2:
+            raise Fail("er is geen andere host")
+        if has_ha() and not votes_left(cl.local):
+            raise Fail("zonder deze host heeft het cluster geen quorum (of dat is niet te zien), en dan zet HA de andere hosts ook uit")
+        end = time.time() + quick(1800)
+        while why := ceph_state(cl.local):
+            if time.time() > end:
+                raise Fail(why)
+            time.sleep(quick(20))
+
+    # -- machines
+    def move(self, g, to):
+        """Moves one machine and waits until it really runs there; with HA the command is only a request."""
+        argv = [g.tool, "migrate", g.key, to, *(["--online"] if g.kind == "vm" else ["--restart", "--timeout", "180"])]
+        self.log(f"{g.name} ({g.key}) naar {to}")
+        r = g.node.run(argv, timeout=4 * 3600, on_line=lambda x: None)
+        end = time.time() + quick(1200 if has_ha() else 180)
+        while r.rc == 0:
+            now = self.guest(g.key)
+            if now and now.node.name == to and now.status == "running" and not now.conf.get("lock"):
+                return
+            if time.time() > end:
+                raise Fail(f"{g.name} is niet aangekomen op {to}")
+            time.sleep(quick(3))
+        now = self.guest(g.key)
+        if now and now.node.name == to and now.status == "running":     # the connection dropped, the move did not
+            return
+        raise Fail(f"{g.name} kan niet verhuizen: {(r.error or 'onbekend').splitlines()[-1][:200]}")
+
+    def power(self, key, on):
+        g = self.guest(key)
+        if not g:
+            return
+        want = "running" if on else "stopped"
+        kind = "lxc" if g.kind == "lxc" else "qemu"
+        path = f"/nodes/{g.node.name}/{kind}/{g.key}/status/" + ("start" if on else "shutdown")
+        tries, end, r = 0, time.time() + quick(420), None
+        while g.status != want:
+            if tries < 3 and time.time() > end - quick(420) + tries * quick(120):
+                tries += 1
+                r = self.cl.local.run(["pvesh", "create", path, *([] if on else ["--timeout", "180"])], timeout=300)
+                if not on and tries == 1:
+                    tries = 3           # asking nicely once is enough
+            if time.time() > end:
+                raise Fail(f"{g.name} start niet" if on else f"{g.name} sluit zelf niet af")
+            time.sleep(quick(3))
+            g = self.guest(key)
+            if not g:
+                return
+
+    def empty(self, h):
+        """Takes everything off the host. What is stuck is only turned off once the rest has gone."""
+        for _ in range(3):
+            cl = self.fresh(60)
+            if any(g.node.name == h["name"] and g.conf.get("lock") for g in cl.guests):
+                self.unlocked(h)
+                cl = self.fresh(60)
+            move, stay = Room(cl).plan(h["name"])
+            if not move and not stay:
+                return
+            if stay and self.d["vast"] == "skip" and not h["off"]:
+                raise Skip("hier staan machines die niet kunnen verhuizen")
+            total = h["n"] + len(move) + len(stay)
+            self.save(h, of=total)
+            for g, to in move:
+                h["moved"] = [x for x in h["moved"] if x[0] != g.key] + [[g.key, to]]
+                self.save(h)
+                self.move(g, to)
+                self.save(h, n=h["n"] + 1)
+            order = lambda x: (int(m[1]) if (m := re.search(r"order=(\d+)", x[0].conf.get("startup", ""))) else 10 ** 9, x[0].id)
+            late = [g.key for g, _ in sorted(stay, key=order)]
+            self.save(h, off=[k for k in late if k not in h["off"]] + h["off"])
+            for k in reversed(late):
+                self.power(k, False)
+                self.save(h, n=h["n"] + 1)
+        raise Fail("er blijven machines bijkomen op deze host")
+
+    def unlocked(self, h):
+        """A backup or move that was already running may finish first."""
+        end = time.time() + quick(4 * 3600)
+        while True:
+            busy = [g for g in self.fresh(60).guests if g.node.name == h["name"] and g.conf.get("lock")]
+            if not busy:
+                return
+            if time.time() > end:
+                raise Fail(f"{busy[0].name} is vergrendeld door Proxmox ({busy[0].conf['lock']})")
+            time.sleep(quick(20))
+
+    def back(self, h, undo=False):
+        """Turns on what had to go off and brings back what was moved. Bringing back may fail: that machine is running fine."""
+        self.fresh(300)
+        there = []
+        if undo or self.d["terug"]:
+            there = [x for x in h["moved"] if (g := self.guest(x[0])) and g.node.name == x[1] and g.status == "running"]
+        self.save(h, n=0, of=len(there) + len(h["off"]))
+        still = []
+        for k in list(h["off"]):        # one that does not start must not keep the others off
+            try:
+                self.power(k, True)
+                h["off"].remove(k)
+            except Fail as e:
+                g = self.guest(k)
+                still.append(g.name if g else k)
+                self.note(h, str(e))
+            self.save(h, n=h["n"] + 1)
+        for k, _ in there:
+            try:
+                self.move(self.guest(k), h["name"])
+            except (Fail, AttributeError) as e:
+                self.note(h, f"niet teruggezet: {e}")
+            self.save(h, n=h["n"] + 1)
+        if still:
+            raise Fail(f"{join_names(still)} start niet meer")
+
+    def note(self, h, text):
+        self.log(f"{h['name']}: {text}")
+        self.save(h, notes=[*h["notes"], text][-20:])
+
+    # -- the host itself
+    def boot_id(self, node):
+        r = node.run(["sh", "-c", "cat /proc/sys/kernel/random/boot_id"], timeout=20)
+        return r.out.strip() if r.rc == 0 else ""
+
+    def noout(self, on):
+        """Ceph must not start moving data around for a host that will be back shortly. Only removed if we set it."""
+        if on:
+            if ceph_state(self.cl.local) is None or "noout" in self.cl.local.run(["ceph", "osd", "dump"], timeout=60).out.partition("\npool")[0]:
+                return
+            self.save(noout=True)
+            self.cl.local.run(["ceph", "osd", "set", "noout"], timeout=60)
+        elif self.d.get("noout"):
+            r = self.cl.local.run(["ceph", "osd", "unset", "noout"], timeout=60)
+            if r.rc == 0:
+                self.save(noout=False)
+
+    def reboot(self, h):
+        node = self.cl.nodes[h["name"]]
+        if not h["boot"]:
+            now = self.boot_id(node)
+            if not now:
+                raise Fail("deze host geeft geen antwoord")
+            r = node.run(["pvesh", "get", f"/nodes/{h['name']}/storage", "--enabled", "1", "--output-format", "json"], timeout=120)
+            try:
+                h["stores"] = [s["storage"] for s in json.loads(r.out) if s.get("active")]
+            except (ValueError, KeyError, TypeError):
+                h["stores"] = []
+            self.noout(True)
+            self.save(h, boot=now, asked=0)
+        end = time.time() + quick(1800)
+        while True:
+            now = self.boot_id(node)
+            if now and now != h["boot"]:
+                return
+            if now and time.time() - h["asked"] > quick(900):
+                if h["asked"] and h["again"]:
+                    raise Fail("deze host start niet opnieuw op")
+                self.log(f"{h['name']} start opnieuw op")
+                self.save(h, again=bool(h["asked"]), asked=time.time())
+                node.run(["systemctl", "reboot"], timeout=30)
+                if node.local:              # after this we are shut down ourselves; after starting up it continues here
+                    time.sleep(quick(600))
+            if time.time() > end:
+                raise Fail("deze host is na een half uur nog niet terug")
+            time.sleep(quick(10))
+
+    def check(self, h):
+        """Is the host completely fine again? Only then may the next one go."""
+        end, why = time.time() + quick(900), ""
+        while True:
+            try:
+                node = self.fresh(0).nodes[h["name"]]
+                r = node.run(["systemctl", "is-active", *CORE], timeout=30)
+                down = [n for n, x in zip(CORE, r.out.split()) if x != "active"]
+                rows = {s["storage"]: s.get("active") for s in node.api(f"/nodes/{h['name']}/storage", "--enabled", "1")} if not down else {}
+                gone = [s for s in h.get("stores", []) if s in rows and not rows[s]]
+                why = ("deze host is nog niet terug in het cluster" if not node.online else f"dienst {down[0]} draait niet" if down
+                       else f"opslag {join_names(gone)} is niet bereikbaar" if gone else "")
+                if not why and not r.out.split():
+                    why = "deze host geeft geen antwoord"
+            except (Fail, KeyError) as e:
+                why = str(e)
+            if not why:
+                break
+            if time.time() > end:
+                raise Fail(why)
+            time.sleep(quick(10))
+        self.noout(False)
+        end = time.time() + quick(3600)
+        while why := ceph_state(self.cl.local):
+            if time.time() > end:
+                raise Fail(why)
+            time.sleep(quick(20))
+        r = self.cl.nodes[h["name"]].run(["systemctl", "list-units", "--state=failed", "--no-legend", "--plain"], timeout=30)
+        failed = [x.split()[0] for x in r.out.splitlines() if x.strip()]
+        if failed:
+            self.note(h, f"mislukte diensten op deze host: {', '.join(failed[:10])}")
+
+    def one(self, h):
+        try:
+            if h["st"] in ("wait", "move"):
+                if h["st"] == "wait":
+                    self.log(f"{h['name']} is aan de beurt")
+                    self.save(h, st="move", start=time.time(), n=0, of=0, moved=[], off=[], notes=[], boot="", asked=0, again=False)
+                self.ready(h)
+                self.empty(h)
+                self.save(h, st="boot", n=0, of=0)
+            if h["st"] == "boot":
+                self.fresh(900)
+                if not h["boot"]:       # emptying can take hours: look again just before the restart
+                    self.ready(h)
+                self.reboot(h)
+                self.save(h, st="check")
+            if h["st"] == "check":
+                self.check(h)
+                self.save(h, st="back")
+            if h["st"] == "back":
+                self.back(h)
+                self.save(h, st="done", end=time.time())
+                self.log(f"{h['name']} is klaar")
+            return True
+        except Skip as e:
+            if h.get("moved"):
+                with contextlib.suppress(Fail, OSError):
+                    self.back(h, undo=True)
+            self.save(h, st="skip", msg=str(e), end=time.time())
+            return True
+        except (Fail, OSError, KeyError, StopIteration) as e:
+            text = str(e) or type(e).__name__
+            self.log(f"{h['name']}: {text}")
+            was = h["st"]
+            self.save(h, st="bad", at=was, msg=text, end=time.time())
+            if was == "move" or was == "boot" and not h["asked"]:       # the host is still on: put everything back as it was
+                try:
+                    self.back(h, undo=True)
+                except (Fail, OSError) as x:
+                    self.note(h, str(x))
+            elif was == "check" and h.get("off") and self.boot_id(self.cl.nodes[h["name"]]):      # it is back, so do not leave anything off needlessly
+                try:
+                    self.back({**h, "moved": []})
+                except (Fail, OSError, KeyError) as x:
+                    self.note(h, str(x))
+                left = [g.name if (g := self.guest(k)) else k for k in h["off"]]
+                if left:
+                    self.save(h, msg=f"{text}. Nog uit: {join_names(left)}")
+            return False
+
+    def run(self):
+        while True:         # after a restart a schedule may have started slightly earlier; that may finish first
+            try:
+                ClusterLock.acquire(self.fresh(1200), run="hosts")
+                break
+            except Busy:
+                time.sleep(quick(20))
+        bad = None
+        try:
+            for h in self.d["hosts"]:
+                if h["st"] in ("done", "skip", "bad"):
+                    bad = bad or (h if h["st"] == "bad" else None)
+                    continue
+                if h["st"] == "wait" and (bad or roll_stopped()):
+                    self.save(h, st="skip", msg=f"niet begonnen, want bij {bad['name']} ging het mis" if bad else "gestopt")
+                    continue
+                if not self.one(h):
+                    bad = h
+            try:
+                self.noout(False)
+            except (Fail, AttributeError):
+                pass
+            self.save(end=time.time())
+        finally:
+            ClusterLock.release()
+        return bad
+
+
+def roll_stopped():
+    return ROLL.with_suffix(".stop").exists()
+
+
+def roll_unit(on):
+    f = ETC / "systemd/system" / ROLL_UNIT
+    if on:
+        f.write_text("[Unit]\nDescription=nightshift hosts\nWants=network-online.target\nAfter=network-online.target pve-cluster.service corosync.service pvedaemon.service sshd.service\n"
+                     "StartLimitIntervalSec=0\n\n"
+                     f"[Service]\nExecStart={sys.executable} -I {os.path.realpath(__file__)} _hosts\nRestart=on-failure\nRestartSec=30\n\n[Install]\nWantedBy=multi-user.target\n")
+        subprocess.run(["systemctl", "daemon-reload"], check=True)
+        subprocess.run(["systemctl", "enable", "--quiet", ROLL_UNIT], check=True)
+        subprocess.run(["systemctl", "start", "--no-block", ROLL_UNIT], check=True)
+    elif f.exists():
+        subprocess.run(["systemctl", "disable", "--quiet", ROLL_UNIT], stderr=subprocess.DEVNULL)
+        f.unlink(missing_ok=True)
+        subprocess.run(["systemctl", "daemon-reload"])
+
+
+def roll_begin(names, vast="uit", terug=True, by="CLI"):
+    """Puts the task ready and starts the service."""
+    cl = Cluster(load_config())
+    old = read_roll()
+    if old and not old.get("end"):
+        raise Usage("de hosts worden al herstart")
+    odd = [n for n in names if n not in cl.nodes]
+    if odd or not names:
+        raise Usage(f"onbekende host: {odd[0]}" if odd else "geen host gekozen, er is niets gedaan")
+    if len(cl.nodes) < 2:
+        raise Usage("er is geen andere host om de machines naartoe te verhuizen")
+    if not cl.quorate:
+        raise Usage("het cluster heeft geen quorum, er wordt niets gestart")
+    down = [n.name for n in cl.nodes.values() if not n.online]
+    if down:
+        raise Usage(f"{join_names(down)} is niet bereikbaar, er is niets gestart")
+    own = lock_held(cl.local.name)
+    if own:
+        raise Busy(f"er loopt al een run ({own['run']}) op node {own['node']}; kijk daar mee met: nightshift watch")
+    names = sorted(dict.fromkeys(names), key=lambda n: (cl.nodes[n].local, n))      # own host last
+    LOGDIR.mkdir(parents=True, exist_ok=True, mode=0o700)
+    ROLL.with_suffix(".stop").unlink(missing_ok=True)
+    write_atomic(ROLL, json.dumps({"start": time.time(), "end": None, "by": by, "vast": vast, "terug": terug, "noout": False,
+                                   "hosts": [{"name": n, "self": cl.nodes[n].local, "st": "wait", "n": 0, "of": 0} for n in names]}, ensure_ascii=False))
+    try:
+        roll_unit(True)
+    except (OSError, subprocess.CalledProcessError) as e:
+        ROLL.unlink(missing_ok=True)
+        roll_unit(False)
+        raise Fail(f"systemd start de taak niet: {e}") from None
+    return names
+
+
+def show_roll():
+    """For the web interface: how it stands. Finished and gone well is nothing to show any more."""
+    d = read_roll()
+    if not d or d.get("end") and not any(h["st"] == "bad" for h in d["hosts"]):
+        return None
+    return {"start": d["start"], "end": d.get("end"), "by": d["by"], "stop": roll_stopped() and not d.get("end"),
+            "hosts": [{"name": h["name"], "self": h["self"], "st": h["st"], "n": h["n"], "of": h["of"], "msg": h.get("msg", ""), "notes": h.get("notes", [])[-5:]} for h in d["hosts"]]}
+
+
+def cmd_roll(argv):
+    """Internal: carries out the task that was put ready."""
+    d = read_roll()
+    if not d or d.get("end"):
+        roll_unit(False)
+        return 0
+    bad = Roll().run()
+    d = read_roll()
+    roll_unit(False)
+    done = [h["name"] for h in d["hosts"] if h["st"] == "done"]
+    if bad:
+        with contextlib.suppress(Exception):
+            notify(load_config()["notify"], {"run": "", "jobs": []}, f"{bad['name']}: {bad['msg']}", "Hosts herstarten is gestopt")
+    if done:        # then it is right again straight away whether a restart is still needed
+        subprocess.run([sys.executable, "-I", os.path.realpath(__file__), "check", *(f"host:{n}" for n in done), "--plain"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+    return 0
+
+
+ROLL_TEXT = {"wait": "wacht", "move": "machines verhuizen", "boot": "start opnieuw op", "check": "wordt nagekeken", "back": "machines gaan terug", "done": "klaar",
+             "skip": "overgeslagen", "bad": "mislukt"}
+
+
+def cmd_hosts(argv):
+    p = parser("hosts")
+    p.add_argument("what", nargs="?", choices=("restart", "stop"))
+    p.add_argument("names", nargs="*")
+    p.add_argument("--skip-fixed", action="store_true")
+    p.add_argument("--leave", action="store_true")
+    a = p.parse_args(argv)
+    d = read_roll()
+    busy = d and not d.get("end")
+    if a.what == "stop":
+        if not busy:
+            print("Er worden nu geen hosts herstart.")
+            return 0
+        ROLL.with_suffix(".stop").touch()
+        print("De host die nu bezig is wordt afgemaakt, daarna stopt het.")
+        return 0
+    need = {m["name"] for m in machines(Runs().all())[2] if m["kind"] == "host" and m["reboot"]}
+    if a.what == "restart":
+        names = [x.removeprefix("host:") for part in a.names for x in part.split(",") if x] or sorted(need)
+        if not names:
+            print("Geen enkele host heeft een herstart nodig. Toch doen: nightshift hosts restart NAAM")
+            return 0
+        names = roll_begin(names, "skip" if a.skip_fixed else "uit", not a.leave, os.environ.get("PVU_BY") or "CLI")
+        print(f"Begonnen, één voor één: {', '.join(names)}\nMeekijken kan met: nightshift hosts")
+        return 0
+    if d and (busy or any(h["st"] == "bad" for h in d["hosts"])):
+        print("HOSTS HERSTARTEN" + ("" if busy else ", gestopt"))
+        for h in d["hosts"]:
+            count = f" {h['n']}/{h['of']}" if h["of"] and h["st"] in ("move", "back") else ""
+            print(Said(f"  {h['name']:<18} {T(ROLL_TEXT[h['st']])}{count}" + (f": {T(h['msg'])}" if h.get("msg") else "")))
+            for x in h.get("notes", []):
+                print(Said(f"  {'':<18} {T(x)}"))
+        if busy:
+            return 0
+        print("")
+    print("HOSTS")
+    for x in host_plans(Cluster(load_config()), need):
+        print(Said(f"  {x['name']:<18} {T(x['why'])}" + (f" ({T('hier draait Nightshift')})" if x["self"] else "")))
+        for n, text in ((x["live"], f"{x['live']} verhuizen zonder onderbreking"), (len(x["kort"]), f"even opnieuw gestart: {', '.join(x['kort'])}"),
+                        (len(x["vast"]), f"even uit: {', '.join(x['vast'])}")):
+            if n:
+                print(Said(f"  {'':<18} {T(text)}"))
+        for w in x["waarom"]:
+            print(Said(f"  {'':<18} - {T(w)}"))
+    print("\nAlles wat nodig is herstarten: nightshift hosts restart")
+    return 0

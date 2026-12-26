@@ -1,0 +1,87 @@
+# Tests the patch round: dates, order of the waves, stopping and choosing, approval, resuming, message, forecast and waiting for users.
+import os; os.environ.setdefault("PVU_LANG","nl")
+import os,sys,importlib.machinery,importlib.util,http.server,threading
+H=os.path.dirname(os.path.abspath(__file__)); exec(open(H+"/cluster_test.py").read().split("def s_extra")[0].replace("os.path.abspath(__file__)",repr(H+"/x")))
+os.environ["PATH"]=H+"/ibin:"+H+"/pbin:"+os.environ["PATH"]
+MSG=[]
+class Hook(http.server.BaseHTTPRequestHandler):
+    def do_POST(s): MSG.append(s.rfile.read(int(s.headers["Content-Length"])).decode()); s.send_response(200); s.end_headers()
+    def log_message(s,*a): pass
+srv=http.server.ThreadingHTTPServer(("127.0.0.1",0),Hook); threading.Thread(target=srv.serve_forever,daemon=True).start(); URL=f"http://127.0.0.1:{srv.server_port}/x"
+def mod(s):
+    e=s.env(); os.environ.update({k:v for k,v in e.items() if k.startswith("PVU")}); l=importlib.machinery.SourceFileLoader("m"+s.n,PU); m=importlib.util.module_from_spec(importlib.util.spec_from_loader(l.name,l)); l.exec_module(m); return m
+def hm(d): return time.strftime("%H:%M",time.localtime(time.time()+d))
+def cl(name,rond="",**k):
+    s=Cl(name,**k); s.rc=0; s.out=""; s.j={}; os.makedirs(s.d+"/etc/systemd/system",exist_ok=True)
+    s.toml=lambda r: open(s.d+"/pve/nightshift.toml","w").write(f'notify = "ntfy:{URL}"\nparallel = 4\n[round]\non = true\n{r}\n'); s.toml(rond); return s
+def nu(s,M,voor=7200,duur=7200,test=0,**k):       # puts the weekend around now; test = days earlier
+    t=time.localtime(time.time()-voor); mon=time.strftime("%Y-%m",t); a=time.strftime("%H:%M",t); b=hm(duur)
+    s.toml(f'from = "{a}"\nto = "{b}"\ntest_days = {test}\n'+"".join(f"{x} = {json.dumps(y)}\n" for x,y in k.items())); M.round_state(lambda z:z.update(month=mon,moved={mon:time.strftime("%Y-%m-%d",t)},waves={},finished="",held="",ok=False,told="",since=0,early=0,paused=False)); return mon
+def tik(s): p=subprocess.run([sys.executable,PU,"_round"],env=dict(s.env(),PATH=os.environ["PATH"]),capture_output=True,text=True,timeout=90); s.out=p.stdout+p.stderr; s.rc=p.returncode; return s
+def rr(s): return [json.load(open(p)) for p in sorted(glob.glob(s.d+"/log/20*/plan.json"))]
+W=lambda M: {k:v.get("state") for k,v in M.round_state()["waves"].items()}
+def r_dates():
+    s=cl("datum"); M=mod(s); A=lambda t: time.mktime(time.strptime(t,"%Y-%m-%d %H:%M")); R=M.Round(); st=M.round_state(); F=lambda x: time.strftime("%Y-%m-%d %H:%M",time.localtime(x))
+    t=R.current(st,A("2027-01-05 09:00")); s.t("third weekend, Saturday 22:00 to Sunday 12:00, test on Thursday",[F(t[k]) for k in("begin","end","test","test_end")]==["2027-01-16 22:00","2027-01-17 12:00","2027-01-14 22:00","2027-01-15 06:00"])
+    s.t("during the weekend it is still this round, after that the next",R.current(st,A("2027-01-17 11:59"))["month"]=="2027-01" and R.current(st,A("2027-01-17 12:00"))["month"]=="2027-02")
+    s.t("month that starts on Saturday, last weekend, leap year",[M.saturday("2027-05",3),M.saturday("2027-01",5),M.saturday("2028-02",5),M.saturday("2027-02",1)]==[15,30,26,6])
+    s.t("skip and move",R.current({**st,"skip":["2027-01"]},A("2027-01-05 09:00"))["month"]=="2027-02" and F(R.current({**st,"moved":{"2027-01":"2027-01-23"}},A("2027-01-05 09:00"))["begin"])=="2027-01-23 22:00")
+    t=R.current(st,A("2026-03-01 00:00")); s.t("daylight saving time and turn of the year",F(R.current(st,A("2026-12-28 09:00"))["begin"])=="2027-01-16 22:00" and F(t["begin"])=="2026-03-21 22:00")
+    who={w:[1] for w in M.WAVES}; S=lambda x,**k: R.step({**st,**k},who,A(x)); s.t("test evening, waiting, weekend",S("2027-01-14 22:00")[:2]==("run","test") and S("2027-01-14 21:00")[0]=="wait" and S("2027-01-16 10:00",waves={"test":{"state":"ok"}})==("wait",A("2027-01-16 22:00")) and S("2027-01-16 22:00",waves={"test":{"state":"ok"}})[:2]==("run","normal"))
+    s.t("test evening missed: test group first in the weekend then",S("2027-01-15 08:00")==("wait",A("2027-01-16 22:00")) and S("2027-01-16 22:01")[:2]==("run","test"))
+    s.t("went wrong or no approval yet: the rest does not start",S("2027-01-16 23:00",waves={"test":{"state":"bad"}},held="x")==("hold","x")); s.t("nothing new after the end time",S("2027-01-17 11:58",waves={"test":{"state":"ok"}})==("done",))
+    s.t("turned on during the test evening or weekend: do not start right away",S("2027-01-14 23:00",since=A("2027-01-14 22:50"))==("wait",A("2027-01-16 22:00")) and S("2027-01-16 23:00",since=A("2027-01-16 22:50"))==("done",))
+    fout=0
+    for d in({"week":0},{"from":"9:00"},{"test_days":99},{"mail":"x"},{"hosts":1},{"zomaar":True}):
+        try: M.round_check(d)
+        except M.Usage: fout+=1
+    s.t("wrong settings refused",fout==6)
+def r_good():
+    s=cl("goed"); s.g(101,"test1",tags="canary"); s.g(102,"web"); s.g(103,"db",node="pve2",tags="important"); s.g(104,"nooit",tags="noupdate"); s.g(105,"uit",status="stopped"); M=mod(s); nu(s,M); MSG.clear(); tik(s); p=rr(s)
+    s.t("waves one after another in the right order",[x["round"].split(":")[1] for x in p]==["test","normal","important","hosts"] and all(x["by"]=="patchronde" for x in p) and s.rc==0)
+    s.t("everything updated except noupdate",[json.load(open(f"{s.d}/guests/{i}/state.json"))["up"] for i in(101,102,103,104)]==[[],[],[],["a","b"]]); st=M.round_state(); s.t("done and remembered",st["finished"] and st["last"] and st["last"]["bad"]==0)
+    s.out=str(MSG); s.t("one message for the whole round",len(MSG)==1 and "IN DEZE VOLGORDE GEPATCHT" in MSG[0] and "Testgroep" in MSG[0] and "Volgende ronde" in MSG[0]); n=len(p); tik(s); s.t("once more: nothing happens",len(rr(s))==n and len(MSG)==1)
+    s.pu("round"); s.t("state on the command line",s.rc==0 and "Patchronde" in s.out and "gepland" in s.out)
+def r_wrong():
+    s=cl("mis"); s.g(101,"test1",tags="canary",state={"up":["a"],"upfail":9}); s.g(102,"web"); M=mod(s); nu(s,M); MSG.clear(); tik(s); U=lambda i: json.load(open(f"{s.d}/guests/{i}/state.json"))["up"]
+    s.out+=str(M.round_state()); s.t("test group wrong: the rest stays put",W(M)=={"test":"bad"} and "test1" in M.round_state()["held"] and U(102)==["a","b"]); s.t("one message right away",len(MSG)==1 and "staat stil" in MSG[0]); tik(s); s.t("stays stopped, no second message",len(rr(s))==1 and len(MSG)==1)
+    f=s.d+"/guests/101/state.json"; json.dump({"up":["a"]},open(f,"w")); s.pu("round","again"); s.t("chosen again",s.rc==0 and "opnieuw" in s.out); tik(s); s.out+=str(M.round_state()); s.t("try again and then go on",U(101)==[] and U(102)==[] and M.round_state()["finished"])
+    s=cl("toch"); s.g(101,"test1",tags="canary",state={"up":["a"],"upfail":9}); s.g(102,"web"); M=mod(s); nu(s,M); tik(s); s.pu("round","go"); tik(s); s.t("go ahead with the rest anyway",json.load(open(s.d+"/guests/102/state.json"))["up"]==[] and M.round_state()["last"]["bad"]==1)
+def r_choose():
+    s=cl("akkoord"); s.g(101,"test1",tags="canary"); s.g(102,"web"); M=mod(s); nu(s,M,approve=True); MSG.clear(); tik(s); U=lambda i: json.load(open(f"{s.d}/guests/{i}/state.json"))["up"]
+    s.t("waits for approval, with a message",U(101)==[] and U(102)==["a","b"] and len(MSG)==1 and "akkoord" in MSG[0]); s.pu("round","ok"); tik(s); s.t("goes on after approval",U(102)==[] and s.rc==0)
+    s=cl("pauze"); s.g(102,"web"); M=mod(s); nu(s,M); s.pu("round","pause"); tik(s); s.t("paused: nothing",not rr(s)); s.pu("round","resume"); tik(s); s.t("resumed: yes",len(rr(s))==4 or len(rr(s))==2)
+    s=cl("kracht"); s.g(101,"a"); s.g(102,"b"); M=mod(s); mon=nu(s,M); d=s.d+"/log/20260101-000000"; os.makedirs(d); s.pu("run","101"); r=[x for x in sorted(os.listdir(s.d+"/log")) if x[:2]=="20" and x!="20260101-000000"][-1]
+    p=json.load(open(f"{s.d}/log/{r}/plan.json")); p["round"]=mon+":normal"; json.dump(p,open(f"{s.d}/log/{r}/plan.json","w")); z=json.load(open(f"{s.d}/log/{r}/state.json")); z.update(done=False,pid=999999); json.dump(z,open(f"{s.d}/log/{r}/state.json","w"))
+    M.round_state(lambda q:q["waves"].update(normal={"state":"busy","start":time.time()-60,"since":time.time()-60,"tag":mon+":normal"})); tik(s); p=rr(s); s.out+=str([x.get("round") for x in p])+str(M.round_state()); s.t("node went down: goes on with who was not finished",json.load(open(s.d+"/guests/102/state.json"))["up"]==[] and M.round_state()["last"]["waves"]["normal"]["state"]=="ok" and M.round_state()["last"]["waves"]["normal"]["done"]==["101","102"])
+    s=cl("cli"); s.g(101,"a"); s.pu("round","off"); s.t("off",s.rc==0 and "on = false" in open(s.d+"/pve/nightshift.toml").read()); s.pu("round"); s.t("state off","staat uit" in s.out); s.pu("round","go"); s.t("choosing is not possible then",s.rc==2)
+    e=dict(s.env(),PATH=os.environ["PATH"]); q=lambda *a: (lambda p:(setattr(s,"out",p.stdout+p.stderr),setattr(s,"rc",p.returncode)))(subprocess.run([sys.executable,PU,"round",*a],env=e,capture_output=True,text=True))
+    q("on","--week","2","--from","21:30","--approve","on"); x=open(s.d+"/pve/nightshift.toml").read(); s.t("on with options",s.rc==0 and "week = 2" in x and '"21:30"' in x and "approve = true" in x and "parallel = 4" in x); f=s.d+"/etc/systemd/system/nightshift-round.timer"; s.t("timer is ready",os.path.exists(f) and "21:30" in open(f).read()); s.t("a tip without a test group","testgroep" in s.out)
+    q("skip"); m1=mod(s).round_state()["skip"]; s.t("skip",s.rc==0 and len(m1)==1); q("unskip"); q("move","2020-01-04"); s.t("moving to the past refused",s.rc==2); q("zomaar"); s.t("unknown word refused",s.rc==2); q("set","--week","9"); s.t("wrong weekend refused and not saved",s.rc==2 and "week = 2" in open(s.d+"/pve/nightshift.toml").read()); q("off"); s.t("timer gone when turned off",not os.path.exists(f))
+def r_forecast():
+    s=cl("vooruit"); [s.g(100+i,f"m{i}",node="pve1") for i in range(6)]; s.g(110,"laatste",tags="last"); s.g(111,"eerst",tags="canary"); s.pu("check","all"); s.pu("run","all","--preview"); n=len(rr(s))
+    s.t("forecast: no run, order is right",s.rc==0 and "er wordt niets gedaan" in s.out and s.out.index("eerst")<s.out.index("m0")<s.out.index("laatste") and "Klaar rond" in s.out and n==1)
+    s.pu("run","all","--preview","--until",hm(120)); s.t("end time: who drops out","niet aan de beurt" in s.out); M=mod(s); row=lambda k,**x: {"key":k,"id":int(k),"name":k,"node":"n","kind":"vm","os":"linux","tags":[],"group":[],"s":"up","reboot":False,"u":3,"t":"",**x}
+    z=M.forecast([row(str(i)) for i in range(1,5)],{},{"parallel":2},1000); s.t("two at once",[x["start"] for x in z]==[1000,1000,1300,1300]); z=M.forecast([row("1",group=["g"]),row("2",group=["g"])],{},{"parallel":2},0); s.t("twins one after another",[x["start"] for x in z]==[0,300])
+    s.t("restart expected",M.expected(row("1",os="windows"),{},True)==(2100,True) and M.expected(row("1"),{},True)==(300,False) and M.expected(row("1"),{"1":([100,90,200],[True])},True)==(100,True) and M.expected(row("1",s="ok",u=0),{},True)==(40,False))
+def r_busy():
+    s=cl("bezet",osid={"301":"mswindows"}); s.g(301,"rds","pve2","vm",ostype="win11",state={"win":{"rounds":[["KB1"]],"users":3}}); s.g(302,"los","pve2"); boot=lambda: open(s.d+"/guests/301/bootid").read() if os.path.exists(s.d+"/guests/301/bootid") else "0"
+    s.toml('[x]') if 0 else open(s.d+"/pve/nightshift.toml","w").write('wait_users_max = "1s"\n'); s.pu("run","301","--reboot"); s.t("someone is working: updates yes, restart no",s.r(301)=="ok" and boot()=="0" and "werken nog 3 mensen" in s.j["301"]["msg"] and s.j["301"]["reboot"]); time.sleep(1)
+    f=s.d+"/guests/301/state.json"; z=json.load(open(f)); z["win"].update(users=2,weg=1,pend=0,rounds=[["KB2"]]); json.dump(z,open(f,"w")); open(s.d+"/pve/nightshift.toml","w").write('wait_users_max = "1m"\n'); s.pu("run","301","--reboot"); s.t("waits until everyone has left, then restarts",boot()=="1" and s.r(301)=="ok" and "herstart nodig" not in s.j["301"]["msg"] and s.j["301"]["down"]>=0); time.sleep(1)
+    z=json.load(open(f)); z["win"].update(users=2,weg=0,pend=1,rounds=[]); json.dump(z,open(f,"w")); s.pu("reboot","301"); s.t("restarting by hand happens at once",boot()=="2"); time.sleep(1); z=json.load(open(f)); z["win"].update(users=2,pend=0,rounds=[["KB3"]]); json.dump(z,open(f,"w")); open(s.d+"/pve/nightshift.toml","w").write('[machines.301]\nwait_users = false\n'); s.pu("run","301","--reboot"); s.t("can be turned off per machine",boot()=="3")
+def r_mail():
+    s=cl("post"); s.g(101,"test1",tags="canary"); s.g(102,"<b>web</b>",state={"up":["a"],"upfail":9}); M=mod(s); nu(s,M); tik(s); got=[]; real=M.subprocess.run
+    class Sub:
+        def __getattr__(s,k): return getattr(subprocess,k)
+        def run(s,a,**k):
+            if a[0]=="/usr/sbin/sendmail": got.append(k["input"]); return subprocess.CompletedProcess(a,0)
+            return real(a,**k)
+    M.subprocess=Sub(); import email; st=M.round_state(); st={**st,**st["last"]}; m=M.round_mail(M.Round(),st,st["month"]); M.send_mail("mail:test@example.org",m); e=email.message_from_bytes(got[0]); parts=[p.get_content_type() for p in e.walk()]; s.out=str(parts)
+    h=next(p for p in e.walk() if p.get_content_type()=="text/html").get_payload(decode=True).decode(); s.t("mail: text, layout and picture",parts==["multipart/alternative","text/plain","multipart/related","text/html","image/png"] and "cid:nacht" in h and e["To"]=="test@example.org"); s.t("names cannot become html","<b>web</b>" not in h and "&lt;b&gt;web" in h)
+    r=sorted(x for x in os.listdir(s.d+"/log") if x[:2]=="20")[-1]; M.send_mail("mail:test@example.org",M.run_mail({**M.filled(M.read_state(M.LOGDIR/r)),"run":r})); s.t("mail after an ordinary run",len(got)==2 and len(got[1])<200000)
+    open(H+"/mail.html","w").write(M.mail_html(m)) if os.environ.get("BEWAAR") else 0
+if __name__=="__main__":
+    try:
+        for n in sys.argv[1:] or [x for x in dir() if x.startswith("r_")]: globals()[n]()
+    finally: shutil.rmtree(T,ignore_errors=True)
+    print(f"{sum(res)} passed, {len(res)-sum(res)} failed"); sys.exit(not all(res))

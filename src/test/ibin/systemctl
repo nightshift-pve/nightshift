@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+# Nep-systemctl: start en stopt echt wat er in de units staat, en geeft de socket door zoals systemd dat doet.
+import os,re,shlex,signal,socket,subprocess,sys
+d=os.environ["PVU_FAKE"]; U=os.environ["PVU_ETC"]+"/systemd/system/"; a=[x for x in sys.argv[1:] if not x.startswith("-")]; open(d+"/systemctl.log","a").write(" ".join(sys.argv[1:])+"\n")
+get=lambda u,k: re.search(f"^{k}=(.*)$",open(U+u).read(),re.M)[1]
+def stop(u):
+    f=f"{d}/{u}.pid"
+    if os.path.exists(f):
+        try: os.kill(int(open(f).read()),signal.SIGTERM)
+        except OSError: pass
+        os.unlink(f)
+W=U+"timers.target.wants/"
+if a[0]=="is-active":
+    if a[1].endswith(".socket"): a[1]=a[1][:-7]+".service"
+    try: os.kill(int(open(f"{d}/{a[1]}.pid").read()),0); sys.exit(0)
+    except (OSError,ValueError): sys.exit(3)
+if a[0]=="enable":
+    for u in a[1:]:
+        if u.endswith(".timer"):
+            os.makedirs(W,exist_ok=True)
+            if not os.path.lexists(W+u): os.symlink(U+u,W+u)
+if a[0]=="disable":
+    for u in a[1:]:
+        if os.path.lexists(W+u): os.unlink(W+u); os.listdir(W) or os.rmdir(W)
+if a[0]=="start":
+    for u in a[1:]:
+        if u.endswith(".socket") or u.endswith(".timer"): continue
+        c=shlex.split(get(u,"ExecStart")); kw={}
+        if u.endswith("-web.service"):
+            q=get(u,"ExecStartPre"); assert q[0]=="+"; subprocess.run(shlex.split(q[1:]),check=True,stderr=open(f"{d}/cert.err","w"))
+            s=socket.create_server(("127.0.0.1",int(get(u[:-8]+".socket","ListenStream"))),backlog=64)
+            os.dup2(s.fileno(),30); c=["/bin/sh","-c","exec 3<&30; export LISTEN_FDS=1 LISTEN_PID=$$; exec "+shlex.join(c)]; kw={"pass_fds":(30,)}
+        p=subprocess.Popen(c,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=open(f"{d}/{u}.err","w"),start_new_session=True,**kw); open(f"{d}/{u}.pid","w").write(str(p.pid))
+if a[0] in("disable","stop"):
+    for u in a[1:]: stop(u)

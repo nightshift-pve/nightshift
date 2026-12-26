@@ -1,0 +1,292 @@
+# Dutch|English for the messages of agent.sh and agent.ps1. {} is a filled-in value.
+te weinig geheugen, daardoor afgebroken: geef de machine wat meer en probeer het opnieuw|not enough memory, so it was aborted: give the machine some more and try again
+agent onverwacht gestopt|agent stopped unexpectedly
+eigen opdracht vooraf|custom command before
+de eigen opdracht vooraf gaf foutcode {}, niets bijgewerkt|the custom command before returned error code {}, nothing updated
+eigen opdracht achteraf|custom command after
+de eigen opdracht achteraf gaf foutcode {}|the custom command after returned error code {}
+pakketbeheer is al {} minuten bezet door een ander proces, niets veranderd door Nightshift|package management has been busy with another process for {} minutes, nothing changed by Nightshift
+pakketbeheer is bezet door een ander proces, wachten|package management is busy with another process, waiting
+oude pakketlijst van dselect geleegd ({} MB), die kostte veel geheugen|old dselect package list emptied ({} MB), it used a lot of memory
+vastgezet, dus niet bijgewerkt: {}|pinned, so not updated: {}
+Ceph is hier niet geinstalleerd: geen vervangende Ceph-repo nodig|Ceph is not installed here: no replacement Ceph repo needed
+abonnement voor {} is '{}': enterprise-repo blijft staan|subscription for {} is '{}': enterprise repo stays
+enterprise-repo '{}': abonnement-status is '{}', daarom niet aangepast|enterprise repo '{}': subscription status is '{}', so not changed
+enterprise-repo '{}' zonder geldig abonnement, vanzelf omzetten staat uit|enterprise repo '{}' without a valid subscription, automatic switching is off
+enterprise-repo '{}' zonder geldig abonnement: 'run' of 'repair' zet deze om naar no-subscription|enterprise repo '{}' without a valid subscription: 'run' or 'repair' switches it to no-subscription
+enterprise-repo '{}' in {} kon niet automatisch worden uitgezet|enterprise repo '{}' in {} could not be disabled automatically
+enterprise-repo '{}' omgezet naar no-subscription (origineel in {})|enterprise repo '{}' switched to no-subscription (original in {})
+repository {} ({}) bestaat niet meer, vanzelf uitzetten staat uit|repository {} ({}) no longer exists, automatic disabling is off
+repository {} ({}) bestaat niet meer: 'run' zet hem uit|repository {} ({}) no longer exists: 'run' disables it
+repository {} ({}) uitgezet, die bestaat niet meer|repository {} ({}) disabled, it no longer exists
+sleutel niet opgehaald: {}|key not downloaded: {}
+geen bruikbare sleutel op {}|no usable key at {}
+nieuwe sleutel van {} hielp niet, oude teruggezet|new key from {} did not help, old one put back
+sleutel van {} vernieuwd|key of {} renewed
+repo {} uitgezet: niets op deze machine komt er nog uit. Bewaard in {}|repo {} disabled: nothing on this machine comes from it any more. Kept in {}
+repo {} uitgezet: niets op deze machine komt er nog uit|repo {} disabled: nothing on this machine comes from it any more
+ontbreekt en staat niet in de repo's: {}|missing and not in the repos: {}
+ontbreekt, vanzelf installeren staat uit: {}|missing, automatic installation is off: {}
+ontbreekt, 'run' installeert het: {}|missing, 'run' installs it: {}
+ontbrekende software installeren|installing missing software
+cPanel of Plesk gevonden: die beheert zijn eigen pakketten, dus geen autoremove|cPanel or Plesk found: it manages its own packages, so no autoremove
+zoeken naar Python-apps duurde te lang: alle Python-versies blijven staan|searching for Python apps took too long: all Python versions stay
+Python {} is nog in gebruik door een app en blijft staan|Python {} is still used by an app and stays
+dpkg-database had beschadigde restbestanden, die zijn opzij gezet in {}|dpkg database had damaged leftover files, they were moved to {}
+dpkg-database was beschadigd en is hersteld uit {}|dpkg database was damaged and has been restored from {}
+apt/dpkg is kapot, vanzelf repareren staat uit|apt/dpkg is broken, automatic repair is off
+half geinstalleerde pakketten: {}|half-installed packages: {}
+bestandsconflict tussen pakketten, vanzelf oplossen staat uit|file conflict between packages, automatic resolving is off
+bestandsconflict tussen pakketten opgelost met --force-overwrite, zie het log|file conflict between packages resolved with --force-overwrite, see the log
+reparatie zou te veel of belangrijke pakketten verwijderen: {}; niet uitgevoerd|the repair would remove too many or important packages: {}; not done
+opnieuw installeren: {}|reinstalling: {}
+kapotte apt/dpkg-toestand gerepareerd|broken apt/dpkg state repaired
+een repo is overgestapt op een nieuwe hoofdversie; dat vraagt een bewuste upgrade|a repo has moved to a new major version; that needs a deliberate upgrade
+repo kreeg een andere aanduiding (bijv. stable -> oldstable), dat is onschuldig|repo got a different label (e.g. stable -> oldstable), that is harmless
+beschadigde pakketlijsten: wissen en opnieuw ophalen|damaged package lists: clearing and downloading again
+enterprise-repo weigert toegang: {}|enterprise repo refuses access: {}
+sleutel van repo is verlopen, 'run' haalt een nieuwe op: {}|repo key has expired, 'run' fetches a new one: {}
+sleutel van repo ontbreekt of is verlopen: {}|repo key is missing or has expired: {}
+de klok van deze machine loopt achter: {}|the clock of this machine is behind: {}
+repo bestaat niet (meer): {}|repo does not exist (any more): {}
+repo is verouderd, daar komen geen updates meer uit: {}|repo is outdated, no more updates come from it: {}
+repo niet bereikbaar: {}|repo not reachable: {}
+apt meldt: {}|apt reports: {}
+service omgevallen sinds {}: {}|service crashed since {}: {}
+poort luistert niet meer sinds {}: {}|port no longer listening since {}: {}
+service omgevallen na reboot: {}|service crashed after reboot: {}
+poort luistert niet meer na reboot: {}|port no longer listening after reboot: {}
+poort luistert niet meer: {}|port no longer listening: {}
+autoremove overgeslagen, wil te veel of belangrijke pakketten weghalen: {}|autoremove skipped, it wants to remove too many or important packages: {}
+autoremove wordt overgeslagen, wil te veel of belangrijke pakketten weghalen: {}|autoremove will be skipped, it wants to remove too many or important packages: {}
+diensten herstarten|restarting services
+nog maar {} MB vrij, 'run' maakt eerst ruimte|only {} MB free, 'run' makes room first
+nog maar {} MB vrij, vanzelf ruimte maken staat uit|only {} MB free, automatically making room is off
+nog {} MB vrij: apt-cache en oude journals opruimen|{} MB free: cleaning up apt cache and old journals
+schijf bijna vol (/var {} MB, / {} MB vrij), niets bijgewerkt|disk almost full (/var {} MB, / {} MB free), nothing updated
+schijf bijna vol (/ {} MB vrij) en vanzelf ruimte maken staat uit, niets bijgewerkt|disk almost full (/ {} MB free) and automatically making room is off, nothing updated
+schijf bijna vol (/ {} MB vrij), niets bijgewerkt|disk almost full (/ {} MB free), nothing updated
+schijf bijna vol ({} GB vrij), niets bijgewerkt|disk almost full ({} GB free), nothing updated
+app uit een Proxmox-helper-script: de app zelf werk je bij met het commando 'update' in deze guest|app from a Proxmox helper script: update the app itself with the command 'update' in this guest
+snaps bijwerken|updating snaps
+snap refresh gaf een fout|snap refresh returned an error
+flatpaks bijwerken|updating flatpaks
+flatpak update gaf een fout|flatpak update returned an error
+uitgesloten via label: {}|excluded by label: {}
+vaste versie, blijft staan: {}|pinned version, stays as it is: {}
+Docker-container {} hoort bij project '{}', maar service '{}' staat niet meer in het compose-bestand: niet bijgewerkt. Niet meer nodig? docker rm -f {}|Docker container {} belongs to project '{}', but service '{}' is no longer in the compose file: not updated. No longer needed? docker rm -f {}
+zelf gebouwd via compose, overgeslagen: {}|built by compose, skipped: {}
+nieuwe image: {} ({})|new image: {} ({})
+van {} container(s) is vooraf niet te zien of er een nieuwe image is|for {} container(s) it cannot be seen beforehand whether there is a new image
+Docker-project '{}': compose-bestand staat niet op deze machine (bijv. Portainer), werk het daar bij: {}|Docker project '{}': compose file is not on this machine (e.g. Portainer), update it there: {}
+Docker-project '{}': compose-bestand is ongeldig: {}|Docker project '{}': compose file is invalid: {}
+Docker-project '{}': variabelen ontbreken in het compose-bestand, daarom niet opnieuw aangemaakt: {}|Docker project '{}': variables are missing in the compose file, so it was not recreated: {}
+Docker-project '{}' niet bijgewerkt, alles draait nog op de vorige versie. Compose meldt: {}|Docker project '{}' not updated, everything still runs on the previous version. Compose reports: {}
+Docker-project '{}' is na 3 minuten nog aan het opstarten: {}|Docker project '{}' is still starting after 3 minutes: {}
+nieuwe versie werkt niet, vorige images terugzetten|new version does not work, putting back the previous images
+Docker-project '{}': nieuwe versie startte niet goed, vorige versie draait weer: {}|Docker project '{}': new version did not start properly, the previous version is running again: {}
+Docker-project '{}' werkt niet na de update, ook niet met de vorige versie: {}|Docker project '{}' does not work after the update, not with the previous version either: {}
+Docker Swarm-services worden niet bijgewerkt: {}|Docker Swarm services are not updated: {}
+Docker-images ophalen|pulling Docker images
+Docker overgeslagen: nog maar {} MB vrij voor nieuwe images|Docker skipped: only {} MB free for new images
+zelf gebouwd, overgeslagen: {}|built locally, skipped: {}
+limiet van het Docker-register bereikt, de overige images volgen een volgende keer|Docker registry limit reached, the other images follow next time
+Docker-image niet opgehaald: {}: {}|Docker image not pulled: {}: {}
+Docker-image {}: deze versie startte eerder niet goed, wacht op een nieuwere|Docker image {}: this version did not start properly before, waiting for a newer one
+met 'docker run' gestart, nieuwe image staat klaar maar container zelf opnieuw aanmaken: {}|started with 'docker run', the new image is ready but recreate the container yourself: {}
+docker compose ontbreekt, containers niet bijgewerkt|docker compose is missing, containers not updated
+Docker-containers bijwerken|updating Docker containers
+Docker-container {} deelt het netwerk van een vernieuwde container en moet opnieuw worden aangemaakt|Docker container {} shares the network of a renewed container and must be recreated
+ook aanwezig, maar gaat niet mee zonder --extras {}|also present, but not included without --extras {}
+Docker reageert niet (of is Podman), containers niet bijgewerkt|Docker does not respond (or is Podman), containers not updated
+Docker: {} oude images kunnen weg, opruimen staat uit|Docker: {} old images can go, cleaning up is off
+vrije ruimte teruggeven aan de opslag|giving free space back to the storage
+fstrim lukt hier niet, dat is niet erg|fstrim does not work here, that is not a problem
+apk is kapot, vanzelf repareren staat uit|apk is broken, automatic repair is off
+kapotte pakketten gerepareerd met 'apk fix'|broken packages repaired with 'apk fix'
+op hold gezet: {}|put on hold: {}
+Alpine draait hier vanuit het geheugen, updates zijn na een herstart weer weg|Alpine runs from memory here, updates are gone after a restart
+geen enkele repo bereikbaar|no repo reachable
+apk kan geen upgrade berekenen: {}|apk cannot calculate an upgrade: {}
+apt kan geen upgrade berekenen: {}|apt cannot calculate an upgrade: {}
+apt kan geen beveiligingsupdates berekenen: {}|apt cannot calculate security updates: {}
+upgrade wil te veel of belangrijke pakketten verwijderen: {}; niets bijgewerkt|upgrade wants to remove too many or important packages: {}; nothing updated
+upgrade wil te veel of belangrijke pakketten verwijderen: {}|upgrade wants to remove too many or important packages: {}
+upgrade wil belangrijke pakketten verwijderen: {}; host niet bijgewerkt|upgrade wants to remove important packages: {}; host not updated
+volledige upgrade zou verwijderen: {}; alleen veilige updates gedaan|full upgrade would remove: {}; only safe updates were done
+beveiligingsupdates willen te veel of belangrijke pakketten verwijderen: {}; niets bijgewerkt|security updates want to remove too many or important packages: {}; nothing updated
+{} stuks|{} packages
+{} pakketten|{} packages
+staat hier niet op|is not installed here
+het verwijderen|removing
+niet alles kon worden verwijderd, zie LET OP|not everything could be removed, see NOTE
+apk is kapot en vanzelf repareren staat uit: kies Repareren|apk is broken and automatic repair is off: choose Repair
+apt/dpkg is kapot en vanzelf repareren staat uit: kies Repareren|apt/dpkg is broken and automatic repair is off: choose Repair
+apk kon niet worden gerepareerd, zie het log|apk could not be repaired, see the log
+apt/dpkg kon niet worden gerepareerd, zie het log|apt/dpkg could not be repaired, see the log
+apt/dpkg is kapot en kon niet worden gerepareerd, niets verwijderd|apt/dpkg is broken and could not be repaired, nothing removed
+apk en repo's in orde|apk and repos in order
+apt/dpkg en repo's in orde|apt/dpkg and repos in order
+Alpine kent geen aparte beveiligingsupdates, daarom gaat alles mee|Alpine has no separate security updates, so everything goes along
+te weinig ruimte op /boot ({} MB) voor een nieuwe kernel, niets bijgewerkt: verwijder eerst oude kernels|not enough room on /boot ({} MB) for a new kernel, nothing updated: remove old kernels first
+te weinig ruimte op /boot ({} MB) voor een nieuwe kernel, niets bijgewerkt|not enough room on /boot ({} MB) for a new kernel, nothing updated
+upgrade mislukt, repareren en nog een keer proberen|upgrade failed, repairing and trying once more
+upgrade mislukt, een tweede poging zou verwijderen: {}|upgrade failed, a second attempt would remove: {}
+upgrade mislukt: {}|upgrade failed: {}
+zie het log|see the log
+apk is na de upgrade niet in orde, zie het log|apk is not in order after the upgrade, see the log
+apt/dpkg is na de upgrade niet in orde, zie het log|apt/dpkg is not in order after the upgrade, see the log
+nieuwe standaardconfig om te vergelijken: {}|new default config to compare: {}
+configuratie bewaren|saving the configuration
+service {} draait niet|service {} is not running
+service draait niet meer: {}|service no longer running: {}
+een service die Windows Update nodig heeft, is uitgeschakeld ({})|a service that Windows Update needs is disabled ({})
+Windows Update-server niet bereikbaar: beveiligde verbinding mislukt, klopt de klok? ({})|Windows Update server not reachable: secure connection failed, is the clock right? ({})
+Windows Update-server niet bereikbaar ({})|Windows Update server not reachable ({})
+een beleid (GPO) op deze machine verbiedt deze updatebron, niet aangepast ({})|a policy (GPO) on this machine forbids this update source, not changed ({})
+schijf vol ({})|disk full ({})
+Windows moet eerst herstarten ({})|Windows must restart first ({})
+een service van Windows Update start niet ({})|a Windows Update service does not start ({})
+Windows-onderdelen beschadigd ({})|Windows components damaged ({})
+gedownloade updategegevens beschadigd ({})|downloaded update data damaged ({})
+bestand geblokkeerd of geen rechten ({})|file blocked or no rights ({})
+eerst een nieuwere servicing stack nodig ({})|a newer servicing stack is needed first ({})
+WSUS-server {} wordt overgeslagen|WSUS server {} is skipped
+updates voor andere Microsoft-producten|updates for other Microsoft products
+lijst met updatebronnen niet leesbaar: {}|list of update sources not readable: {}
+updatebron: Microsoft Update (Windows en andere Microsoft-producten)|update source: Microsoft Update (Windows and other Microsoft products)
+updatebron: Windows Update bij Microsoft|update source: Windows Update at Microsoft
+zoeken eindigde met code {}|search ended with code {}
+nieuwe Windows-versie niet geinstalleerd, dat is een bewuste keuze: {}|new Windows version not installed, that is a deliberate choice: {}
+wacht, geen beveiliging: {}|waiting, not security: {}
+vraagt om invoer en is overgeslagen: {}|asks for input and was skipped: {}
+vraagt akkoord met licentievoorwaarden en is overgeslagen (instelling windows_accept_eula): {}|asks to accept licence terms and was skipped (setting windows_accept_eula): {}
+Windows Update-onderdelen opnieuw opbouwen|rebuilding Windows Update components
+{} niet hernoemd: {}|{} not renamed: {}
+CBS.log niet leesbaar: {}|CBS.log not readable: {}
+cumulatieve update {}|cumulative update {}
+updategeschiedenis niet leesbaar: {}|update history not readable: {}
+geen gebeurtenissen|no events
+geen proxy|no proxy
+{} is niet leesbaar|{} is not readable
+vraagt de Proxmox-host om een Windows-ISO van dezelfde versie|asks the Proxmox host for a Windows ISO of the same version
+DISM haalt herstelbestanden tijdelijk bij Microsoft in plaats van WSUS|DISM temporarily gets repair files from Microsoft instead of WSUS
+herstelbron niet te wijzigen: {}|repair source cannot be changed: {}
+Windows herstellen met {}|repairing Windows with {}
+DISM kon het Windows-onderdelenarchief niet herstellen ({})|DISM could not repair the Windows component store ({})
+service {} was uitgeschakeld en is weer aangezet, updates hebben hem nodig|service {} was disabled and has been enabled again, updates need it
+service {} is uitgeschakeld en niet aan te zetten, waarschijnlijk door een beleid (GPO)|service {} is disabled and cannot be enabled, probably because of a policy (GPO)
+services nakijken|checking services
+Windows installeert zelf nog iets, cache blijft staan|Windows itself is still installing something, cache stays
+Windows Update repareren|repairing Windows Update
+ruimte maken|making room
+Windows repareren|repairing Windows
+systeembestanden nalopen|checking system files
+services aangezet|services enabled
+updatecache opnieuw opgebouwd|update cache rebuilt
+ruimte gemaakt|made room
+opnieuw geprobeerd|tried again
+repareren hielp deze week al niet en is niet herhaald, kies Repareren om het toch opnieuw te proberen|repair already did not help this week and was not repeated, choose Repair to try it again anyway
+updates zoeken|searching for updates
+zoeken mislukt: {}|search failed: {}
+Windows Update hersteld na fout {}, {} alsnog bijgewerkt: {}|Windows Update repaired after error {}, {} updated after all: {}
+Windows Update hersteld na fout {}, de update is niet meer nodig: {}|Windows Update repaired after error {}, the update is no longer needed: {}
+beschadigd in Windows: {}|damaged in Windows: {}
+de opstartpartitie heeft nog maar {} MB vrij, dat kan updates tegenhouden|the boot partition has only {} MB free, that can block updates
+vervolg: sluit C:\Windows\SoftwareDistribution en WinSxS uit in de virusscanner en probeer het opnieuw|next step: exclude C:\Windows\SoftwareDistribution and WinSxS in the virus scanner and try again
+vervolg: installeer eerst de nieuwste servicing stack uit de Microsoft Update-catalogus|next step: first install the latest servicing stack from the Microsoft Update Catalog
+vervolg: herstart deze Windows en kies daarna Repareren|next step: restart this Windows and then choose Repair
+vervolg: zet de ISO van {} bij de ISO-images in Proxmox en kies Repareren|next step: put the ISO of {} with the ISO images in Proxmox and choose Repair
+maak eerst een backup|make a backup first
+dit is een domeincontroller, volg daarvoor de aanpak van Microsoft|this is a domain controller, follow Microsoft's approach for it
+vervolg: reparatie-upgrade met de ISO van {}, {}|next step: repair upgrade with the ISO of {}, {}
+Windows wil eerst herstarten voordat er meer bij kan|Windows wants to restart before more can be added
+volgens de logboeken van Windows is de oorzaak {}|according to the Windows logs the cause is {}
+geen verwijderprogramma gevonden|no uninstaller found
+verwijderprogramma niet te stoppen|uninstaller could not be stopped
+duurt langer dan 15 minuten|takes longer than 15 minutes
+{} is beschermd en niet verwijderd|{} is protected and was not removed
+{} verwijderen|removing {}
+{} kon niet worden verwijderd: {}|{} could not be removed: {}
+{} kon niet worden geinstalleerd: {}|{} could not be installed: {}
+Windows Update is op deze machine bewust uitgeschakeld, niet aangepast. Weer aanzetten: sc.exe config wuauserv start= demand|Windows Update was disabled on purpose on this machine, not changed. To enable it again: sc.exe config wuauserv start= demand
+fouten van Windows nalezen|reading the Windows errors
+eerder mislukt op {}: {}|failed earlier on {}: {}
+Windows Update gaat via proxy {}, controleer of die werkt|Windows Update goes through proxy {}, check that it works
+WSUS-server {} niet bereikbaar ({}). Rechtstreeks bij Microsoft kan met --windows-source microsoft|WSUS server {} not reachable ({}). Going to Microsoft directly is possible with --windows-source microsoft
+{}, vanzelf repareren staat uit|{}, automatic repair is off
+{}. Vanzelf repareren staat uit: kies Repareren|{}. Automatic repair is off: choose Repair
+{}: 'run' of 'repair' probeert dit te herstellen|{}: 'run' or 'repair' tries to fix this
+service {} stopt niet: {}|service {} does not stop: {}
+{} opgeruimd|{} cleaned up
+{} niet op te ruimen: {}|{} could not be cleaned up: {}
+de herstelpartitie van Windows is te klein of ontbreekt ({})|the Windows recovery partition is too small or missing ({})
+vervolg: maak de herstelpartitie 250 MB groter, Microsoft legt uit hoe in KB5028997|next step: make the recovery partition 250 MB larger, Microsoft explains how in KB5028997
+Windows nagelopen, maar niet elk systeembestand was te herstellen|Windows checked, but not every system file could be repaired
+virusdefinities niet bijgewerkt: {}|virus definitions not updated: {}
+shutdown.exe gaf code {}|shutdown.exe returned code {}
+Windows installeert zelf nog iets, probeer het later opnieuw ({})|Windows itself is still installing something, try again later ({})
+{}, repareren hielp deze week al niet. Kies Repareren om het toch opnieuw te proberen|{}, repair already did not help this week. Choose Repair to try it again anyway
+{}, ook na reparatie ({})|{}, also after repair ({})
+Windows Update was defect en is gerepareerd ({}): {}|Windows Update was broken and has been repaired ({}): {}
+er staat nog een herstart open: herstart deze Windows en kies daarna nog eens Repareren|a restart is still pending: restart this Windows and then choose Repair once more
+nog maar {} GB vrij op {}, {}|only {} GB free on {}, {}
+'run' maakt eerst ruimte|'run' makes room first
+vanzelf ruimte maken staat uit|automatically making room is off
+{} beveiligingsupdates beschikbaar|{} security updates available
+{} updates beschikbaar|{} updates available
+{} gewone updates wachten, alleen beveiliging is bijgewerkt|{} regular updates waiting, only security was updated
+Windows heeft beschadigde onderdelen die niet te herstellen zijn, zie LET OP|Windows has damaged components that cannot be repaired, see NOTE
+Windows nagelopen en in orde, geen updates meer|Windows checked and in order, no more updates
+onderdelen van Windows zijn beschadigd, vanzelf repareren staat uit|Windows components are damaged, automatic repair is off
+schijf {} lukt niet, dat is niet erg: {}|drive {} does not work, that is not a problem: {}
+niet alles kon erbij: Windows moet eerst herstarten|not everything could be added: Windows must restart first
+niet geinstalleerd ({}): {}|not installed ({}): {}
+geen enkele update lukte: {}|not a single update worked: {}
+interne fout: {}|internal error: {}
+geen installer|no installer
+{} is al de nieuwste sleutel|{} is already the newest key
+{} is weg, eigen gegevens staan nog in: {}|{} is gone, your own data is still in: {}
+{} niet verwijderd, want dan verdwijnt ook: {}|{} not removed, because this would go too: {}
+{} niet geinstalleerd, zie het log|{} not installed, see the log
+draait nog op een oude versie: {}|still running an old version: {}
+{} herstarten gaf een fout|restarting {} gave an error
+{} ongebruikte pakketten kunnen weg, opruimen staat uit|{} unused packages can go, clean-up is off
+/boot bijna vol ({} MB): oude kernels opruimen|/boot almost full ({} MB): removing old kernels
+{} pakket(ten) niet uit een repo, worden niet bijgewerkt: {}|{} package(s) not from a repo, will not be updated: {}
+{} pakket(ten) nog niet bijgewerkt (tegengehouden of gefaseerd): {}|{} package(s) not updated yet (held back or phased): {}
+snap niet bijgewerkt (app in gebruik of fout, zie het log): {}|snap not updated (app in use or error, see the log): {}
+flatpak niet bijgewerkt ({}): {}|flatpak not updated ({}): {}
+{} deelt het netwerk van een vernieuwde container: opnieuw aanmaken|{} shares the network of a renewed container: recreating
+geen SystemInfo|no SystemInfo
+geen rekentijd|no CPU time
+{} en nog {}|{} and {} more
+{} oude bibliotheken van een vorige versie, opruimen staat uit: {}|{} old libraries from a previous version, cleanup is off: {}
+{} oude bibliotheken blijven staan, nog in gebruik: {}|{} old libraries stay, still in use: {}
+{} programma's buiten het pakketbeheer, die werk je zelf bij: {}|{} programs outside the package manager, you update those yourself: {}
+oude bibliotheken opruimen mislukte, zie het log|cleaning up old libraries failed, see the log
+oude bibliotheken nakijken|checking old libraries
+oude bibliotheken opruimen|removing old libraries
+niet zeker of de oude bibliotheken nog gebruikt worden: ze blijven staan|not sure whether the old libraries are still in use: they stay
+geen kopie kunnen maken: de oude bibliotheken blijven staan|could not make a copy: the old libraries stay
+oude bibliotheken weg: {}|old libraries removed: {}
+een kopie staat in {}, terugzetten kan met: {}|a copy is in {}, restore it with: {}
+1 oude bibliotheek weggehaald|1 old library removed
+1 oude bibliotheek weggehaald, {} verwijderd|1 old library removed, {} removed
+{} oude bibliotheken weggehaald|{} old libraries removed
+{} oude bibliotheken weggehaald, {} verwijderd|{} old libraries removed, {} removed
+geen oude bibliotheken om weg te halen|no old libraries to remove
+geen restcontainers om weg te halen|no leftover containers to remove
+geen restcontainers weggehaald, zie LET OP|no leftover containers removed, see NOTE
+1 restcontainer weggehaald|1 leftover container removed
+{} restcontainers weggehaald|{} leftover containers removed
+Docker reageert niet, niets weggehaald|Docker does not respond, nothing removed
+restcontainers|leftover containers
+container {} hoort weer bij een compose-bestand of is al weg, overgeslagen|container {} belongs to a compose file again or is already gone, skipped
+instellingen van container {} niet te bewaren, daarom blijft hij staan|settings of container {} could not be saved, so it stays
+container {} is niet weg te halen, zie het log|container {} could not be removed, see the log
+nog maar {} MB vrij, de overige Docker-images volgen als er weer ruimte is|only {} MB free, the other Docker images follow once there is room again
+{} niet verwijderd, want dan verdwijnen ook {} andere pakketten|{} not removed, because {} other packages would go with it
+nog maar {} MB vrij, gekeken met de pakketlijsten die er al stonden|only {} MB free, checked with the package lists that were already there
+kon niet vastzetten: {}, daarom is er niets bijgewerkt|could not hold: {}, so nothing was updated
+te weinig ruimte: deze updates vragen ongeveer {} MB en er is {} MB vrij, niets bijgewerkt|not enough room: these updates need about {} MB and {} MB is free, nothing updated

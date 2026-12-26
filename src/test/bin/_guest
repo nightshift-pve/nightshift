@@ -1,0 +1,263 @@
+#!/usr/bin/env python3
+# Fake tools in a "guest". State in $PVU_ROOT/state.json
+import sys,os,json,time,re,glob
+root=os.environ["PVU_ROOT"]; me=os.path.basename(sys.argv[0]); a=sys.argv[1:]
+SF=root+"/state.json"; s=json.load(open(SF))
+def save(): json.dump(s,open(SF,"w"))
+def out(x): print(x,flush=True)
+with open(root+"/calls","a") as f: f.write(me+" "+" ".join(a)+"\n")
+def ent_active():
+    r=[]
+    for f in glob.glob(root+"/etc/apt/sources.list.d/*")+[root+"/etc/apt/sources.list"]:
+        if not os.path.exists(f): continue
+        t=open(f).read()
+        if f.endswith(".sources"):
+            for p in t.split("\n\n"):
+                if re.search(r"^URIs:.*enterprise\.proxmox",p,re.M) and not re.search(r"^Enabled:\s*(no|false)",p,re.M): r.append(f)
+        else: r+= [f for l in t.splitlines() if re.match(r"\s*deb .*enterprise\.proxmox",l)]
+    return r
+if me=="apt-get" and "--print-uris" in a:      # just like the real one: only the list, nothing changes
+    [out(f"'http://deb.example/{p}.deb' {p}.deb {s.get('deb',1000)} SHA256:00") for p in s.get("up",[])]; sys.exit(0)
+if me=="dpkg-query":
+    if "--admindir" in " ".join(a):
+        f=next(x for x in a if x.startswith("--admindir")).split("=",1)[1]+"/status"; sys.exit(2 if open(f).read().startswith("KAPOT") else 0)
+    if glob.glob(root+"/var/lib/dpkg/updates/*"): sys.exit(2)
+    if s.get("statusdb"):
+        if open(root+"/var/lib/dpkg/status").read().startswith("KAPOT"): sys.exit(2)
+    if "ceph-base" in a: 
+        if s.get("ceph"): out("ii ")
+        sys.exit(0 if s.get("ceph") else 1)
+    if "Version" in " ".join(a):
+        V={p:"1.0" for p in [*s.get("pkgs",[]),*s.get("up",[]),"bash"]}; V.update(s.get("nieuw",{})); [out(f"ii |{p} {v}") for p,v in V.items()]; sys.exit(0)
+    if "Priority" in " ".join(a):
+        for p in s.get("pkgs",[]): out(f"ii |{p}|{'important' if p in s.get('basis',[]) else 'optional'}|no")
+        for p in s.get("rc",[]): out(f"rc |{p}|optional|no")
+        out("ii |bash|required|yes"); sys.exit(0)
+    if "--admindir" not in " ".join(a): [out(("rc" if p in s.get("rc",[]) else "ii")+" |"+p) for p in s.get("pkgs",[])+s.get("rc",[])]
+    out("ii |bash")
+    for p in s.get("half",[]): out("iF |"+p)
+elif me=="dpkg" and "-L" in a:
+    print("/.")
+    for p in a[1:]: [out(x) for x in s.get("files",{}).get(p,[])]
+elif me=="dpkg" and "-S" in a:
+    own=[x for p in s.get("pkgs",[])+["bash"] for x in s.get("files",{}).get(p,["/etc"] if p=="bash" else [])]; [out(f"bash: {x}") for x in a[1:] if x in own]; sys.exit(0 if any(x in own for x in a[1:]) else 1)
+elif me=="dpkg" and "--print-architecture" in a: out("amd64")
+elif me=="dpkg":
+    if "--configure" in a:
+        if s.get("lock",0)>0:
+            s["lock"]-=1; save(); out("dpkg: error: dpkg frontend lock was locked by another process with pid 1"); sys.exit(2)
+        s["half"]=s.get("stubborn",[]); save(); out("Setting up")
+elif me=="apt-mark":
+    c,P=a[0],a[1:]
+    if c=="hold": s["hold"]=s.get("hold",[])+P; save()
+    elif c=="unhold": s["hold"]=[x for x in s.get("hold",[]) if x not in P]; save()
+    elif c=="auto": s["autom"]=sorted(set(s.get("autom",[]))|set(P)); save()
+    elif c=="showmanual": [out(x) for x in s.get("manual",[])]
+    elif c=="showauto": [out(x) for x in s.get("autom",[])]
+    else: [out(x) for x in s.get("hold",[])]
+elif me=="apt-cache":
+    for p in a[a.index("policy")+1:]:
+        if p not in s.get("repo",[])+s.get("up",[]): continue
+        oud=p in s.get("up",[]); out(f"{p}:\n  Installed: {'1.0' if oud else '(none)'}\n  Candidate: 1.2\n  Version table:")
+        out("     1.2 500\n        500 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 Packages")
+        if p in s.get("sec",[]): out("     1.1 500\n        500 http://security.ubuntu.com/ubuntu jammy-security/main amd64 Packages")
+        if oud: out(" *** 1.0 500\n        500 http://security.ubuntu.com/ubuntu jammy-security/main amd64 Packages\n        100 /var/lib/dpkg/status")
+elif me=="fstrim": out("/: 1 GiB trimmed")
+elif me=="apt":
+    out("Listing...")
+    for p in s.get("local",[]): out(p+"/now 1.0 amd64 [installed,local]")
+elif me=="apt-get" and "indextargets" in a:
+    for i,(u,P) in enumerate(s.get("index",{}).items()):
+        src="".join(open(f).read() for f in glob.glob(root+"/etc/apt/sources.list.d/*"))
+        if u.rstrip("/") in src: open(f"{root}/index{i}","w").write("".join(f"Package: {p}\n" for p in P)); out(f"{u}|{root}/index{i}")
+elif me=="apt-get":
+    w=[x for x in a if x in("purge","update","full-upgrade","upgrade","install","autoremove","check","clean","autoclean")]
+    c=w[0]; simu="-s" in a
+    if c=="check": sys.exit(100 if s.get("deps") else 0)
+    if c=="update":
+        L=[x.split("=",1)[1] for x in a if x.startswith("Dir::State::lists=")]
+        if L: open(root+"/lists-seen","w").write(" ".join(sorted(os.listdir(L[0]))))
+        if s.get("lock",0)>0:
+            s["lock"]-=1; save(); out("E: Could not get lock /var/lib/apt/lists/lock. It is held by process 1"); sys.exit(100)
+        out("Hit:1 http://deb.debian.org/debian trixie InRelease") if not s.get("offline") else out("Err:1 http://deb.debian.org/debian trixie InRelease")
+        if s.get("offline"): out("W: Failed to fetch http://deb.debian.org  Temporary failure resolving"); sys.exit(0)
+        if ent_active(): out("Err:2 https://enterprise.proxmox.com/debian/pve trixie InRelease\n  401  Unauthorized\nE: Failed to fetch https://enterprise.proxmox.com/debian/pve/dists/trixie/InRelease  401  Unauthorized"); sys.exit(100)
+        if s.get("hash"): 
+            if glob.glob(root+"/var/lib/apt/lists/*"): out("Err:3 x\nE: Failed to fetch x  Hash Sum mismatch"); sys.exit(100)
+        if s.get("suite") and not any("AllowReleaseInfoChange" in x for x in a): out("E: Repository 'x' changed its 'Suite' value from 'stable' to 'oldstable'"); sys.exit(100)
+        srcs=[open(f).read() for f in glob.glob(root+"/etc/apt/sources.list.d/*")]
+        weg=[]          # repos at weg.example (404), naam.example (name does not exist) and stuk.example (outage), as long as they are on
+        for t in [open(f).read() for f in glob.glob(root+"/etc/apt/sources.list.d/*")+glob.glob(root+"/etc/apt/sources.list")]:
+            for b in t.split("\n\n"):
+                if "URIs:" in b:
+                    if "Enabled: no" in b: continue
+                    v={k.lower():w.split() for k,_,w in (l.partition(":") for l in b.splitlines())}; weg+=[(u.rstrip("/"),s_) for u in v["uris"] for s_ in v["suites"]]
+                else: weg+=[(m[1].rstrip("/"),m[2]) for m in re.finditer(r"(?m)^deb (?:\[[^]]*\] )?(\S+) (\S+)",b)]
+        weg=[x for x in dict.fromkeys(weg) if re.search(r"(weg|naam|stuk)\.example|repo\.saltproject\.io",x[0])]
+        for u,s_ in weg:
+            if "naam.example" in u: out(f"Err:5 {u} {s_} InRelease\n  Could not resolve 'naam.example'\nW: Failed to fetch {u}/dists/{s_}/InRelease  Could not resolve 'naam.example'")
+            else: out(f"Err:5 {u} {s_} Release\n  {'503  Service Unavailable' if 'stuk' in u else '404  Not Found'}\nE: The repository '{u} {s_} Release' does not have a Release file.")
+        if weg: sys.exit(100)
+        if s.get("sleutel") and open(root+"/usr/share/keyrings/nodesource.gpg","rb").read()!=b"\x99NIEUW": out("Err:6 https://deb.nodesource.com/node_22.x nodistro InRelease\n  Sub-process /usr/bin/sqv returned an error code (1), error message is: Signing key on 6F71 is not bound: No binding signature\nW: Failed to fetch https://deb.nodesource.com/node_22.x/dists/nodistro/InRelease  Sub-process /usr/bin/sqv returned an error code (1), error message is: Signing key on 6F71 is not bound"); sys.exit(0)
+        if s.get("deadrepo"): out("Err:4 https://dood.example stable Release\n  404  Not Found\nE: The repository 'https://dood.example stable Release' does not have a Release file."); sys.exit(100)
+        sys.exit(0)
+    if c in("full-upgrade","upgrade") :
+        rem=s.get("remv",[]) if c=="full-upgrade" else []
+        if simu:
+            for p in s.get("up",[]):
+              if p not in s.get("hold",[]): out(f"Inst {p} [1.0] (1.1 Debian:13/stable [amd64])")
+            for p in rem: out(f"Remv {p} [1.0]")
+            sys.exit(0)
+        if s.get("hang"): time.sleep(s["hang"])
+        fd=3
+        n=len(s.get("up",[]))
+        for i,p in enumerate(s.get("up",[])):
+            os.write(fd,f"dlstatus:{i+1}:{100*(i+1)/n:.4f}:Retrieving\n".encode()); time.sleep(s.get("slow",0))
+        if s.get("upfail",0)>0:
+            s["upfail"]-=1; s["half"]=["foo"]; save(); out("dpkg: error processing package foo (--configure):\nE: Sub-process /usr/bin/dpkg returned an error code (1)"); sys.exit(100)
+        for i,p in enumerate(s.get("up",[])):
+            os.write(fd,f"pmstatus:{p}:{100*(i+1)/n:.4f}:Installing {p}\n".encode()); out("Setting up "+p); time.sleep(s.get("slow",0))
+        s["nieuw"]={**s.get("nieuw",{}),**{p:"1.1" for p in s.get("up",[]) if p not in s.get("hold",[])}}; s["pkgs"]=[p for p in s.get("pkgs",[]) if p not in s.get("remv",[])]
+        s["up"]=[p for p in s.get("up",[]) if p in s.get("hold",[])]; s["remv"]=[]
+        if s.get("breaksvc"): s["failed"]=["nginx.service"]; s["ports"]=[x for x in s.get("ports",[]) if x!=443]
+        if s.get("newconf"): open(root+"/etc/foo.conf.dpkg-dist","w").write("x")
+        save()
+    if c=="purge":
+        P=a[a.index("purge")+1:]
+        if simu: [out(f"Purg {p} [1.0]") for p in P+s.get("sleept",[])+[d for p in P for d in s.get("nodig",{}).get(p,[]) if d not in P]]; sys.exit(0)
+        if s.get("tamper"): out("ERROR: Validation host not provided. Uninstallation cannot be continued."); sys.exit(100)
+        s["local"]=[p for p in s.get("local",[]) if p not in P]; s["pkgs"]=[p for p in s.get("pkgs",[]) if p not in P]; s["rc"]=[p for p in s.get("rc",[]) if p not in P]; s["ports"]=[x for x in s.get("ports",[22,443]) if x!=8000]; save()
+    if c=="autoremove":
+        never=[x.split("::=",1)[1] for x in a if x.startswith("APT::NeverAutoRemove::=")]
+        if never: s["auto"]=[p for p in s.get("auto",[]) if not any(re.search(n,p) for n in never)]
+        for p in s.get("auto",[])+[x for x,y in s.get("wees",{}).items() if x in s["pkgs"] and y not in s["pkgs"]]: out(f"Remv {p} [1.0]")
+        if not simu: s["auto"]=[]; save()
+    if c=="install" and "--only-upgrade" in a:
+        P=[x for x in a[a.index("--only-upgrade")+1:] if x[0]!="-"]
+        if simu: [out(f"Inst {p} [1.0] (1.1 x [amd64])") for p in P]
+        else: s["nieuw"]={**s.get("nieuw",{}),**{p:"1.1" for p in P}}; s["up"]=[p for p in s["up"] if p not in P]; s["autom"]=[p for p in s.get("autom",[]) if p not in P]; save()
+    elif c=="install" and set(a)&set(s.get("repo",[])):
+        P=[p for p in a if p in s["repo"]]
+        if simu: [out(f"Inst {p} (1.2 x [amd64])") for p in P]; [out(f"Remv {p} [1]") for p in s.get("botst",[])]
+        else: s["pkgs"]=s.get("pkgs",[])+P; save()
+    elif c=="install":
+        if simu: [out(f"Remv {p} [1]") for p in s.get("fixremv",[])]
+        elif "--reinstall" in a: s["half"]=[];s["stubborn"]=[]; save()
+        else:
+            if s.get("overwrite") and not any("force-overwrite" in x for x in a): out("dpkg: error: trying to overwrite '/usr/bin/x', which is also in package y"); sys.exit(100)
+            s["deps"]=0; save()
+elif me=="systemctl":
+    if "list-units" in a: [out(u+" loaded failed failed x") for u in s.get("failed",[])]
+    if "is-active" in a: sys.exit(0)
+    if "try-restart" in a:
+        import shutil
+        for m in glob.glob(root+"/proc/*/cgroup"):
+            if a[-1] in open(m).read(): shutil.rmtree(os.path.dirname(m))
+elif me=="ss":
+    out("State Recv-Q Send-Q Local Peer"); [out(f"LISTEN 0 1 0.0.0.0:{p} 0.0.0.0:*") for p in s.get("ports",[22,443])]
+elif me=="pvesubscription": 
+    if s.get("sub")=="stuk": sys.exit(1)
+    out("message: x\nstatus: "+s.get("sub","notfound"))
+elif me=="proxmox-backup-manager": out('{\n "message":"x",\n "status": "%s"\n}'%s.get("sub","notfound"))
+elif me=="curl":
+    if s.get("geensleutel"): sys.exit(22)
+    import base64
+    k=b"\x99NIEUW" if s.get("sleutel")!="fout" else b"\x99FOUT"
+    open(a[a.index("-o")+1],"w").write("-----BEGIN PGP PUBLIC KEY BLOCK-----\nVersion: x\n\n"+base64.b64encode(k).decode()+"\n=abcd\n-----END PGP PUBLIC KEY BLOCK-----\n")
+elif me=="docker":
+    d=s.get("docker",{}); J=" ".join(a); Cs=d.get("c",[]); reg=d.get("reg",{}); loc=d.setdefault("loc",{}); im=d.setdefault("im",{})
+    for c in Cs:
+        c.setdefault("img",""); im.setdefault(c["iid"],{"dig":not c.get("eigen")}); loc.setdefault(c["img"],c["iid"])
+        [c.setdefault(k,v) for k,v in dict(proj="",svc="",wd="",files="",env="",hash="h",swarm="",en="",wt="",mon="",one="",net="bridge",st="running",rc=0,he="").items()]
+    def resolve(x): return x if x in im else loc.get(x)
+    if a[0]=="--version": out("Docker version 29.1.3, build x")
+    elif a[0]=="images" and "dangling=true" in a: [out(f"oud{i}") for i in range(d.get("los",0))]
+    elif a[:2]==["image","prune"]: d["los"]=0; save()
+    elif a[0]=="info": 
+        if d.get("down"): sys.exit(1)
+        out("/var/lib/docker")
+    elif a[:2]==["ps","-q"]: [out(c["id"]) for c in Cs if c["st"]=="running"]
+    elif a[0]=="ps":
+        P=re.search(r"compose\.project=(\S+)",J)[1]; S=re.search(r"compose\.service=(\S+)",J)[1]; [out(c["id"]) for c in Cs if (c["proj"],c["svc"])==(P,S)]
+    elif a[0]=="inspect" and a[1]!="-f": print(json.dumps([c for c in Cs if c["id"] in a]))
+    elif a[0]=="inspect" and ("VolumesFrom" in a[2] or "PortBindings" in a[2] or "Mounts" in a[2]):
+        for c in Cs:
+            if c["id"] in a[3:]: out(f"{c['id']}|/{c['name']}|{c['net']} null null "+json.dumps(c.get("envs",[]))+" null null "+json.dumps(c.get("labels",{})) if "VolumesFrom" in a[2] else f"{c['id']}|{c.get('poort','')}|{c.get('labels',{}).get('traefik.enable','')}" if "PortBindings" in a[2] else "\n".join(c.get("mounts",[])))
+    elif a[0]=="stop": pass
+    elif a[0]=="rm":
+        if s.get("rmfout"): out("Error response from daemon"); sys.exit(1)
+        d["c"]=[c for c in Cs if c["id"]!=a[1]]; save()
+    elif a[0]=="inspect":
+        for c in Cs:
+            if c["id"] in a[3:]:
+                if "State.Status" in a[2]:
+                    out(f"{c['st']}|{c['rc']}|{c['he']}")
+                    if c["rc"] and not c.get("rustig"): c["rc"]+=1; save()
+                else: out("|".join([c["id"],"/"+c["name"],c["img"],c["iid"],c["proj"],c["svc"],c["wd"],c["files"],c["env"],c["hash"],c["swarm"],c["en"],c["wt"],c["mon"],c["one"],c["net"]]) if s.get("oudedocker") else "|".join(x or "<no value>" for x in [c["id"],"/"+c["name"],c["img"],c["iid"],c["proj"],c["svc"],c["wd"],c["files"],c["env"],c["hash"],c["swarm"],c["en"],c["wt"],c["mon"],c["one"],c["net"]]))
+    elif a[:2]==["image","inspect"]:
+        i=resolve(a[4])
+        if not i: sys.exit(1)
+        if "len" in a[3]: out("1" if im[i]["dig"] else "0")
+        elif "RepoDigests" in a[3]: out("x@"+i.replace("sha256:","sha256:d"))
+        else: out(i)
+    elif a[0]=="buildx":
+        if d.get("nobuildx"): sys.exit(1)
+        out("Name: "+a[3]+"\nMediaType: x\nDigest:    "+reg.get(a[3],loc[a[3]]).replace("sha256:","sha256:d"))
+    elif a[0]=="pull":
+        i=a[-1]
+        if d.get("limit"): out("toomanyrequests: You have reached your pull rate limit"); sys.exit(1)
+        if i in d.get("pullfout",[]): out("Error: manifest unknown"); sys.exit(1)
+        if i in reg: im[reg[i]]={"dig":True}; loc[i]=reg[i]
+        save()
+    elif a[0]=="tag": 
+        if not resolve(a[1]): sys.exit(1)
+        loc[a[2]]=resolve(a[1]); save()
+    elif a[0]=="images": [out(k) for k in loc if k.startswith("pve-update-vorige:")]
+    elif a[0]=="rmi": loc.pop(a[1],None); save()
+    elif a[0]=="compose":
+        if a[1]=="version": sys.exit(0)
+        if a[1:3]==["up","--help"]: out("      --pull string   Pull image"); sys.exit(0)
+        P=a[a.index("-p")+1]; F=" ".join(a[i+1] for i,x in enumerate(a) if x=="-f"); ken=lambda c: c["proj"]==P and not c.get("kwijt") and c.get("in","") in F
+        if "--services" in a:
+            [out(c["svc"]) for c in Cs if ken(c) and ("--profile" in a or not c.get("profiel"))]; sys.exit(0)
+        if "config" in a:
+            if "--hash" in a: out(a[-1]+" "+d.get("nieuwehash","h"))
+            elif "-q" not in a:
+                out("name: "+P+"\nservices:"); [out(f"  {c['svc']}:\n"+("    build:\n      context: /x\n" if c.get("bouw") else "")+"    image: "+c["img"]) for c in Cs if ken(c)]; out("networks:\n  default:\n    build: nee")
+            elif P in d.get("unset",[]): out('level=warning msg="The \\"PUID\\" variable is not set. Defaulting to a blank string."')
+        elif "logs" in a: out("boem")
+        elif "up" in a:
+            sv=[x for x in a[a.index("up")+1:] if not x.startswith("-") and x!="never"]
+            assert "--no-deps" in a and "never" in a
+            if d.get("upfout"): out("Error response from daemon: poort bezet"); sys.exit(1)
+            for x in sv:
+                if not any(ken(c) and c["svc"]==x for c in Cs): out("no such service: "+x); sys.exit(1)
+            for c in Cs:
+                if c["proj"]==P and c["svc"] in sv:
+                    new=loc[c["img"]]
+                    if new==c["iid"] and "--force-recreate" not in a: continue
+                    old=c["id"]; c["iid"]=new; c["id"]=old+"n"; c["st"]="running"; c["he"]=""; c["ups"]=c.get("ups",0)+1
+                    if new in d.get("stuk",[]): c["st"]="exited"
+                    if new in d.get("ziek",[]): c["he"]="unhealthy"
+                    if new in d.get("lus",[]): c["rc"]=4
+                    else: c["rc"]=0
+                    if c["net"].startswith("container:"):
+                        n=next((x for x in Cs if x["name"]==c.get("via")),None); c["net"]="container:"+n["id"] if n else c["net"]
+            save()
+elif me=="snap":
+    if a[0]=="list": sys.exit(0 if "snap" in s else 1)
+    if "--list" in a:
+        if s["snap"]: out("Name  Version  Rev  Size  Publisher  Notes"); [out(x+"  1  2  3MB  y  -") for x in s["snap"]]
+        else: out("All snaps up to date.")
+    else: s["snap"]=[x for x in s["snap"] if x in s.get("snapvast",[])]; save()
+elif me=="flatpak":
+    if a[0]=="remote-ls": [out(x) for x in s.get("flatpak",[])]
+    elif a[0]=="update": s["flatpak"]=[]; save()
+elif me=="timeout":
+    if float(a[0])>=1: os.execvp(a[1],a[1:])
+    import subprocess
+    try: sys.exit(subprocess.run(a[1:],timeout=float(a[0])).returncode)
+    except subprocess.TimeoutExpired: sys.exit(124)
+elif me=="df":
+    out("Filesystem 1024-blocks Used Available Capacity Mounted"); out(f"/dev/root 1 1 {s.get('free',9000)*1024} 1% /")
+elif me=="uname": out("Linux" if "-s" in a else "6.17.2-1-pve")

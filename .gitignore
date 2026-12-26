@@ -1,0 +1,7 @@
+/nightshift
+__pycache__/
+.DS_Store
+src/test/roots*/
+src/test/scherm.txt
+src/test/mail.html
+src/test/pve-update-5.17.0

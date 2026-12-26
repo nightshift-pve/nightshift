@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+# Fake tools in an Alpine guest, with the output of apk-tools 2.14. State in $PVU_ROOT/state.json
+import sys,os,json,re,glob
+root=os.environ["PVU_ROOT"]; me=os.path.basename(sys.argv[0]); a=sys.argv[1:]; SF=root+"/state.json"; s=json.load(open(SF))
+def save(): json.dump(s,open(SF,"w"))
+def out(x): print(x,flush=True)
+def stap(l):
+    for i,x in enumerate(l): out(f"({i+1:>{len(str(len(l)))}}/{len(l)}) {x}")
+with open(root+"/calls","a") as f: f.write(me+" "+" ".join(a)+"\n")
+if me=="rc-status": [out(x) for x in s.get("failed",[])]
+elif me=="uname": out("6.12.13-0-virt")
+elif me=="netstat":
+    out("Active Internet connections (only servers)\nProto Recv-Q Send-Q Local Address           Foreign Address         State")
+    [out(f"tcp        0      0 0.0.0.0:{p}            0.0.0.0:*               LISTEN") for p in s.get("ports",[22,443])]
+elif me=="apk":
+    c=next(x for x in a if x in("update","upgrade","fix","info","del","cache","version","add","search","policy")); simu="-s" in a
+    if s.get("dbkapot"): out("ERROR: Unable to read database: v2 database format error"); sys.exit(99)
+    if c=="info" and "-v" in a: [out(p+"-"+s.get("nieuw",{}).get(p,"1.0-r0")) for p in dict.fromkeys([*s.get("pkgs",["musl","busybox"]),*s.get("up",[]),*s.get("nieuw",{})])]; sys.exit(0)
+    if c=="info": [out(p) for p in s.get("pkgs",["musl","busybox"])]; sys.exit(0)
+    if c=="policy":
+        for p in a[1:]: out(f"{p} policy:\n  1.0-r0:\n    lib/apk/db/installed\n    "+s.get("van",{}).get(p,"https://dl-cdn.alpinelinux.org/alpine/v3.24/main"))
+        sys.exit(0)
+    if c in("update","upgrade","fix","del") and not simu and s.get("lock",0)>0:
+        s["lock"]-=1; save(); out("ERROR: Unable to lock database: Resource temporarily unavailable\nERROR: Failed to open apk database: Resource temporarily unavailable"); sys.exit(99)
+    if c=="update":
+        L=[l.strip() for l in open(root+"/etc/apk/repositories") if re.match(r"\s*(@\S+\s+)?https?:",l)]; dood=[l for l in L if s.get("offline") or "dood" in l or "sleutel" in l]
+        for l in L: out(f"fetch {l}/x86_64/APKINDEX.tar.gz")
+        for l in dood: out(f"WARNING: updating and opening {l}: "+("No such file or directory" if "dood" in l else "UNTRUSTED signature" if "sleutel" in l else "temporary error (try again later)"))
+        for l in L: l in dood or out(f"v3.22.8-11-gabc [{l}]")
+        out(f"{len(dood)} unavailable, 0 stale; 9 distinct packages available" if dood else "OK: 25000 distinct packages available"); sys.exit(len(dood))
+    if c=="fix":
+        stap([f"Reinstalling {p} (1.0-r0)" for p in s.get("half",[])])
+        if not simu:
+            s["half"]=s.get("koppig",[]); save()
+            if s["half"]: out("ERROR: foo-1.0-r0: failed to rename"); sys.exit(1)
+        out("OK: 9 MiB in 20 packages"); sys.exit(0)
+    if c=="del":
+        P=[x for x in a[a.index("del")+1:] if x[0]!="-"]; weg=P+s.get("wees",[])
+        stap([f"Purging {p} (1.0-r0)" for p in weg])
+        if not simu: s["pkgs"]=[p for p in s["pkgs"] if p not in weg]; s["ports"]=[x for x in s.get("ports",[22,443]) if x!=8000]; save()
+        sys.exit(0)
+    if c=="search": [out(p) for p in s.get("repo",[]) if p in a]; sys.exit(0)
+    if c=="add":
+        P=[p for p in a if p in s.get("repo",[])]; stap([f"Installing {p} (1.0-r0)" for p in P])
+        if not simu: s["pkgs"]=s.get("pkgs",[])+P; save()
+        sys.exit(0)
+    if c=="upgrade" and (W:=[x for x in a[a.index("upgrade")+1:] if x in s.get("up",[])]):
+        stap([f"Upgrading {p} (1.0-r0 -> 1.1-r0)" for p in W])
+        if not simu: s["up"]=[p for p in s["up"] if p not in W]; s["nieuw"]={p:"1.1-r0" for p in W}; save()
+        sys.exit(0)
+    if c=="upgrade":
+        if s.get("wereld"): out("ERROR: unable to select packages:\n  foo (no such package):\n    required by: world[foo]"); sys.exit(1)
+        if "apk-tools" in s.get("up",[]) and simu: out("WARNING: This simulation is not reliable as apk-tools upgrade is available.")
+        l=[f"Upgrading {p} (1.0-r0 -> 1.1-r0)" for p in s.get("up",[])]+[f"Purging {p} (1.0-r0)" for p in s.get("purge",[])]
+        stap(l)
+        if not simu:
+            if "--progress-fd" in a: os.write(int(a[a.index("--progress-fd")+1]),b"50/200\n200/200\n")
+            if s.get("upfail",0)>0: s["upfail"]-=1; s["half"]=["foo"]; save(); out("ERROR: foo-1.1-r0.post-upgrade: script exited with error 1\n1 error; 9 MiB in 20 packages"); sys.exit(1)
+            if any(p.startswith("linux-") for p in s.get("up",[])): os.rename(root+"/lib/modules/6.12.13-0-virt",root+"/lib/modules/6.12.60-0-virt")
+            if s.get("oudlib"): os.makedirs(root+"/proc/9"); open(root+"/proc/9/maps","w").write("7f00-7f01 r-xp 0000 00:2a 5 /usr/lib/libssl.so.3 (deleted)\n"); open(root+"/proc/9/cmdline","w").write("nginx\0")
+            if s.get("newconf"): open(root+"/etc/nginx.conf.apk-new","w").write("x")
+            if s.get("breaksvc"): s["failed"]=["nginx"]; s["ports"]=[22]
+            s["nieuw"]={p:"1.1-r0" for p in s.get("up",[])}; s["up"]=[]; s["purge"]=[]; save()
+        out("OK: 9 MiB in 20 packages")
