@@ -10,7 +10,7 @@ python3 src/test/run.py     # every test group
 python3 src/test/run.py mail api   # only groups with these words
 ```
 
-The tests imitate a Proxmox cluster with its guests. They need Python 3.9+ and Node.js, and never touch a real cluster. Set `PWSH` to a PowerShell 7 binary to include the Windows groups.
+The tests imitate a Proxmox cluster with its guests. They need Python 3.9+, Node.js and OpenSSL, and never touch a real cluster. Set `PWSH` to a PowerShell 7 binary to include the Windows groups.
 
 On GitHub every change also runs on real systems: `src/test/real_linux.sh` updates throwaway Debian, Ubuntu and Alpine containers, and `src/test/real_windows.ps1` looks for updates on Windows Server with Windows PowerShell 5.1. Ruff, ShellCheck, ESLint and PSScriptAnalyzer check the sources.
 
@@ -23,6 +23,7 @@ On GitHub every change also runs on real systems: `src/test/real_linux.sh` updat
 | `src/hosts.py`, `src/round.py`, `src/haos.py` | hosts, patch round, Home Assistant |
 | `src/web.py`, `src/web/` | web interface |
 | `src/api.py`, `src/follow.py`, `src/mail.py` | API, follow-up checks, reports |
+| `src/newer.py` | looking for a new version and installing it |
 | `src/lang.py`, `src/lang/` | languages: every text with its translation |
 
 `build.py` joins everything into one file.
@@ -31,7 +32,7 @@ On GitHub every change also runs on real systems: `src/test/real_linux.sh` updat
 
 - Python standard library only, valid on Python 3.9.
 - Comments, tests, commits and issues are in English.
-- Texts the user sees are written in Dutch in the source, which is the key, and translated in `src/lang/*_en.txt` as `Dutch|English`. English is what people get by default. The build stops if a translation is missing, so for a new text you add one line there.
+- Texts the user sees are written in Dutch in the source, which is the key, and translated in `src/lang/*_en.txt` as `Dutch|English`. English is what people get by default. For a new text you add one line there. Forgotten? The build stops for the web page, and the `language` tests fail for the rest.
 - `agent.ps1` stays ASCII and valid on PowerShell 5.1.
 - No names, numbers or habits of one environment in the code: recognise, do not list.
 - Every fix comes with a test that fails without it.

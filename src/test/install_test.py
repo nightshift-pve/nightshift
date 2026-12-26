@@ -33,7 +33,7 @@ try:
     try: x=ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT); x.check_hostname=False; x.verify_mode=ssl.CERT_NONE; x.minimum_version=ssl.TLSVersion.TLSv1; x.maximum_version=ssl.TLSVersion.TLSv1_1; x.set_ciphers("ALL:@SECLEVEL=0"); x.wrap_socket(socket.create_connection(("127.0.0.1",W))); oud=True
     except OSError: oud=False
     s.t("no old TLS versions",not oud)
-    z=subprocess.run([s.d+"/sbin/update","version"],env=E,capture_output=True,text=True); z2=subprocess.run([s.d+"/sbin/update","check","101","--plain"],env=E,capture_output=True,text=True); s.t("command nightshift works too",subprocess.run([s.d+"/sbin/nightshift","version"],env=E,capture_output=True,text=True).stdout==z.stdout); s.t("short command update works",z.stdout=="5.33.0\n" and z2.returncode in(0,1) and "web01" in z2.stdout)
+    z=subprocess.run([s.d+"/sbin/update","version"],env=E,capture_output=True,text=True); z2=subprocess.run([s.d+"/sbin/update","check","101","--plain"],env=E,capture_output=True,text=True); s.t("command nightshift works too",subprocess.run([s.d+"/sbin/nightshift","version"],env=E,capture_output=True,text=True).stdout==z.stdout); s.t("short command update works",z.stdout==VER+"\n" and z2.returncode in(0,1) and "web01" in z2.stdout)
     shutil.rmtree(s.d+"/log"); os.makedirs(s.d+"/log")
     M=s.d+"/etc/update-motd.d/90-nightshift"; z=subprocess.run(["/bin/sh",M],env=dict(E,PATH=H+"/ibin:/usr/bin:/bin"),capture_output=True,text=True); s.t("explanation when signing in on the node",os.access(M,os.X_OK) and z.returncode==0 and not z.stderr and f"https://10.0.0.1:{W}" in z.stdout and "ssh" not in z.stdout)
     s.t("web user without a shell","--system" in open(s.d+"/user-nightshift-web").read() and "nologin" in open(s.d+"/user-nightshift-web").read())
@@ -45,11 +45,11 @@ try:
         if hoe=="koppeling": os.rename(P,s.d+"/los"); os.symlink(s.d+"/los",P)
         else: os.chmod(P,int(hoe,8))
         z=subprocess.run([sys.executable,P,"install"],env=E,capture_output=True,text=True,timeout=60); s.out=z.stdout+z.stderr; s.rc=z.returncode
-        s.t("was there already, "+hoe,s.rc==0 and not os.path.islink(P) and os.stat(P).st_mode&0o777==0o755 and open(P).read()==open(PU).read() and up() and s.out.count("Nightshift 5.33.0")==1)
+        s.t("was there already, "+hoe,s.rc==0 and not os.path.islink(P) and os.stat(P).st_mode&0o777==0o755 and open(P).read()==open(PU).read() and up() and s.out.count("Nightshift "+VER)==1)
     os.makedirs(s.d+"/oud"); open(s.d+"/oud/nightshift","w").write("oud"); z=subprocess.run([sys.executable,PU,"install"],env=dict(E,PATH=E["PATH"]+":"+s.d+"/oud"),capture_output=True,text=True); s.out=z.stdout; s.t("old copy elsewhere is reported, not removed",s.d+"/oud/nightshift wordt niet meer gebruikt" in s.out and os.path.exists(s.d+"/oud/nightshift"))
     # own schedule, own port and older version
-    subprocess.run([sys.executable,P,"timer","03:30","run","linux","--not","tag:a%b$c"],env=E,capture_output=True); os.makedirs(s.d+"/cmk"); open(P,"w").write(open(PU).read().replace('VERSION = "5.33.0"','VERSION = "3.9"')); os.makedirs(s.d+"/log/20260101-010101"); json.dump({"mode":"check","start":1,"end":2,"done":True,"jobs":[]},open(s.d+"/log/20260101-010101/state.json","w"))
-    s.pu("install"); s.t("updating keeps the schedule",s.rc==0 and "Nightshift 5.33.0 (was 3.9)" in s.out and "06:00" in lees("nightshift.timer") and "03:30" in lees("nightshift-plan-1.timer") and "run linux --not 'tag:a%%b$$c'" in lees("nightshift-plan-1.service") and up() and 'VERSION = "5.33.0"' in open(P).read())
+    subprocess.run([sys.executable,P,"timer","03:30","run","linux","--not","tag:a%b$c"],env=E,capture_output=True); os.makedirs(s.d+"/cmk"); open(P,"w").write(open(PU).read().replace(VLINE,'VERSION = "3.9"')); os.makedirs(s.d+"/log/20260101-010101"); json.dump({"mode":"check","start":1,"end":2,"done":True,"jobs":[]},open(s.d+"/log/20260101-010101/state.json","w"))
+    s.pu("install"); s.t("updating keeps the schedule",s.rc==0 and f"Nightshift {VER} (was 3.9)" in s.out and "06:00" in lees("nightshift.timer") and "03:30" in lees("nightshift-plan-1.timer") and "run linux --not 'tag:a%%b$$c'" in lees("nightshift-plan-1.service") and up() and VLINE in open(P).read())
     s.t("Checkmk on by itself",os.access(s.d+"/cmk/plugins/nightshift",os.X_OK) and subprocess.run([s.d+"/cmk/plugins/nightshift"],env=E,capture_output=True,text=True).stdout.startswith("<<<local"))
     z=subprocess.run([P,"install","--time","05:00"],env=E,capture_output=True,text=True); s.out=z.stdout+z.stderr; s.t("again from the fixed place, another time",z.returncode==0 and "05:00" in lees("nightshift.timer") and "check all host" in lees("nightshift.service") and "run linux" in lees("nightshift-plan-1.service") and up())
     cert("pveproxy-ssl","eigen"); os.makedirs(s.d+"/pve/firewall"); open(s.d+"/pve/firewall/cluster.fw","w").write("[OPTIONS]\n\nenable: 1\n\n[RULES]\n\nIN ACCEPT -p tcp -dport 22\n")
@@ -58,9 +58,9 @@ try:
     x=socket.create_server(("127.0.0.1",0)); W=x.getsockname()[1]; x.close(); z=subprocess.run([P,"web","on",str(W)],env=E,capture_output=True,text=True); s.out=z.stdout+z.stderr; s.t("another port",z.returncode==0 and up()); z=subprocess.run([P,"install"],env=E,capture_output=True,text=True); s.out=z.stdout+z.stderr; s.t("and it stays after updating",z.returncode==0 and up() and f":{W}" in s.out)
     # new version through the web interface
     open(s.d+"/pve/user.cfg","w").write("user:root@pam:1:0::::::\nuser:jan@pve:1:0:::::\ngroup:nightshift-admin:jan@pve:x:\n"); goed=open(PU).read(); was=open(P).read()
-    fout=[("jan@pve",goed,403),("root@pam","x",400),("root@pam",None,400),("root@pam",goed.replace("def cmd_install(","def anders("),400),("root@pam",goed[:200000],400),("root@pam",goed+"\n(((\n",400),("root@pam",goed.replace('VERSION = "5.33.0"','VERSION = "5.33.0"\nraise SystemExit(3)'),400)]
+    fout=[("jan@pve",goed,403),("root@pam","x",400),("root@pam",None,400),("root@pam",goed.replace("def cmd_install(","def anders("),400),("root@pam",goed[:200000],400),("root@pam",goed+"\n(((\n",400),("root@pam",goed.replace(VLINE,VLINE+'\nraise SystemExit(3)'),400)]
     z=[do(op="upload",user=u,file=f)["code"] for u,f,_ in fout]; s.out=str(z); s.t("wrong file or wrong user: nothing changed",z==[c for *_,c in fout] and open(P).read()==was and up())
-    a=do(op="upload",user="root@pam",file=goed.replace('VERSION = "5.33.0"','VERSION = "5.3"'))
+    a=do(op="upload",user="root@pam",file=goed.replace(VLINE,'VERSION = "5.3"'))
     for _ in range(200):
         if 'VERSION = "5.3"' in open(P).read() and up(): break
         time.sleep(.1)
@@ -94,5 +94,6 @@ try:
     open(s.d+"/pve/nightshift.toml.vorige","w").write("x"); s.pu("uninstall","--purge"); s.t("purge cleans up settings and logs, nothing more",not os.path.exists(s.d+"/log") and not os.path.exists(s.d+"/pve/nightshift.toml") and not os.path.exists(s.d+"/pve/nightshift.toml.vorige") and os.path.exists(s.d+"/pve/storage.cfg") and os.path.isdir(s.d+"/pve/nodes"))
     os.makedirs(s.d+"/sbin",exist_ok=True); open(s.d+"/sbin/update","w").write("van iemand anders"); s.pu("install","--no-web","--no-timer"); s.t("another program called update stays",open(s.d+"/sbin/update").read()=="van iemand anders" and "is al iets anders" in s.out and "nightshift help" in s.out)
     s.pu("uninstall"); s.t("when removing too",os.listdir(s.d+"/sbin")==["update"]); s.pu("install","--no-web","--no-timer"); s.t("only the script",s.rc==0 and os.path.exists(P) and not os.listdir(U) and "overgeslagen" in s.out)
+    s.pu("install","--no-web"); s.t("without a daily check: the next version keeps it that way",s.rc==0 and not os.path.exists(U+"nightshift.timer"))
 finally: subprocess.run([H+"/ibin/systemctl","disable","nightshift-web.socket","nightshift-gate.service","nightshift-web.service","nightshift-do.service"],env=E)
 print(sum(res),"passed",len(res)-sum(res),"failed"); shutil.rmtree(T,ignore_errors=True) if all(res) else print("kept:",T); sys.exit(not all(res))

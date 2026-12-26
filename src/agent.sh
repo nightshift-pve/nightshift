@@ -4,7 +4,7 @@
 # when SSH drops or when the guest agent itself is being updated.
 umask 022
 R=${PVU_ROOT:-}
-PATH=${PVU_PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}
+PATH=${PVU_PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin}
 HOME=${HOME:-/root}
 LC_ALL=C DEBIAN_FRONTEND=noninteractive DEBIAN_PRIORITY=critical
 APT_LISTCHANGES_FRONTEND=none UCF_FORCE_CONFFOLD=1
@@ -196,16 +196,17 @@ healthy_dpkg() { dpkg-query -W >/dev/null 2>&1 && [ -z "$(broken_pkgs)" ] && apt
 
 # ---------- held software ----------
 # apt only knows a permanent hold. Here it applies only for as long as the update runs.
+held_now() { apt-mark showhold 2>/dev/null | sed 's/:.*//'; }       # wine32:i386 is called wine32 in our lists
 hold_off() {
   [ -s "$D/hold.mine" ] || return 0
   # shellcheck disable=SC2046
   apt-mark unhold $(cat "$D/hold.mine") >/dev/null 2>&1
   for t in 1 2 3; do      # busy, or a package is gone meanwhile and then apt-mark does nothing: then one by one
-    apt-mark showhold 2>/dev/null | grep -xFf "$D/hold.mine" >"$W/hold.left" || { rm -f "$D/hold.mine"; return 0; }
+    held_now | grep -xFf "$D/hold.mine" >"$W/hold.left" || { rm -f "$D/hold.mine"; return 0; }
     [ "$t" = 1 ] || sleep "$LOCKWAIT"
     while IFS= read -r u; do apt-mark unhold "$u" >/dev/null 2>&1; done <"$W/hold.left"
   done
-  apt-mark showhold 2>/dev/null | grep -qxFf "$D/hold.mine" || { rm -f "$D/hold.mine"; return 0; }
+  held_now | grep -qxFf "$D/hold.mine" || { rm -f "$D/hold.mine"; return 0; }
   log "nog vastgezet, gaat er de volgende keer af: $(tr '\n' ' ' <"$W/hold.left")"      # the list stays there for that
 }
 hold_list() { # -> $W/hold: what is held and is installed here too
@@ -215,13 +216,13 @@ hold_list() { # -> $W/hold: what is held and is installed here too
 }
 hold_on() {
   [ -s "$W/hold" ] || return 0
-  apt-mark showhold 2>/dev/null >"$W/hold.al"
+  held_now >"$W/hold.al"
   grep -vxFf "$W/hold.al" "$W/hold" >"$W/hold.new"
   [ -s "$W/hold.new" ] || return 0
-  cp "$W/hold.new" "$D/hold.mine"
+  cat "$W/hold.new" >>"$D/hold.mine"      # what an earlier run could not release stays in it
   # shellcheck disable=SC2046
   locked_run apt-mark hold $(cat "$W/hold.new")
-  apt-mark showhold 2>/dev/null >"$W/hold.al"
+  held_now >"$W/hold.al"
   n=$(grep -vxFf "$W/hold.al" "$W/hold.new" | tr '\n' ' ')
   [ -z "$n" ] || finish failed "kon niet vastzetten: $n, daarom is er niets bijgewerkt"
 }
@@ -230,6 +231,9 @@ held_note() { # from the latest simulation: what an update is ready for
   h=$(awk 'FILENAME==ARGV[1]{h[$1]=1;next} /^Inst /{n=$2; sub(/:.*/,"",n); if (n in h) print n}' "$W/hold" "$W/sim" | sort -u | tr '\n' ' ')
   [ -n "$h" ] && warn "vastgezet, dus niet bijgewerkt: $h"
   return 0
+}
+pulls_held() { # does the simulation also change something that is held?
+  [ -s "$W/hold" ] && [ "$(inst_free | grep -c .)" != "$(grep -c '^Inst ' "$W/sim")" ]
 }
 inst_free() { # Inst lines without what is held
   awk 'FILENAME==ARGV[1]{h[$1]=1;next} /^Inst /{n=$2; sub(/:.*/,"",n); if (!(n in h)) print}' "$W/hold" "$W/sim"
@@ -722,7 +726,7 @@ need_pkgs() { # after fetching the package lists
   phase "ontbrekende software installeren"
   for x in $miss; do
     if is_alpine; then apk_sim add "$x"; else sim install "$x"; fi
-    if [ "$REMV" -gt 0 ] || [ "$INST" -eq 0 ]; then
+    if [ "$REMV" -gt 0 ] || [ "$INST" -eq 0 ] || pulls_held; then
       warn "$x niet geinstalleerd, zie het log"
       continue
     fi
@@ -916,7 +920,9 @@ health_check() { # since what
   [ -n "$P" ] && warn "poort luistert niet meer sinds $1: $P"
   return 0
 }
-kflavour() { printf '%s\n' "$1" | sed 's/^[0-9][0-9.+a-z~]*-\([0-9][0-9]*-\)\{0,1\}//'; }
+kflavour() { # 6.8.0-45-generic, 6.1.0-0.deb11.13-amd64 and 5.10.0-0.bpo.15-amd64 (backports) and 6.1.0-rpi7-rpi-v8: what comes after the numbers
+  printf '%s\n' "$1" | sed -e 's/^[0-9][0-9.+a-z~]*-//' -e 's/^0\.[a-z]*[0-9]*\.[0-9.]*-//' -e 's/^rpi[0-9][0-9]*-//' -e 's/^[0-9][0-9]*-//'
+}
 # apk restarts nothing by itself: does anything still run with a replaced program or library?
 old_in_use() {
   mnt=$(readlink "$R/proc/1/ns/mnt" 2>/dev/null)
@@ -1278,7 +1284,11 @@ dk_scan() {
     {print >T}' "$W/dk"
 }
 dk_local() { # image id: 0 = built here, not from a registry
-  [ "$(docker image inspect -f '{{len .RepoDigests}}' "$1" 2>/dev/null)" = 0 ]
+  [ "$(docker image inspect -f '{{len .RepoDigests}}' "$1" 2>/dev/null)" = 0 ] && return 0
+  # Newer versions of Docker give an own image a digest too, but remember where it came from
+  o=$(docker image inspect -f '{{json .Identity}}' "$1" 2>/dev/null)
+  case $o in *'"Pull":[{'*) return 1 ;; *'"Build":[{'*) return 0 ;; esac
+  return 1
 }
 dk_context() { # line: sets CP, CD, CF and CE for dcomp
   CP=$(printf '%s' "$1" | cut -d'|' -f5)
@@ -1492,7 +1502,28 @@ dk_files_ok() {
 }
 dk_up() { # options/services
   # shellcheck disable=SC2086
-  dcomp up -d --no-deps --no-build $NOPULL "$@"
+  dcomp up -d --no-deps --no-build $NOPULL $SCALE "$@"
+}
+dk_ids() { # project service
+  docker ps -aq --filter "label=com.docker.compose.project=$1" --filter "label=com.docker.compose.service=$2" --filter "label=com.docker.compose.oneoff=False" 2>/dev/null
+}
+dk_scale() { # project "services": sets SCALE, otherwise compose goes back to the number in the file
+  SCALE=""
+  for s in $2; do
+    n=$(dk_ids "$1" "$s" | grep -c .)
+    [ "$n" -gt 1 ] && SCALE="$SCALE --scale $s=$n"
+  done
+  return 0
+}
+dk_state() { # container ids: how each one is doing
+  docker inspect -f '{{.Id}}|{{.State.Status}}|{{.RestartCount}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$@" 2>/dev/null
+}
+dk_sick() { # project "services": the ones that already did not work before the update
+  for s in $2; do
+    # shellcheck disable=SC2046
+    dk_state $(dk_ids "$1" "$s") | awk -F'|' 'NR==FNR {n[$1]=$3; next} $2!="running" || $4=="unhealthy" || ($1 in n) && $3+0>n[$1]+0 {f=1}
+      END{exit !f}' "$W/dk.was" - && printf '%s ' "$s"
+  done
 }
 dk_healthy() { # project "services": waits until everything runs and keeps running
   good=0 bad=0 rc0="" SLOW=""
@@ -1500,7 +1531,7 @@ dk_healthy() { # project "services": waits until everything runs and keeps runni
     sleep "$SETTLE"
     : >"$W/dk.st"
     for s in $2; do
-      ids=$(docker ps -aq --filter "label=com.docker.compose.project=$1" --filter "label=com.docker.compose.service=$s" --filter "label=com.docker.compose.oneoff=False" 2>/dev/null)
+      ids=$(dk_ids "$1" "$s")
       if [ -n "$ids" ]; then
         # shellcheck disable=SC2086
         docker inspect -f '{{.State.Status}}|{{.RestartCount}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}' $ids >>"$W/dk.st" 2>/dev/null
@@ -1557,6 +1588,11 @@ dk_project() { # line from dk.groups
   while IFS='|' read -r _ _ img iid _; do
     t=${iid#sha256:}; docker tag "$iid" "$KEEP:$(printf '%.12s' "$t")"
   done <"$W/dk.rows"
+  # What already did not work says nothing about the new version, and may not send the rest back
+  sick=$(dk_sick "$CP" "$svcs"); fit=""
+  for s in $svcs; do case " $sick" in *" $s "*) ;; *) fit="$fit$s " ;; esac; done
+  [ -z "$sick" ] || warn "Docker-project '$CP': werkte voor de update al niet goed: ${sick% }"
+  dk_scale "$CP" "$svcs"
   # shellcheck disable=SC2086
   dk_up $svcs >"$W/dk.up" 2>&1; rc=$?
   cat "$W/dk.up"
@@ -1565,7 +1601,7 @@ dk_project() { # line from dk.groups
     warn "Docker-project '$CP' niet bijgewerkt, alles draait nog op de vorige versie. Compose meldt: $(grep . "$W/dk.up" | tail -n 1)"
     return
   fi
-  if [ $rc = 0 ] && dk_healthy "$CP" "$svcs"; then
+  if [ $rc = 0 ] && dk_healthy "$CP" "$fit"; then
     N_DOCKER=$((N_DOCKER + $(echo "$svcs" | wc -w)))
     [ -n "$SLOW" ] && warn "Docker-project '$CP' is na 3 minuten nog aan het opstarten: $svcs"
     cat "$W/dk.rows" >>"$W/dk.gone"
@@ -1579,7 +1615,7 @@ dk_project() { # line from dk.groups
   done <"$W/dk.rows"
   cat "$W/dk.rows" >>"$W/dk.gone"
   # shellcheck disable=SC2086
-  if dk_up $svcs && dk_healthy "$CP" "$svcs"; then
+  if dk_up $svcs && dk_healthy "$CP" "$fit"; then
     warn "Docker-project '$CP': nieuwe versie startte niet goed, vorige versie draait weer: $svcs"
   else
     set_s health bad
@@ -1592,6 +1628,8 @@ docker_update() {
   [ -s "$W/dk.swarm" ] && warn "Docker Swarm-services worden niet bijgewerkt: $(sort -u "$W/dk.swarm" | head -n 5 | tr '\n' ' ')"
   [ -s "$W/dk.todo" ] || [ -s "$W/dk.solo" ] || return 0
   phase "Docker-images ophalen"
+  # shellcheck disable=SC2046
+  dk_state $(cut -d'|' -f1 "$W/dk") >"$W/dk.was"
   room=$(free_mb "$(docker info -f '{{.DockerRootDir}}' 2>/dev/null)")
   if [ "${room:-9999}" -lt 2048 ]; then
     warn "Docker overgeslagen: nog maar $room MB vrij voor nieuwe images"
@@ -1645,7 +1683,7 @@ docker_update() {
     return 0
   fi
   before_cmd
-  NOPULL=""
+  NOPULL="" SCALE=""
   $COMPOSE up --help 2>/dev/null </dev/null | grep -q -- '--pull' && NOPULL="--pull never"
   if [ "$AUTOREMOVE" = 1 ]; then     # the spare images of the previous time
     for t in $(docker images --format '{{.Repository}}:{{.Tag}}' "$KEEP" 2>/dev/null); do docker rmi "$t" >/dev/null 2>&1; done
@@ -1662,6 +1700,7 @@ docker_update() {
   while IFS='|' read -r _ name _ _ CP svc CD files envs _; do
     CF=$(backwards "$files"); CE=$(backwards "$envs")
     log "$name deelt het netwerk van een vernieuwde container: opnieuw aanmaken"
+    [ -z "$CP" ] || dk_scale "$CP" "$svc"
     if [ -z "$CP" ] || ! dk_files_ok || ! dk_up --force-recreate "$svc" || ! dk_healthy "$CP" "$svc"; then
       set_s health bad
       warn "Docker-container $name deelt het netwerk van een vernieuwde container en moet opnieuw worden aangemaakt"
@@ -1842,7 +1881,21 @@ apk_upgrade_sim() { # sets HELD if something was skipped
   HELD=1
   if [ ! -s "$W/free" ]; then INST=0 REMV=0; : >"$W/sim"; return 0; fi
   # shellcheck disable=SC2046
-  apk_sim upgrade $(cat "$W/free")
+  apk_sim upgrade $(cat "$W/free") || return 1
+  pulls_held || return 0
+  : >"$W/free.ok"; h=""        # some of these need a newer version of what is held: those wait too
+  while IFS= read -r u; do
+    if apk_sim upgrade "$u" && ! pulls_held; then echo "$u" >>"$W/free.ok"; else h="$h$u "; fi
+  done <"$W/free"
+  mv -f "$W/free.ok" "$W/free"
+  warn "wacht op een vastgezet pakket: $h"
+  if [ -s "$W/free" ]; then
+    # shellcheck disable=SC2046
+    apk_sim upgrade $(cat "$W/free") || return 1
+    pulls_held || return 0
+    : >"$W/free"
+  fi
+  INST=0 REMV=0; : >"$W/sim"
 }
 apk_upgrade() {
   # shellcheck disable=SC2046
@@ -2143,14 +2196,14 @@ main() {
     [ "$MODE" = update ] && remove_agents
   fi
   [ "$MODE" = repair ] && finish ok "apt/dpkg en repo's in orde"
-  need_pkgs
-
-  phase "simuleren"
-  if [ -s "$W/hold" ]; then
+  if [ -s "$W/hold" ]; then      # before anything is installed: new software may pull along what is held
     sim full-upgrade
     held_note
     hold_on
   fi
+  need_pkgs
+
+  phase "simuleren"
   sim full-upgrade || finish failed "apt kan geen upgrade berekenen: $(grep '^E:' "$W/sim" | head -n 1)"
   up=$INST
   set -- full-upgrade
@@ -2233,7 +2286,7 @@ main() {
   [ "$INST" -gt 0 ] && [ "$SEC" != 1 ] && warn "$INST pakket(ten) nog niet bijgewerkt (tegengehouden of gefaseerd): $(awk '/^Inst /{print $2}' "$W/sim" | head -n 8 | tr '\n' ' ')"
   unused_note
   touch "$D/hold.mine"
-  hold=$(apt-mark showhold 2>/dev/null | grep -vxFf "$D/hold.mine" | tr '\n' ' ')
+  hold=$(held_now | grep -vxFf "$D/hold.mine" | tr '\n' ' ')
   [ -n "$hold" ] && warn "op hold gezet: $hold"
   cf=$(find "$R/etc" \( -name '*.dpkg-dist' -o -name '*.ucf-dist' \) -cnewer "$W/start" 2>/dev/null | head -n 8 | tr '\n' ' ')
   [ -n "$cf" ] && warn "nieuwe standaardconfig om te vergelijken: $cf"
@@ -2285,6 +2338,7 @@ case $1 in
     rm -rf "$W"; mkdir -p "$W"; chmod 700 "$W"
     : >"$W/log"
     set_s state start
+    for a; do case $a in id=*) set_s id "${a#*=}" ;; esac; done
     if [ -d /run/systemd/system ] && have systemd-run &&
       systemd-run --quiet --collect -p KillMode=process --unit="pve-update-agent-$(date +%s)" /bin/sh "$0" main "$@" 2>/dev/null; then
       :

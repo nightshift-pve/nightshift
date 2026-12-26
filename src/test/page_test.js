@@ -131,5 +131,12 @@ const L=x=>put(laatst({mail:{last:{ok:true,sure:x,test:false,at:1,to:'a',how:'b'
 let open=true,los;const D={get open(){return open},close(){open=false}};document.getElementById=i=>D;const A=AG={L:null},t=[];const w=laat(A,()=>AG,()=>new Promise(r=>los=r),()=>t.push(1));await Promise.resolve();AG={L:null};los();await w;uit.laat=t.length===0;const B=AG;await laat(B,()=>AG,async()=>{},()=>t.push(2));uit.optijd=t.join()==='2';await laat(B,()=>AG,async()=>{throw new Error('x')},()=>t.push(3)).catch(()=>{});uit.dicht=open===false&&t.length===1;
 }finally{S=os;ask=oa;act=oc;tick=ot;load=ol;draw=od;document.getElementById=og;AG=null}return JSON.stringify(uit)})()`,g);const AU=JSON.parse(au);
 t('English: restart needed is recognised then too',AU.en);t('times in the clock of the node',AU.tijd&&AU.zelf);t('what just starts can no longer be taken out of the queue',AU.rij);t('unconfirmed mail is not green',AU.mail);t('a late answer does not overwrite another window',AU.laat&&AU.optijd);t('window closes if the answer fails',AU.dicht);
+const st2=JSON.parse(vm.runInContext(`(()=>{const os=S,ov=view,od=data;try{const u={};
+S={...S,user:'jan@pve',role:3};u.per=AFW().map(x=>x[0]);u.cmk=ckname({name:'{naam}-{nummer}',lower:false,names:{}},{key:'7',id:7,name:'a$&b'});
+S={...S,role:2,queue:{items:[{id:'a',act:'run',label:'x',role:2},{id:'b',act:'run',label:'y',role:3}],paused:'',note:''}};const q=put(queuebox());u.rij=q.includes('qdrop:a')&&!q.includes('qdrop:b');
+S={...S,role:3,roll:{start:1,end:2,by:'jan',stop:false,hosts:[{name:'n',st:'done',n:0,of:0,msg:'',notes:['kijk hier']}]}};const r=put(rollbox());u.rol=r.includes('kijk hier')&&r.includes('klaar, kijk nog even mee')&&!r.includes('ging iets mis')&&r.includes('hstop:');
+const z=new Date(2027,2,28,22,0);u.dag=dagk(z).includes('28');return JSON.stringify(u)}finally{S=os;view=ov;data=od}})()`,g));
+t('per machine: every option that can differ, none that cannot',['fix_packages','fix_windows','autoremove','docker_prune','fstrim'].every(x=>st2.per.includes(x))&&!st2.per.includes('parallel')&&!st2.per.includes('max_failures'));t('name in Checkmk: Dutch words in the rule and odd characters in the name',st2.cmk==='a__b-7');
+t('queue: no buttons for a task above your role',st2.rij);t('hosts restarted with something to look at',st2.rol);t('weekend around the clock change',st2.dag);
 t('key without a name gives no error',!/e\.key\.startsWith/.test(src));
 console.log(`${all-bad} passed ${bad} failed`);process.exit(bad?1:0)})();

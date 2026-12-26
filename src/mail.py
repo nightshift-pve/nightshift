@@ -207,6 +207,12 @@ def count(n, one, many):
     return (f"{n:,}" if Lang.get() == "en" else f"{n:,}".replace(",", ".")) + " " + (one if n == 1 else many)
 
 
+def named(names):
+    """At most eight names, already in the right language: a machine may be called "planning" or "maandag"."""
+    also, more = (" and ", " and more") if Lang.get() == "en" else (" en ", " en meer")
+    return Said(also.join([", ".join(names[:-1]), names[-1]] if 1 < len(names) <= 8 else [", ".join(names[:8])]) + (more if len(names) > 8 else ""))
+
+
 def mail_facts(jobs, inv):
     """What there is to say about the results. jobs: {machine: result}"""
     ok = [j for j in jobs.values() if j["result"] == "ok"]
@@ -223,18 +229,18 @@ def mail_facts(jobs, inv):
         if g["kind"] != "host":
             nodes.setdefault(g["node"], []).append(look.get(id(jobs.get(g["key"])), "skip"))
     head = {"failed": "is niet goed bijgewerkt", "unhealthy": "heeft je nodig na de update", "rolledback": "is teruggezet"}
-    need = [{"name": j["name"], "head": head[j["result"]], "bad": True, "text": "; ".join(dict.fromkeys([j["msg"], *j["warnings"][-1:]]))[:400]} for j in bad]
+    need = [{"name": Said(j["name"]), "head": head[j["result"]], "bad": True, "text": "; ".join(dict.fromkeys([j["msg"], *j["warnings"][-1:]]))[:400]} for j in bad]
     why = {}
     for j in stay:
         why.setdefault(re.split(r"[:(.]", j["msg"])[0] if not j["msg"].startswith("geen vangnet") else j["msg"], []).append(j)
     for text, js in why.items():
-        need.append({"name": join_names([j["name"] for j in js][:8]) + (" en meer" if len(js) > 8 else ""), "head": "is overgeslagen" if len(js) == 1 else "zijn overgeslagen", "bad": False,
+        need.append({"name": named([j["name"] for j in js]), "head": "is overgeslagen" if len(js) == 1 else "zijn overgeslagen", "bad": False,
                      "text": js[0]["msg"][:400] if len(js) == 1 else cap(text)})
     if left:
         need.append({"name": count(len(left), "machine", "machines"), "head": "niet aan de beurt gekomen", "bad": False, "text": join_names([j["name"] for j in left][:8]) + (" en meer" if len(left) > 8 else "")})
     for js, text in ((boot, "De updates staan erop, alleen de herstart moet nog."), (hosts, "Nightshift kan de hosts één voor één herstarten: kies op het overzicht Herstart nodig.")):
         if js:
-            need.append({"name": join_names([j["name"] for j in js][:8]) + (" en meer" if len(js) > 8 else ""), "head": "wacht nog op een herstart" if len(js) == 1 else "wachten nog op een herstart", "bad": False,
+            need.append({"name": named([j["name"] for j in js]), "head": "wacht nog op een herstart" if len(js) == 1 else "wachten nog op een herstart", "bad": False,
                          "text": js[0].get("hold") if len(js) == 1 and js[0].get("hold") else text})
     os_of = {g["key"]: g["os"] for g in inv}
     rows = []
@@ -491,6 +497,10 @@ def smtp_send(r, msg, to):
                     raise Fail("het wachtwoord van de mailserver is niet ingevuld")
                 smtp_login(s, r["user"], r["password"])
             refused = s.send_message(msg, r["from"], to)
+            with contextlib.suppress(OSError, smtplib.SMTPException):       # accepted is accepted, however it says goodbye
+                s.quit()
+            s.close()
+            s.sock = None
         if refused:
             who = ", ".join(f"{a} ({c} {t.decode(errors='replace')[:150]})" for a, (c, t) in refused.items())
             raise Fail(f"de mailserver weigert een ontvanger: {who}")
@@ -580,6 +590,8 @@ def web_send(url, data, head):
         if isinstance(e.reason, ssl.SSLCertVerificationError):
             raise Fail(f"het certificaat van {host} wordt niet vertrouwd: {e.reason.verify_message}") from None
         raise hiccup(f"geen antwoord van {host}: {e.reason}") from None
+    except http.client.InvalidURL:              # its text shows the address, and that is a secret
+        raise Fail("dit adres klopt niet") from None
     except (OSError, http.client.HTTPException, ValueError) as e:
         raise hiccup(f"geen antwoord van {host}: {e}") from None
 

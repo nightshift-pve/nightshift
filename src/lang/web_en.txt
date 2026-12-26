@@ -291,7 +291,7 @@ Niet alles op tijd|Not everything in time
 Leeg|Empty
 Machines waar het mis mag gaan|Machines where things may go wrong
 Alles wat je niet apart zet|Everything you do not set apart
-Pas als de rest goed ging|Only if the rest went well
+Pas als de rest klaar is|Only when the rest is done
 Als laatste, één voor één|Last, one by one
 niets te doen|nothing to do
 machine ging|machine went
@@ -1201,3 +1201,4 @@ Eén vraag aan GitHub. Er gaat niets over je cluster mee.|One request to GitHub.
 Je instellingen, planning en geschiedenis blijven staan. De webinterface start opnieuw en je meldt je daarna weer aan.|Your settings, schedule and history stay. The web interface restarts and you sign in again afterwards.
 Nightshift kijkt elke dag|Nightshift checks every day
 Nightshift kijkt niet meer vanzelf|Nightshift no longer checks by itself
+klaar, kijk nog even mee|done, please take a look

@@ -23,7 +23,7 @@ class HomeAssistant:
 
     def calm(self, limit):
         """Waits until the Supervisor has finished starting."""
-        end = time.time() + (limit if POLL >= 1 else 3)
+        end = time.time() + (limit if POLL >= 1 else 12)
         while True:
             try:
                 d = self.ask("info")
@@ -73,7 +73,7 @@ class HomeAssistant:
             except ValueError:
                 lost = lost or time.time()
                 self.w.follow(job)
-                if time.time() - lost > (300 if POLL >= 1 else 1):
+                if time.time() - lost > (300 if POLL >= 1 else 8):
                     return "geen contact meer tijdens het bijwerken"
                 continue
             lost = None
@@ -106,7 +106,7 @@ class HomeAssistant:
         if why:
             self.w.log(self.job, why)
         # The Supervisor restarts itself, and an older OS the whole machine: then the answer is gone for a moment
-        end = time.time() + ((900 if kind == "os" else 300) if POLL >= 1 else 2)
+        end = time.time() + ((900 if kind == "os" else 300) if POLL >= 1 else 12)
         while True:
             try:
                 if self.there(item, was):

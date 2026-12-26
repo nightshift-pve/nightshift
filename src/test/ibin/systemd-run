@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Nep-systemd-run: start de taak los, met alleen de opgegeven extra omgeving.
+# Fake systemd-run: starts the task on its own, with only the extra environment that was given.
 import os,subprocess,sys
 d=os.environ["PVU_FAKE"]; a=sys.argv[1:]; i=a.index("--"); o=a[:i]; get=lambda k:[x.split("=",1)[1] for x in o if x.startswith(k+"=")]
 open(d+"/systemd-run.log","a").write(repr(a)+"\n")

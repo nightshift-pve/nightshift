@@ -1400,3 +1400,36 @@ Nightshift {}, dat is de nieuwste versie.|Nightshift {}, that is the latest vers
 Nightshift {}. Er is nog geen versie uitgebracht op GitHub.|Nightshift {}. No version has been released on GitHub yet.
 Nightshift {}. Versie {} is uit, plaatsen met: nightshift self-update|Nightshift {}. Version {} is out, place it with: nightshift self-update
 deze versie is er niet meer, ververs de pagina|this version is no longer there, refresh the page
+planning bewaard|schedule saved
+planning uitgezet|schedule switched off
+Checkmk aangezet|Checkmk switched on
+Checkmk uitgezet|Checkmk switched off
+terugzetten uit de nieuwste backup gestart: {}|restoring the latest backup started: {}
+gelukt|succeeded
+1 update beschikbaar|1 update available
+overslaan|skip
+hard uit en weer aan gezet: {}|hard off and on again: {}
+uit en weer aan gezet: {}|off and on again: {}
+staat uit, dus niet herstart|is off, so not restarted
+deze machine is in Proxmox beveiligd (protection), er is niets teruggezet. Zet dat eerst uit|this machine is protected in Proxmox (protection), nothing was restored. Switch that off first
+, stond uit en is alleen voor deze run aangezet|, was off and was only turned on for this run
+deze run is afgebroken en loopt niet meer. Opruimen kan met: nightshift stop --force|this run was cut off and is no longer active. Clean up with: nightshift stop --force
+afgebroken bij '{}'|cut off during '{}'
+run is afgebroken|run was cut off
+de herstart is niet begonnen, nog een keer vragen|the restart has not started, asking once more
+notify: in een adres mag geen spatie staan|notify: an address cannot contain a space
+de instellingen kloppen niet, beheer kan zien wat er mis is|the settings are not valid, an administrator can see what is wrong
+dit adres klopt niet|this address is not valid
+{} machine kwam niet aan de beurt|{} machine did not get a turn
+{} machines kwamen niet aan de beurt|{} machines did not get a turn
+{}: het venster was voorbij|{}: the window had passed
+Het venster was voorbij voordat alles klaar was. Laat de ronde eerder beginnen of later eindigen, of werk ze nu zelf bij.|The window had passed before everything was done. Let the round start earlier or end later, or update them yourself now.
+Ceph staat nog op noout, dat kon niet uit. Doe dat zelf met: ceph osd unset noout|Ceph is still set to noout, that could not be switched off. Do it yourself with: ceph osd unset noout
+Hosts zijn herstart, kijk nog even mee|Hosts were restarted, please take a look
+HOSTS HERSTARTEN, klaar|RESTARTING HOSTS, done
+De patchronde begint {} om {}.|The patch round starts {} at {}.
+De testgroep begint {} om {}.|The test group starts {} at {}.
+Naar verwachting klaar om {}|Expected to finish at {}
+{} niet aan de beurt|{} did not get a turn
+start niet meer|does not start any more
+mail:adres,adres of ntfy:URL of webhook:URL|mail:address,address or ntfy:URL or webhook:URL

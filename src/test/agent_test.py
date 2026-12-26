@@ -1,5 +1,5 @@
 import os; os.environ.setdefault("PVU_LANG","nl")
-import json,os,subprocess,sys,time,shutil,base64
+import json,os,re,subprocess,sys,time,shutil,base64
 H=os.path.dirname(os.path.abspath(__file__)); T=H+"/roots"; shutil.rmtree(T,ignore_errors=True)
 ok=bad=0
 def mk(name,state,files=()):
@@ -78,6 +78,8 @@ d=go(mk("auto2",{"auto":["postgresql-15"]}),"update"); t("autoremove of a databa
 d=go(mk("noauto",{"auto":["oud"]}),"update","autoremove=0"); t("--no-autoremove","autoremoved" not in d,d)
 d=go(mk("vol",{"free":100,"up":["a"]}),"update"); t("full disk",d["result"]=="failed" and "vol" in d["msg"],d)
 r=mk("kern",{},[("boot/vmlinuz-6.17.2-1-pve",""),("boot/vmlinuz-6.17.10-1-pve","")]); d=go(r,"update","role=host"); t("new kernel = reboot",d.get("reboot")=="1",d)
+fl=lambda k: subprocess.run(["dash","-c",re.search(r"(?ms)^kflavour\(\).*?^\}",open(H+"/../agent.sh").read())[0]+f"\nkflavour {k}"],capture_output=True,text=True).stdout.strip()
+t("kind of kernel",[fl(k) for k in("6.8.0-45-generic","6.12.41+deb13-amd64","6.1.0-0.deb11.13-amd64","6.1.0-0.deb11.21-cloud-amd64","6.1.0-rpi7-rpi-v8","6.6.51+rpt-rpi-v8","6.17.2-1-pve","5.10.0-0.bpo.15-amd64")]==["generic","amd64","amd64","cloud-amd64","rpi-v8","rpi-v8","pve","amd64"],[fl("5.10.0-0.bpo.15-amd64")])
 r=mk("kern2",{},[("boot/vmlinuz-6.17.2-1-pve",""),("boot/vmlinuz-6.8.12-1-pve","")]); d=go(r,"update","role=host"); t("newest already running",d.get("reboot")!="1",d)
 r=mk("snelcheck",{"up":["a"],"deadrepo":1},[("var/lib/apt/lists/deb.debian.org_dists_trixie_InRelease","x"),("var/lib/apt/lists/lock","")]); d=go(r,"check"); u=[l for l in rd(r+"/calls").splitlines() if " update" in l]
 t("check: one attempt per repo, short wait",len(u)==1 and "Acquire::Retries=1" in u[0] and "Timeout=15" in u[0] and W(d,"dood.example") and d["result"]=="ok",d)
