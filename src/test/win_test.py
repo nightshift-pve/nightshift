@@ -19,7 +19,10 @@ def mk(name,**k):
     return r
 def ps(r,*a): return subprocess.run([PW,"-NoProfile","-NonInteractive","-File",H+"/win_mock.ps1",r,*a],env=ENV,capture_output=True,text=True)
 def go(r,mode,*a):
-    p=ps(r,"start",mode,"role=vm","maxrem=10","autoremove=1",*(a or ["eula=0"]))
+    for _ in range(20):     # 75: the previous one has reported "done" but is only just stopping
+        p=ps(r,"start",mode,"role=vm","maxrem=10","autoremove=1",*(a or ["eula=0"]))
+        if p.returncode!=75: break
+        time.sleep(.2)
     if "started" not in p.stdout: return {"state":"startfout","warn":[],"log":p.stdout+p.stderr}
     for _ in range(60):
         q=ps(r,"poll","0"); o=q.stdout.strip()
