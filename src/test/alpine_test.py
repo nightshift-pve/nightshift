@@ -2,15 +2,21 @@
 import os; os.environ.setdefault("PVU_LANG","nl")
 import json,os
 H=os.path.dirname(os.path.abspath(__file__)); src=open(H+"/agent_test.py").read()
-exec(compile(src[:src.index('E9=')].replace('"/roots"','"/roots-alpine"').replace('/gbin:','/abin:'),"ag","exec"))
+# A real Alpine has no systemctl, ss or apt; the computer the test runs on may have them
+import atexit,shutil,tempfile; ECHT=tempfile.mkdtemp(prefix="pvu-alp-"); atexit.register(shutil.rmtree,ECHT,True)
+for b in("/bin","/usr/bin","/sbin","/usr/sbin"):
+    for x in os.listdir(b):
+        if x not in("systemctl","ss","journalctl","needrestart","dpkg","dpkg-query","docker","snap","flatpak","fstrim","loginctl") and not x.startswith("apt") and not os.path.lexists(ECHT+"/"+x): os.symlink(b+"/"+x,ECHT+"/"+x)
+exec(compile(src[:src.index('E9=')].replace('"/roots"','"/roots-alpine"').replace('/gbin:/usr/bin:/bin:/usr/sbin:/sbin"','/abin:"+ECHT'),"ag","exec"))
 R="https://dl-cdn.alpinelinux.org/alpine/v3.22/main\nhttps://dl-cdn.alpinelinux.org/alpine/v3.22/community\n"
 def al(name,state={},ver="3.22.8",repos=R,files=(),world="alpine-base\nnginx\n"):
     r=mk(name,state,files); os.makedirs(r+"/etc/apk"); os.makedirs(r+"/lib/modules/6.12.13-0-virt")
     open(r+"/etc/os-release","w").write(f'NAME="Alpine Linux"\nID=alpine\nVERSION_ID={ver}\nPRETTY_NAME="Alpine Linux v{ver[:4]}"\n'); open(r+"/etc/alpine-release","w").write(ver+"\n")
     open(r+"/etc/apk/repositories","w").write(repos); open(r+"/etc/apk/world","w").write(world); return r
-def los(r,*a): return subprocess.run(["dash",H+"/../agent.sh",*a],env=dict(os.environ,PVU_ROOT=r,PVU_PATH=H+"/abin:/usr/bin:/bin:/usr/sbin:/sbin",PVU_SETTLE="0"),capture_output=True,text=True).stdout
+def los(r,*a): return subprocess.run(["dash",H+"/../agent.sh",*a],env=dict(os.environ,PVU_ROOT=r,PVU_PATH=H+"/abin:"+ECHT,PVU_SETTLE="0"),capture_output=True,text=True).stdout
 S=lambda r: json.load(open(r+"/state.json")); C=lambda r: rd(r+"/calls")
 r=al("a",{"up":["musl","openssl"]}); o=los(r,"probe"); t("recognised as Alpine","family=alpine" in o and "pretty=Alpine Linux v3.22" in o,o)
+o=subprocess.run(["dash",H+"/../agent.sh","probe"],env=dict(os.environ,PVU_ROOT=r,PVU_PATH=H+"/abin:"+H+"/gbin:/usr/bin:/bin"),capture_output=True,text=True).stdout; t("Alpine with apt installed is still Alpine","family=alpine" in o,o)
 d=go(r,"check"); t("checking changes nothing",d["result"]=="ok" and d["inst"]=="2" and d["msg"]=="2 updates beschikbaar" and not d["warn"] and "reboot" not in d and S(r)["up"]==["musl","openssl"],d)
 d=go(r,"update"); t("updating",d["result"]=="ok" and d["updated"]=="2" and d["msg"]=="2 pakketten" and S(r)["up"]==[] and not d["warn"],d)
 d=go(r,"update"); t("second time nothing to do",d["result"]=="uptodate" and d["msg"]=="al bijgewerkt" and "apt" not in C(r),d)

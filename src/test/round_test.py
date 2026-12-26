@@ -74,8 +74,9 @@ def r_mail():
     class Sub:
         def __getattr__(s,k): return getattr(subprocess,k)
         def run(s,a,**k):
-            if a[0]=="/usr/sbin/sendmail": got.append(k["input"]); return subprocess.CompletedProcess(a,0)
+            if a[0].endswith("/sendmail"): got.append(k["input"]); return subprocess.CompletedProcess(a,0)
             return real(a,**k)
+    os.makedirs(s.d+"/mailbin",exist_ok=True); open(s.d+"/mailbin/sendmail","w").write("#!/bin/sh\n"); os.chmod(s.d+"/mailbin/sendmail",0o755); os.environ["PATH"]=s.d+"/mailbin:"+os.environ["PATH"]
     M.subprocess=Sub(); import email; st=M.round_state(); st={**st,**st["last"]}; m=M.round_mail(M.Round(),st,st["month"]); M.send_mail("mail:test@example.org",m); e=email.message_from_bytes(got[0]); parts=[p.get_content_type() for p in e.walk()]; s.out=str(parts)
     h=next(p for p in e.walk() if p.get_content_type()=="text/html").get_payload(decode=True).decode(); s.t("mail: text, layout and picture",parts==["multipart/alternative","text/plain","multipart/related","text/html","image/png"] and "cid:nacht" in h and e["To"]=="test@example.org"); s.t("names cannot become html","<b>web</b>" not in h and "&lt;b&gt;web" in h)
     r=sorted(x for x in os.listdir(s.d+"/log") if x[:2]=="20")[-1]; M.send_mail("mail:test@example.org",M.run_mail({**M.filled(M.read_state(M.LOGDIR/r)),"run":r})); s.t("mail after an ordinary run",len(got)==2 and len(got[1])<200000)

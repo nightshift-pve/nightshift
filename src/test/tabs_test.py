@@ -13,6 +13,7 @@ for _ in range(200):
     time.sleep(.1)
 api("apiset",J,do="new",name="<b>x",role=2,only=["101"],hook=""); api("apiset",J,do="new",name="lezer",role=1,only=None); api("apiset",J,do="on")
 uit["gevuld, beheer"]=alles(J); uit["gevuld, uitvoeren"]=alles(U)
+bezig=json.loads(json.dumps(uit["gevuld, beheer"])); [x.update(s="wait",t=t) for x,t in zip(bezig["run"]["rows"],("","verkennen"))]; uit["bezig, beheer"]=bezig      # a run that still has machines waiting
 NODE=r'''
 const fs=require('fs'),vm=require('vm'),[,,app,data]=process.argv,p=fs.readFileSync(__dirname+'/page_test.js','utf8');
 eval(p.slice(p.indexOf('const el='),p.indexOf('g.globalThis=g;')).replace('const el=','var el=').replace('const g=','var g='));g.globalThis=g;vm.createContext(g);vm.runInContext(fs.readFileSync(app,'utf8'),g);

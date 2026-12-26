@@ -12,6 +12,8 @@ python3 src/test/run.py mail api   # only groups with these words
 
 The tests imitate a Proxmox cluster with its guests. They need Python 3.9+ and Node.js, and never touch a real cluster. Set `PWSH` to a PowerShell 7 binary to include the Windows groups.
 
+On GitHub every change also runs on real systems: `src/test/real_linux.sh` updates throwaway Debian, Ubuntu and Alpine containers, and `src/test/real_windows.ps1` looks for updates on Windows Server with Windows PowerShell 5.1. Ruff, ShellCheck, ESLint and PSScriptAnalyzer check the sources.
+
 ## How it fits together
 
 | File | What |

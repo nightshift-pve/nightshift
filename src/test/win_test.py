@@ -196,4 +196,4 @@ def wrap(x):
     try: x()
     except Exception as ex: import traceback; traceback.print_exc(); res.append(False)
 with ThreadPoolExecutor(6) as ex: list(ex.map(wrap,[a,b,c,e,f,g,verwijder,opties,herstel,herstel2,bron,knop,wie,audit]))
-print(sum(res),"passed",len(res)-sum(res),"failed"); shutil.rmtree(T) if all(res) else print("kept:",T); sys.exit(not all(res))
+print(sum(res),"passed",len(res)-sum(res),"failed"); shutil.rmtree(T,ignore_errors=True) if all(res) else print("kept:",T); sys.exit(not all(res))

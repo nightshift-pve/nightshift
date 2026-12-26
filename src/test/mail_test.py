@@ -112,4 +112,4 @@ for x,y in(({"via":"server"},"adres van je mailserver"),({"via":"server","server
     except M.Deny as e: ok=y in str(e)
     t(f"nonsense refused: {x}",ok)
 t("address that is not right refused",cli("mail","to","een@test.example,@x")!=0 and "geen mailadres" in s.out,s.out)
-print(f"{sum(uit)} passed {len(uit)-sum(uit)} failed"); shutil.rmtree(s.d.rsplit("/",1)[0]) if all(uit) else None; sys.exit(not all(uit))
+print(f"{sum(uit)} passed {len(uit)-sum(uit)} failed"); shutil.rmtree(s.d.rsplit("/",1)[0],ignore_errors=True) if all(uit) else None; sys.exit(not all(uit))

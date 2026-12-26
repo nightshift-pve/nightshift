@@ -95,4 +95,4 @@ try:
     os.makedirs(s.d+"/sbin",exist_ok=True); open(s.d+"/sbin/update","w").write("van iemand anders"); s.pu("install","--no-web","--no-timer"); s.t("another program called update stays",open(s.d+"/sbin/update").read()=="van iemand anders" and "is al iets anders" in s.out and "nightshift help" in s.out)
     s.pu("uninstall"); s.t("when removing too",os.listdir(s.d+"/sbin")==["update"]); s.pu("install","--no-web","--no-timer"); s.t("only the script",s.rc==0 and os.path.exists(P) and not os.listdir(U) and "overgeslagen" in s.out)
 finally: subprocess.run([H+"/ibin/systemctl","disable","nightshift-web.socket","nightshift-gate.service","nightshift-web.service","nightshift-do.service"],env=E)
-print(sum(res),"passed",len(res)-sum(res),"failed"); shutil.rmtree(T) if all(res) else print("kept:",T); sys.exit(not all(res))
+print(sum(res),"passed",len(res)-sum(res),"failed"); shutil.rmtree(T,ignore_errors=True) if all(res) else print("kept:",T); sys.exit(not all(res))

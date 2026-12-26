@@ -24,6 +24,7 @@ HELP_EN = {
   config                   active settings
   mail                     set up a mail server and send a test message
   install                  install or update on this node
+  self-update              place the latest version (--check: only look)
   uninstall                remove everything again
   web                      web interface (on, off)
   api                      let other programs in (on, off)

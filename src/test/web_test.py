@@ -66,6 +66,9 @@ s.pu("config"); s.t("config shows checkmk",'"101" = "WEB-EEN"' in s.out and "max
 # --- web
 do=subprocess.Popen([sys.executable,PU,"_do"],env=E,stderr=open(s.d+"/do.err","w")); gate=subprocess.Popen([sys.executable,PU,"_gate"],env=E,stdout=subprocess.DEVNULL,stderr=open(s.d+"/gate.err","w")); web=subprocess.Popen([sys.executable,PU,"_httpd",str(WP)],env=dict(E,PVU_ETC_PVE="/bestaat/niet",PVU_LOG="/bestaat/niet"),stderr=open(s.d+"/web.err","w"))
 import atexit; atexit.register(lambda:[x.kill() for x in (gate,web,do) if x.poll() is None])
+for _ in range(200):
+    if os.path.exists(s.d+"/dorun/do.sock"): break
+    time.sleep(.1)
 def req(method,path,body=None,key=None,**hd):
     k=http.client.HTTPConnection("127.0.0.1",WP,timeout=30); hh={"Host":f"localhost:{WP}"}
     if body is not None: hh["Content-Type"]="application/json"
@@ -93,7 +96,7 @@ T("a file that is too large is not even read",x==400)
 T("only json, not too large",req("POST","/api/realms","{}",Content_Type="text/plain")[0].status==400 and req("POST","/api/realms",{"x":"a"*70000})[0].status==400 and req("POST","/api/realms","[1]")[0].status==400)
 T("no other paths",all(req("GET",p)[0].status==404 for p in("/../etc/passwd","/api/overview","/x","/?x=1","/web.log")) and req("POST","/api/../x",{})[0].status==404)
 T("cluster name on the sign-in page",api("realms")["cluster"]==json.load(open(s.d+"/pve/.members"))["cluster"]["name"]); T("realms without openid",[x["realm"] for x in api("realms")["realms"]]==["pam","pve"])
-ACTS=["start","stop","queue","task","rollback","cleanup","configset","plan","plandel","tag","checkmkset","notifytest","upload"]; OPS=ACTS+["overview","runs","run","machine","config","planning","access","checkmk","logout"]
+ACTS=["start","stop","queue","task","rollback","cleanup","configset","plan","plandel","tag","checkmkset","notifytest","upload","newer","renew"]; OPS=ACTS+["overview","runs","run","machine","config","planning","access","checkmk","logout"]
 T("nothing comes out without a session",all(api(o)["code"]==401 and set(api(o,"onzin"))=={"code","error"} for o in OPS)); T("unknown question",api("rm")["code"]==404 and api("answer")["code"]==404)
 z=api("login",user="zonder",realm="pve",password="goed"); T("without 2FA in Proxmox: password is enough",z["code"]==200 and api("overview",z["session"])["role"]==1); z=api("login",user="jan",realm="pve",password="goed"); T("with 2FA in Proxmox: the code first","session" not in z and z["half"]); T("no group: refused",inlog("vreemd")["code"]==403); T("disabled account refused",inlog("uit")["code"]==403)
 T("wrong password",api("login",user="jan",realm="pve",password="x")["code"]==401); T("odd user name",all(api("login",user=u,realm="pve",password="goed")["code"]==400 for u in("a:b","a b","","a\nb","a/b")) and api("login",user="jan",realm="pve",password=["x"])["code"]==400)
@@ -105,7 +108,7 @@ R=api("runs",K)["runs"]; q=api("run",K,run=R[0]["run"]); T("history",R[0]["mode"
 z=api("runs",K)["runs"]; T("old and broken logs give no error",len(z)==len(R)+1 and not z[-1]["live"] and api("run",K,run="20250101-010101")["code"]==200 and api("machine",K,key="101")["code"]==200 and api("overview",K)["code"]==200)
 T("run name is checked",all(api("run",K,run=x)["code"]==404 for x in("../..","20260101-000000",None,["x"])))
 d=api("machine",K,key="101"); T("machine with log","resultaat: ok" in d["log"] and d["cmk"]["name"]=="WEB-EEN" and d["past"]); T("machine: odd key",all(api("machine",K,key=x)["code"]==404 for x in("../x","9999",None))); T("machine: explanation when there is no agent","qm set" in str(api("machine",K,key="210")["hint"]))
-T("overview knows whether the planning is on",v["plans"]==api("planning",K)["plans"] and v["pause"]==""); T("planning",[(p["id"],p["on"],p["time"],p["days"],p["argv"],p["spec"]["act"],p["spec"]["os"]) for p in api("planning",K)["plans"]]==[(0,True,"06:00",list(range(7)),["check","all","host"],"check",["linux","windows","host"])] and api("planning",K)["tags"][0]["tags"]==["noupdate"]); g=api("config",K); NDEF=56; T("settings with their origin","notify" in g["cluster"] and not g["node"] and set(g["defaults"])==set(g["text"]) and len(g["defaults"])==NDEF)
+T("overview knows whether the planning is on",v["plans"]==api("planning",K)["plans"] and v["pause"]==""); T("planning",[(p["id"],p["on"],p["time"],p["days"],p["argv"],p["spec"]["act"],p["spec"]["os"]) for p in api("planning",K)["plans"]]==[(0,True,"06:00",list(range(7)),["check","all","host"],"check",["linux","windows","host"])] and api("planning",K)["tags"][0]["tags"]==["noupdate"]); g=api("config",K); NDEF=57; T("settings with their origin","notify" in g["cluster"] and not g["node"] and set(g["defaults"])==set(g["text"]) and len(g["defaults"])==NDEF)
 Q=inlog("piet")["session"]; T("viewer sees no secrets or log","geheim-kanaal" in json.dumps(api("config",K)) and "geheim-kanaal" not in json.dumps(api("config",Q)) and not {"log","people","sessions"}&set(api("access",Q))); T("checkmk screen",len(api("checkmk",Q)["rows"])==len(m))
 klok=lambda r: re.sub(r"[\d.]+(?= (?:minuten|uur|dagen) geleden)|age=[\d.]+","T",json.dumps(r))      # the age goes on between two questions
 c0=api("checkmk",K); w0=[r["services"][0] for r in c0["rows"] if r["key"]=="101"][0]; c1=api("checkmk",K,draft={"warn":9999,"names":{"101":"nieuw-web"}}); r1=[r for r in c1["rows"] if r["key"]=="101"][0]
@@ -203,10 +206,16 @@ if not KEEP:
     open(s.d+"/log/hosts.json","w").write("[1"); T("host: unreadable version file breaks nothing",api("overview",JK)["code"]==200 and "v" not in nd()["pve1"]); os.unlink(rr)
     open(bj,"w").write("{"); T("unreadable file breaks nothing",api("overview",JK)["code"]==200); os.unlink(bj)
     c=f"{s.d}/pve/nodes/pve3/lxc/103.conf"; x=open(c).read(); open(c,"w").write(x+f"\n[voor-upgrade]\nostype: debian\nsnaptime: {int(NOW-500)}\n\n[half]\nsnapstate: prepare\nsnaptime: {int(NOW)}\n\n[vzdump]\nsnaptime: {int(NOW)}\n"); a=M("103"); d=api("machine",JK,key="103"); s.out=str((a,d["ownsnaps"])); T("own snapshot counts, half-finished and temporary ones do not",a["snap"]==int(NOW-500) and d["ownsnaps"]==[["voor-upgrade",int(NOW-500)]] and d["snaps"]==[] and api("rollback",JK,key="103",snap="voor-upgrade")["code"]==409); open(c,"w").write(x)
+    api("configset",JK,scope="cluster",values={"follow_up":False})      # otherwise the background service recognises it before the test does
     s.g(220,"apparaat","pve2","vm"); c=f"{s.d}/pve/nodes/pve2/qemu-server/220.conf"; x=open(c).read(); open(c,"w").write("\n".join(l for l in x.splitlines() if not l.startswith("ostype"))+"\nostype: other\n")
+    def pu(*a):         # the background service may just be looking at the new machine; then wait for that
+        for _ in range(60):
+            s.pu(*a)
+            if "loopt al een run" not in s.out: return
+            time.sleep(1)
     for sp in(SP("run",os=["linux"],nodes=["pve2"]),SP("run",os=["linux","windows"]),SP("reboot",os=["linux","windows"],nodes=["pve2"])):
-        api("plan",JK,days=[1],time="01:00",spec=sp); p=api("planning",JK)["plans"][-1]; s.pu("check",*p["argv"][1:]) if sp["act"]=="run" else s.pu("check",*p["argv"][1:]); s.j={j["key"]:j for j in json.load(open(sorted(__import__("glob").glob(s.d+"/log/20*/state.json"))[-1]))["jobs"]}; T("schedule touches no unknown system: "+" ".join(p["argv"]),p["spec"]=={**sp,"until":None} and "220" not in s.j and "101" in s.j or (sp["nodes"] and "102" in s.j and "220" not in s.j)); api("plandel",JK,id=p["id"])
-    os.unlink(c); c=f"{s.d}/pve/nodes/pve1/lxc/106.conf"; x=open(c).read(); open(c,"w").write(x+"\n[pveupd-99999999-999999]\nostype: debian\n"); a=[api("overview",JK),api("machine",JK,key="106"),api("checkmk",JK)]; s.pu("cleanup"); T("odd snapshot name of one guest breaks nothing",all(x["code"]==200 for x in a) and s.rc==0); open(c,"w").write(x)
+        api("plan",JK,days=[1],time="01:00",spec=sp); p=api("planning",JK)["plans"][-1]; pu("check",*p["argv"][1:]); s.j={j["key"]:j for j in json.load(open(sorted(__import__("glob").glob(s.d+"/log/20*/state.json"))[-1]))["jobs"]}; T("schedule touches no unknown system: "+" ".join(p["argv"]),p["spec"]=={**sp,"until":None} and "220" not in s.j and "101" in s.j or (sp["nodes"] and "102" in s.j and "220" not in s.j)); api("plandel",JK,id=p["id"])
+    api("configset",JK,scope="cluster",values={"follow_up":None}); os.unlink(c); c=f"{s.d}/pve/nodes/pve1/lxc/106.conf"; x=open(c).read(); open(c,"w").write(x+"\n[pveupd-99999999-999999]\nostype: debian\n"); a=[api("overview",JK),api("machine",JK,key="106"),api("checkmk",JK)]; pu("cleanup"); T("odd snapshot name of one guest breaks nothing",all(x["code"]==200 for x in a) and s.rc==0); open(c,"w").write(x)
     a=api("start",JK,spec=SP("check",os=["linux"])); T("stop only the run shown",api("stop",JK,force=True,run="20200101-000000")["code"]==409 and api("stop",JK,force=True)["code"]==409); z=api("stop",UK,run=a["run"]); s.out=str((a,z)); T("ordinary stopping works",z["code"] in(200,409)); klaar(JK)
     n=len(open(s.d+"/log/web.log").read().splitlines()); [api("start",PK,spec=SP("check",os=["linux"])) for _ in range(30)]; T("repeated refusal does not fill the log",len(open(s.d+"/log/web.log").read().splitlines())<=n+1)
     for _ in range(9):      # refused before the file is in: the connection may be closed by then
@@ -271,4 +280,4 @@ s.out=open(s.d+"/do.err").read()+open(s.d+"/gate.err").read()+open(s.d+"/web.err
 s.pu("web"); T("web without a service: off","staat uit" in s.out); s.pu("web","onzin"); T("web nonsense",s.rc==2)
 print(sum(res),"passed",len(res)-sum(res),"failed")
 if KEEP: print(json.dumps({"url":f"http://localhost:{WP}","map":s.d}),flush=True); time.sleep(3600)
-[(x.terminate(),x.wait()) for x in (gate,web,do)]; shutil.rmtree(TT) if all(res) else print("kept:",TT); sys.exit(res.count(False)>0)
+[(x.terminate(),x.wait()) for x in (gate,web,do)]; shutil.rmtree(TT,ignore_errors=True) if all(res) else print("kept:",TT); sys.exit(res.count(False)>0)

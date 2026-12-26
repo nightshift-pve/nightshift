@@ -1,0 +1,18 @@
+# src/main.py has places where build.py puts the other parts, so it is no valid Python by itself: the workflow
+# checks the assembled file as well, and there every name has to exist.
+target-version = "py39"
+line-length = 180
+extend-exclude = ["src/main.py"]
+
+[lint]
+select = ["E", "W", "F", "B", "PLE", "C4", "ISC"]
+ignore = [
+    "F821",                                         # a name from another part
+    "E501", "E701", "E702", "E731", "E741", "C408", # how it looks, not whether it is right
+    "B023",                                         # the functions concerned are used at once, inside the loop
+    "B904",                                         # the cause is in the message already
+]
+
+[lint.per-file-ignores]
+# Tests are deliberately compact: many cases per screen
+"src/test/*" = ["E", "W", "B", "C4", "ISC", "F401", "F811", "F841"]

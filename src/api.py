@@ -918,7 +918,7 @@ def api_document():
     """OpenAPI 3.0: the same list, readable for programs."""
     kinds = {list: {"type": "array", "items": {"type": "string"}}, int: {"type": "integer"}, bool: {"type": "boolean"}, str: {"type": "string"}, dict: {"type": "object"}}
     paths = {}
-    for how, path, role, name, text, fields in ROUTES:
+    for how, path, role, _, text, fields in ROUTES:
         op = {"operationId": f"{how.lower()}_{re.sub(r'[^a-z]+', '_', path).strip('_') or 'about'}", "summary": T(text), "x-role": API_ROLES[role - 1],
               "responses": {"200": {"description": "OK"}, "default": {"description": "Error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}}}
         args = [{"name": x, "in": "path", "required": True, "schema": {"type": "string"}} for x in re.findall(r"\{(\w+)\}", path)]

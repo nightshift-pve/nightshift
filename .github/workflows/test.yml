@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: '17 4 * * 1'   # distributions, Windows and Python keep moving, also when this repository does not
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -13,14 +16,78 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
+  suite:
+    name: Suite ${{ matrix.part }} of 6
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
       - name: Build the single file
         run: python3 src/build.py && python3 -I ./nightshift version
-      - name: Run every test group
-        run: PWSH="$(command -v pwsh)" python3 src/test/run.py
+      - name: Run this part
+        env:
+          PART: ${{ matrix.part }}/6
+        run: PWSH="$(command -v pwsh)" python3 -u src/test/run.py --part "$PART"
+
+  python:
+    name: Python ${{ matrix.python }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.9', '3.11', '3.14']   # Proxmox VE 7 and 8, and what comes next; the suite itself runs on 3.13, that is Proxmox VE 9
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python3 src/build.py && python3 -I ./nightshift version
+      - run: python3 -u src/test/run.py language help names options rights tabs mail s_all s_select "web_test.py"
+
+  linux:
+    name: Real ${{ matrix.image }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # Old images on purpose, so there is something to update
+        image: ['debian:11', 'debian:12.5', 'debian:13.0', 'ubuntu:jammy-20240427', 'ubuntu:noble-20240605', 'alpine:3.20.0', 'alpine:3.22.0', 'alpine:latest']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check, update and check again
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: docker run --rm -v "$PWD/src:/src:ro" "$IMAGE" sh /src/test/real_linux.sh
+
+  windows:
+    name: Real ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Look for updates with Windows PowerShell 5.1
+        shell: powershell   # that is 5.1, pwsh would be 7
+        run: |
+          sc.exe config wuauserv start= demand   # GitHub switches Windows Update off on some of its images
+          .\src\test\real_windows.ps1

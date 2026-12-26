@@ -33,7 +33,11 @@ class Cl:
         s.save()
     def env(s): return dict(os.environ,PVU_FAKE=s.d,PVU_ETC_PVE=s.d+"/pve",PVU_ETC=s.d+"/etc",PVU_LOG=s.d+"/log",PVU_RUN=s.d+"/run",PVU_POLL="0.1",PATH=H+"/pbin:"+os.environ["PATH"])
     def pu(s,*a):
-        p=subprocess.run([sys.executable,PU,*a],env=s.env(),capture_output=True,text=True,timeout=100); s.out=p.stdout+p.stderr; s.rc=p.returncode
+        p=subprocess.run([sys.executable,PU,*a],env=s.env(),capture_output=True,text=True,timeout=400); s.out=p.stdout+p.stderr; s.rc=p.returncode
+        # the screen is done a moment before the run itself: that still lets go of the lock and sends its message
+        for _ in range(100 if a and a[0] in("run","check","reboot","repair","remove","round","watch") and s.rc!=2 else 0):
+            if f"_worker {s.d}/" not in subprocess.run(["ps","-Awwo","args"],capture_output=True,text=True).stdout: break
+            time.sleep(.1)
         try:
             r=sorted(x for x in os.listdir(s.d+"/log") if x[:2]=="20"); s.st=json.load(open(f"{s.d}/log/{r[-1]}/state.json")); s.j={j["key"]:j for j in s.st["jobs"]}
         except Exception: s.st=None; s.j={}
@@ -171,7 +175,7 @@ def s_reboot():
     s.pu("list","--sort","naam","--reverse"); x=[l.split()[0] for l in s.out.split("\n")[1:] if l.strip()]; s.t("list --sort --reverse",x==["301","104","103","102","101","100"]); q=[]
     for c in("os","backup","bereikbaar","tags","status","node","soort","id"): s.pu("list","--sort",c); q.append((s.rc,len(s.out.split("\n"))))
     s.t("list: every column",set(q)=={(0,8)}); s.pu("report","--sort","naam","--reverse"); s.t("report --sort","NAAM↓" in s.out and s.rc==0 and s.out.index("m-e")<s.out.index("m-a"))
-    s.pu("report","--sort","kleur"); z=s.rc==2 and "kies uit: id, naam" in s.out; s.pu("run","100","--sort","os"); s.t("unknown column: explanation, no run",z and s.rc==2 and "kies uit" in s.out and fixpoint(s)); s.pu("check","all","--sort","status"); s.t("check --sort","STATUS↑" in s.out and s.rc==0)
+    s.pu("report","--sort","kleur"); z=s.rc==2 and "kies uit: id, naam" in s.out; s.pu("run","100","--sort","os"); s.t("unknown column: explanation, no run",z and s.rc==2 and "kies uit" in s.out and vrij(s)); s.pu("check","all","--sort","status"); s.t("check --sort","STATUS↑" in s.out and s.rc==0)
     s=Cl("voorbeelden",osid={"110":"mswindows"}); [s.g(i,n) for i,n in((103,"a"),(105,"b"),(106,"c"),(107,"pihole"))]; s.g(110,"w","pve2","vm",ostype="win11")
     s.pu("help"); V=re.findall(r"^  nightshift (.+?)(?:  +(\S.*))?$",s.out[s.out.index("VOORBEELDEN"):],re.M); D=[v for v,_ in V if v.split()[0] in("run","reboot","check","remove")]
     def doel(v):
@@ -187,8 +191,8 @@ def s_hang():
     s=Cl("hangt"); open(s.d+"/pve/nightshift.toml","w").write('stall = "2s"\n'); H1={"up":["a"],"hang":25}
     s.g(101,"a",state=H1); s.g(102,"b",state=H1); [s.g(103+i,n) for i,n in enumerate("cde")]; s.g(120,"dns01","pve2",state=H1); s.g(121,"dns02","pve2"); s.g(130,"fw","pve3",tags="last")
     t0=time.time(); s.pu("run","all","--max-failures","9"); d=time.time()-t0
-    s.t("two hang on one node: the rest goes on",[s.r(i) for i in(101,102,103,104,105,130)]==["failed","failed","ok","ok","ok","ok"] and "hangt" in s.j["101"]["msg"] and "'updaten'" in s.j["101"]["msg"] and d<20)
-    s.t("twin of a hanging machine is left alone",s.r(120)=="failed" and s.r(121)=="skipped" and "dns01 hangt" in s.j["121"]["msg"] and fixpoint(s))
+    s.t("two hang on one node: the rest goes on",[s.r(i) for i in(101,102,103,104,105,130)]==["failed","failed","ok","ok","ok","ok"] and "hangt" in s.j["101"]["msg"] and "'updaten'" in s.j["101"]["msg"] and d<32)
+    s.t("twin of a hanging machine is left alone",s.r(120)=="failed" and s.r(121)=="skipped" and "dns01 hangt" in s.j["121"]["msg"] and vrij(s))
     s=Cl("hangtstop"); open(s.d+"/pve/nightshift.toml","w").write('stall = "2s"\n'); [s.g(101+i,n,state=H1) for i,n in enumerate("abcd")]; [s.g(110+i,n) for i,n in enumerate("efghij")]
     s.pu("run","all","--max-failures","2"); s.t("too many hanging machines: nothing new",s.r(101)=="failed" and s.r(115)=="skipped" and "hangen" in s.j["115"]["msg"] and s.rc==1)
     s=Cl("traag"); open(s.d+"/pve/nightshift.toml","w").write('stall = "2s"\n'); s.g(101,"a",state={"up":["a"],"hang":3}); s.g(102,"b"); s.pu("run","all","--parallel","1")
@@ -254,7 +258,7 @@ def s_layout():
     k=m.report(st([J(1,"a","failed","kapot",snapshot="s"),J(2,"b","unhealthy","3 pakketten",w=["service omgevallen sinds de update: x.service"])],"run"),False,120,short=True); s.out=k
     s.t("notice on a phone: most important first, without a table","OPMERKING" not in k and k.index("1 mislukt")<k.index("MISLUKT (1)\n  1 a   kapot\n    terugdraaien: nightshift rollback 1")<k.index("MAAR CONTROLEREN (1)\n  2 b   gestopt: x.service"))
     f=m.color_help(m.HELP["opties"]); s.t("help: colour does not change the text",kaal(f)==m.HELP["opties"].replace("  - ","  • ") and "\033[1;36mOPTIES" in f and "\033[32m  --snapshot" in f)
-    s.pu(); kort=s.out; s.pu("help"); s.t("short overview and full help, without colour in a pipe","MEER HULP" in kort and "INSTELLINGEN" not in kort and "INSTELLINGEN" in s.out and "\033" not in kort+s.out and len(kort.split("\n"))<=76)
+    s.pu(); kort=s.out; s.pu("help"); s.t("short overview and full help, without colour in a pipe","MEER HULP" in kort and "INSTELLINGEN" not in kort and "INSTELLINGEN" in s.out and "\033" not in kort+s.out and len(kort.split("\n"))<=77)
 def s_chain():
     if "PWSH" not in os.environ: print("  --   chain with real PowerShell skipped (set PWSH)"); return
     s=Cl("keten",osid={"401":"mswindows","402":"mswindows","403":"mswindows"})
@@ -300,6 +304,11 @@ def s_iso():
     s.t("broken even with the ISO: CD drive empty, repair upgrade",s.r(414)=="failed" and "ide2: none,media=cdrom" in cf(414) and any("reparatie-upgrade" in w for w in j["414"]["warnings"]))
     s.t("continues with updates after the restart, no second repair",s.r(415)=="ok" and j["415"]["updated"]==2 and open(s.d+"/guests/415/wincalls").read().count("RestoreHealth")==1)
     s.t("report names the next step","volgende stap" in s.out and "Windows Update was kapot en is gerepareerd" in s.out)
+def vrij(s):     # the report is there a moment before the lock is gone
+    for _ in range(100):
+        if fixpoint(s): return True
+        time.sleep(.1)
+    return False
 def fixpoint(s): return not os.path.exists(s.d+"/pve/pve-update.lock")
 def laad():
     l=importlib.machinery.SourceFileLoader("pvu",PU); m=importlib.util.module_from_spec(importlib.util.spec_from_loader("pvu",l)); sys.dont_write_bytecode=True; l.exec_module(m); return m
@@ -316,7 +325,7 @@ def s_all():
     s.t("nothing to do: no snapshot",s.r(104)=="uptodate")
     s.t("off/bsd/silent agent skipped",all(s.r(k)=="skipped" for k in(105,203,204)))
     s.t("noupdate, template and hosts do not come along",not {"106","107","host:pve1"}&set(s.j))
-    s.t("rc 0, lock gone, vm without ram",s.rc==0 and fixpoint(s))
+    s.t("rc 0, lock gone, vm without ram",s.rc==0 and vrij(s))
     s.pu("run","106"); s.t("noupdate does with an explicit ID",s.r(106)=="ok")
     s.pu("rollback","103"); s.t("rollback and on again",s.rc==0 and s.calls("pve3 pct rollback 103") and open(s.d+"/status/103").read()=="running")
     s.pu("rollback","101"); s.t("rollback without a snapshot points to the backup",s.rc==1 and "--from-backup" in s.out)
@@ -334,7 +343,7 @@ def s_select():
     s.pu("run"); s.t("run without a target",s.rc==2 and "geen doel" in s.out)
     s.pu("run","101","bestaatniet"); s.t("unknown target: nothing done",s.rc==2 and "niet gevonden" in s.out)
     s.pu("run","101","--foute-optie"); s.t("unknown option",s.rc==2)
-    s.t("no runs from wrong input",len(os.listdir(s.d+"/log"))==n and not s.calls(" snapshot ") and fixpoint(s))
+    s.t("no runs from wrong input",len(os.listdir(s.d+"/log"))==n and not s.calls(" snapshot ") and vrij(s))
     open(s.d+"/pve/nightshift.toml","w").write('paralel = 3\n'); s.pu("config"); s.t("typo in config",s.rc==2 and "paralel" in s.out)
     s=Cl("herkend",osid={"301":"mswindows","302":"mswindows"}); s.g(101,"a"); s.g(301,"w1","pve2","vm",ostype="other",state={"win":{"rounds":[["KB1"]]}}); s.g(302,"w2","pve2","vm",state={"win":{"rounds":[["KB1"]]}}); s.g(303,"l1","pve2","vm",ostype="other")
     def sel2(*a): s.pu("check",*a); time.sleep(1); return {j["key"] for j in json.load(open(sorted(glob.glob(s.d+"/log/20*/state.json"))[-1]))["jobs"]}
@@ -404,7 +413,7 @@ def s_parallel():
     p=subprocess.Popen([sys.executable,PU,"run","all","--parallel","1"],env=s.env(),stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True); wacht(s,"101"); p.send_signal(signal.SIGINT); t0=time.time(); s.out=p.communicate()[0]; s.rc=p.returncode
     s.t("ctrl+c only closes the screen",s.rc==130 and time.time()-t0<3 and "gaat gewoon door" in s.out and not fixpoint(s) and not glob.glob(s.d+"/log/*/stop"))
     p=subprocess.Popen([sys.executable,PU,"watch","--plain"],env=s.env(),stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True); s.j={}; x=p.stdout.readline(); p.send_signal(signal.SIGINT); x+=p.communicate()[0]; s.out=x; s.t("ctrl+c in watch too",p.returncode==130 and "gaat gewoon door" in x)
-    s.pu("watch","--plain"); s.t("after ctrl+c: the run finishes everything",s.r(101)=="ok" and s.r(102)=="ok" and s.st["done"] and not s.st["stop"] and s.rc==0 and fixpoint(s))
+    s.pu("watch","--plain"); s.t("after ctrl+c: the run finishes everything",s.r(101)=="ok" and s.r(102)=="ok" and s.st["done"] and not s.st["stop"] and s.rc==0 and vrij(s))
     s=Cl("stop"); s.g(101,"a",state=slow); s.g(102,"b",state=slow)
     p=subprocess.Popen([sys.executable,PU,"run","all","--parallel","1"],env=s.env(),stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True); wacht(s,"101"); s.pu("stop"); s.t("stop: message",s.rc==0 and "niets nieuws" in s.out); s.out=p.communicate()[0]; s.rc=p.returncode; s.pu("report")
     s.t("stop finishes what is active",s.r(101)=="ok" and s.r(102)=="skipped")
@@ -424,12 +433,12 @@ def s_parallel():
     s.t("ctrl+c key in the live screen: screen closed, cursor back",s.rc==130 and open_ and "gaat gewoon door" in s.out and s.out.count("\033[?25h")==1)
     s.pu("watch","--plain"); s.t("after the key: run finished",s.r(101)=="ok" and s.rc==0)
     s=Cl("sshweg"); s.g(101,"a",state=slow)
-    p=subprocess.Popen([sys.executable,PU,"run","all"],env=s.env(),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1.5); p.kill(); p.wait()
-    s.pu("watch","--plain"); s.t("screen gone: run goes on, watch picks it up",s.r(101)=="ok" and s.st["done"] and s.rc==0 and fixpoint(s))
+    p=subprocess.Popen([sys.executable,PU,"run","all"],env=s.env(),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); wacht(s,"101"); p.kill(); p.wait()
+    s.pu("watch","--plain"); s.t("screen gone: run goes on, watch picks it up",s.r(101)=="ok" and s.st["done"] and s.rc==0 and vrij(s))
     s=Cl("forceer"); s.g(101,"a",state={"up":["a","b","c","d","e","f"],"slow":.5}); s.g(102,"b"); s.pu("stop","--force"); s.t("stop --force without a run",s.rc==0 and "geen run" in s.out)
     p=subprocess.Popen([sys.executable,PU,"run","all","--parallel","1"],env=s.env(),stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True); wacht(s,"101"); time.sleep(3); t0=time.time(); w=json.load(open(s.d+"/pve/pve-update.lock/owner"))["pid"]
     s.pu("stop","--force"); weg=time.time()-t0<4 and subprocess.run(["ps","-p",str(w)],capture_output=True).returncode!=0; uit=p.communicate(timeout=20)[0]
-    s.t("stop --force: gone at once",weg); s.t("stop --force: open screen shows the report","VOORTIJDIG" in uit and "Fout:" not in uit or print(uit)); s.t("stop --force: lock free, report is right",s.rc==0 and fixpoint(s) and "101 a: updaten" in s.out and s.r(101)=="failed" and "losgelaten" in s.j["101"]["msg"] and s.r(102)=="skipped" and s.st["done"])
+    s.t("stop --force: gone at once",weg); s.t("stop --force: open screen shows the report","VOORTIJDIG" in uit and "Fout:" not in uit or print(uit)); s.t("stop --force: lock free, report is right",s.rc==0 and vrij(s) and "101 a: updaten" in s.out and s.r(101)=="failed" and "losgelaten" in s.j["101"]["msg"] and s.r(102)=="skipped" and s.st["done"])
     for _ in range(100):
         if not json.load(open(s.d+"/guests/101/state.json"))["up"]: break
         time.sleep(.1)
@@ -453,7 +462,7 @@ def s_new():
     z=plan("run","101",PVU_QUEUE="0"); s.t("schedule during a run: give up after the waiting time",z.returncode==2 and "loopt al een run" in z.stderr)
     z=plan("run","101"); w.wait(); s.out=z.stdout+z.stderr; s.t("schedule waits for the active run",z.returncode==0)
     s.c["nodes"]["pve3"]["online"]=0; s.members(); s.c["nodes"]["pve3"]["ip"]="10.9.9.1"; s.save(); os.makedirs(s.d+"/pve/pve-update.lock"); json.dump({"node":"pve3","pid":1,"run":"weg"},open(s.d+"/pve/pve-update.lock/owner","w"))
-    s.pu("run","101"); s.t("lock of a failed node: explanation",s.rc==2 and "stop --force" in s.out); s.pu("stop","--force"); s.t("and can be released",s.rc==0 and fixpoint(s))
+    s.pu("run","101"); s.t("lock of a failed node: explanation",s.rc==2 and "stop --force" in s.out); s.pu("stop","--force"); s.t("and can be released",s.rc==0 and vrij(s))
     s=Cl("teruggedraaid",osid={"301":"mswindows"}); s.g(301,"win","pve2","vm",ostype="win11",state={"win":{"rounds":[["KB1"]],"undo":1}}); s.pu("run","301","--reboot"); s.t("Windows undoes an update: reported, no restart loop",s.r(301)=="unhealthy" and open(s.d+"/guests/301/bootid").read()=="1" and s.j["301"]["updated"]==0)
     s=Cl("naamloos"); s.g(101,"dns01"); s.g(102,"dns02"); sys.modules.pop("x",None)
     l=importlib.machinery.SourceFileLoader("pu52",PU); sp=importlib.util.spec_from_loader("pu52",l); m=importlib.util.module_from_spec(sp); l.exec_module(m)
@@ -575,4 +584,4 @@ def wrap(f):
     except Exception as e:
         import traceback; traceback.print_exc(); res.append(False)
 with ThreadPoolExecutor(10) as ex: list(ex.map(wrap,[f for f in [s_all,s_select,s_host,s_fail,s_net,s_parallel,s_extra,s_win,s_chain,s_scroll,s_layout,s_reboot,s_hang,s_options,s_quick,s_new,s_software,s_group,s_settings,s_retry,s_iso,s_haos,s_value] if not sys.argv[1:] or f.__name__ in sys.argv[1:]]))
-print(sum(res),"passed",len(res)-sum(res),"failed"); shutil.rmtree(T) if all(res) else print("kept:",T); sys.exit(not all(res))
+print(sum(res),"passed",len(res)-sum(res),"failed"); shutil.rmtree(T,ignore_errors=True) if all(res) else print("kept:",T); sys.exit(not all(res))

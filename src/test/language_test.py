@@ -56,4 +56,4 @@ s.pu("check","all"); t("check in English",s.rc==0 and "2 updates available" in s
 F=s.d+"/pve/nightshift.toml"; open(F,"w").write('language = "nl"\n'); s.pu("report"); t("language = nl: Dutch, old runs too","1 met updates" in s.out and "OPMERKING" in s.out,s.out)
 open(F,"w").write('[machines.101]\nlanguage = "nl"\n'); s.pu("list"); t("language cannot differ per machine",s.rc==2 and s.out.startswith("Error: ") and not nl(s.out.replace(s.d,"")),s.out)
 open(F,"w").write('language = "de"\n'); s.pu("list"); t("unknown language is reported",s.rc==2 and "language must be en or nl" in s.out,s.out)
-print(f"{sum(uit)} passed {len(uit)-sum(uit)} failed"); shutil.rmtree(globals()["H"] and s.d.rsplit("/",1)[0]) if all(uit) else None; sys.exit(not all(uit))
+print(f"{sum(uit)} passed {len(uit)-sum(uit)} failed"); shutil.rmtree(globals()["H"] and s.d.rsplit("/",1)[0],ignore_errors=True) if all(uit) else None; sys.exit(not all(uit))
