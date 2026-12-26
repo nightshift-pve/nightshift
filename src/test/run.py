@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Runs every test group on its own, a few at a time. Usage: python3 src/test/run.py [word ...]
+"""Runs every test group on its own, a few at a time. Usage: python3 src/test/run.py [word ...] [--part 1/6]
 
-With words, only the groups whose name contains one of them run. Set PWSH to a PowerShell 7
+With --part, only that share of the groups runs, so several computers can divide the work. With words, only the groups whose name contains one of them run. Set PWSH to a PowerShell 7
 binary to include the Windows groups; without it they are listed as skipped."""
 import os, re, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
@@ -20,6 +20,22 @@ SPLIT = {
 }
 
 
+# Seconds on a laptop, only for the slow ones: that way every part takes about as long
+SLOW = {"agent_test.py": 120, "queue_test.py": 104, "cluster_test.py s_haos": 92, "cluster_test.py s_settings": 68, "win_test.py": 64, "web_test.py": 62,
+        "cluster_test.py s_parallel": 61, "cluster_test.py s_options": 60, "cluster_test.py s_reboot": 54, "cluster_test.py s_hang": 51, "api_test.py do": 48}
+
+
+def share(todo, part):
+    """The groups of one part: the longest first, each time to the part that has the least."""
+    mine, of = map(int, part.split("/"))
+    parts = [[0, i, []] for i in range(of)]
+    for g in sorted(todo, key=lambda g: (-SLOW.get(g, 30), g)):
+        least = min(parts, key=lambda p: p[:2])
+        least[0] += SLOW.get(g, 30)
+        least[2].append(g)
+    return parts[mine - 1][2]
+
+
 def groups():
     for name in sorted(os.listdir(HERE)):
         if name in SPLIT:
@@ -28,12 +44,16 @@ def groups():
             yield name
 
 
+# GitHub runs everything as a service, and then Nightshift thinks the planning started it
+CLEAN = {k: v for k, v in os.environ.items() if k not in ("INVOCATION_ID", "JOURNAL_STREAM", "PVU_BY")}
+
+
 def run(group):
     begin = time.time()
     tool = ["node"] if ".js" in group else [sys.executable, "-B"]
     name, *rest = group.split()
     try:
-        p = subprocess.run([*tool, os.path.join(HERE, name), *rest], capture_output=True, text=True, timeout=1500, env=dict(os.environ, PVU_LANG="nl"),
+        p = subprocess.run([*tool, os.path.join(HERE, name), *rest], capture_output=True, text=True, timeout=1500, env=dict(CLEAN, PVU_LANG="nl"),
                            cwd=os.path.dirname(os.path.dirname(HERE)), stdin=subprocess.DEVNULL)
         out, bad = p.stdout + p.stderr, p.returncode != 0
     except subprocess.TimeoutExpired:
@@ -45,7 +65,11 @@ def run(group):
 
 
 def main():
-    words, todo = sys.argv[1:], list(groups())
+    words, todo, part = sys.argv[1:], list(groups()), ""
+    if "--part" in words:
+        at = words.index("--part")
+        part = words[at + 1]
+        del words[at:at + 2]
     if words:
         todo = [g for g in todo if any(w in g for w in words)]
     if not os.path.exists(os.path.join(HERE, OLD)):
@@ -54,11 +78,16 @@ def main():
         for g in [g for g in todo if g in PWSH]:
             print(f"skip {g:34} needs PowerShell (set PWSH)")
         todo = [g for g in todo if g not in PWSH]
+    if part:
+        todo = share(todo, part)
     with ThreadPoolExecutor(int(os.environ.get("JOBS") or min(4, os.cpu_count() or 2))) as pool:
         done = list(pool.map(run, todo))
     failed = [x for x in done if x[1]]
     for group, _, out in failed:
-        print(f"\n===== {group}\n{out[-4000:]}")
+        lines = out.splitlines()
+        wrong = [i for i, x in enumerate(lines) if x.startswith("  FAIL")]
+        print(f"\n===== {group}")
+        print(*(x[:1500] for i, x in enumerate(lines) if any(0 <= i - w < 25 for w in wrong) or i >= len(lines) - 30), sep="\n")
     print(f"\n{len(done) - len(failed)} groups passed, {len(failed)} failed")
     return bool(failed)
 

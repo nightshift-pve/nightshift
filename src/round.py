@@ -88,7 +88,7 @@ def hhmm(t):
 ROUND = {"on": False, "week": 3, "from": "22:00", "to": "12:00", "test_to": "06:00", "hosts": True,
          "approve": False, "snapshot": False, "backup": False, "reboot": True, "auto_rollback": False, "extras": False, "mail": "end", "ahead": True}
 ROUND_TEXT = {"on": "patchronde aan", "week": "welk weekend: 1 tot en met 4, of 5 = het laatste", "from": "begin, op zaterdag",
-              "to": "op zondag, daarna begint er niets nieuws", 
+              "to": "op zondag, daarna begint er niets nieuws",
               "test_to": "tot zo laat mag de testgroep beginnen", "hosts": "ook de Proxmox-hosts, als laatste",
               "approve": "pas verder na de testgroep als iemand akkoord geeft", "snapshot": "eerst een snapshot", "backup": "eerst een nieuwe backup",
               "reboot": "herstarten als dat nodig is", "auto_rollback": "bij problemen terug naar de snapshot",

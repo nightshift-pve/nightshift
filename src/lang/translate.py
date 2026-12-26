@@ -225,8 +225,8 @@ def english(s):
         s = s.replace(a, b)
     for a, b in ALWAYS:
         s = s.replace(a, b)
-    known = {b for b in words.values()}
-    out, end = [], 0
+    known = set(words.values())
+    out = []
     for a, b, kind in texts(s):
         t = s[a:b]
         core = t.strip()

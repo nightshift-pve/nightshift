@@ -1187,3 +1187,17 @@ Laatste verslag is afgegeven, aankomst onbekend|Last report was handed over, del
 Testbericht afgegeven, aankomst onbekend|Test message handed over, delivery not confirmed
 Licentie|License
 Broncode|Source code
+Zelf een bestand plaatsen|Place a file yourself
+Bestand kiezen|Choose file
+is uit|is out
+Je hebt de nieuwste versie|You have the latest version
+Nieuwste versie|Latest version
+Wat is er nieuw|What is new
+Gekeken op GitHub,|Checked at GitHub,
+Nog niet gekeken|Not checked yet
+Nu kijken|Check now
+Elke dag kijken|Check every day
+Eén vraag aan GitHub. Er gaat niets over je cluster mee.|One request to GitHub. Nothing about your cluster is sent.
+Je instellingen, planning en geschiedenis blijven staan. De webinterface start opnieuw en je meldt je daarna weer aan.|Your settings, schedule and history stay. The web interface restarts and you sign in again afterwards.
+Nightshift kijkt elke dag|Nightshift checks every day
+Nightshift kijkt niet meer vanzelf|Nightshift no longer checks by itself

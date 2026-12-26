@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nightshift: one quiet night, every machine up to date</title>
+<meta name="description" content="Nightshift updates the containers, VMs and hosts of a whole Proxmox VE cluster. One Python file, open source.">
+<meta name="theme-color" content="#0d0a16">
+<link rel="canonical" href="https://nightshift-pve.github.io/nightshift/">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Nightshift"><meta property="og:url" content="https://nightshift-pve.github.io/nightshift/">
+<meta property="og:title" content="One quiet night, every machine up to date"><meta property="og:description" content="Updates containers, Linux and Windows VMs and the hosts of a whole Proxmox VE cluster. One file, open source, free.">
+<meta property="og:image" content="https://nightshift-pve.github.io/nightshift/social.jpg"><meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Three towers with lit windows under a striped moon: a cluster at night">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="jump" href="#show">Skip the night</a>
+<header>
+  <a class="brand" href="#top" aria-label="Nightshift"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mark"/></svg><b>NIGHTSHIFT</b></a>
+  <nav aria-label="Page"><a href="#show">See it live</a><a href="#covers">What it covers</a><a href="#free">Why free</a><a href="#install">Install</a><a class="gh" href="https://github.com/nightshift-pve/nightshift">GitHub</a></nav>
+</header>
+
+<svg width="0" height="0" class="defs" aria-hidden="true"><defs>
+  <linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="4" y1="1" x2="17" y2="23"><stop offset="0" stop-color="#fff0dc"/><stop offset="1" stop-color="#cf8f6d"/></linearGradient>
+  <clipPath id="disc"><circle cx="12" cy="12" r="11"/></clipPath>
+  <g id="mark" clip-path="url(#disc)" fill="url(#gold)"><rect x="1" y="1" width="22" height="5.95"/><rect x="1" y="7.99" width="22" height="4.66"/><rect x="1" y="13.88" width="22" height="3.49"/><rect x="1" y="18.79" width="22" height="2.33"/><rect x="1" y="22.74" width="22" height="1.23"/></g>
+</defs></svg>
+
+<main>
+<section id="night" aria-label="One night with Nightshift">
+  <div id="stage"><canvas id="sky" role="img" aria-label="Three hosts as towers at night. Every window is a machine that gets its updates while the night passes."></canvas>
+    <div id="tags" aria-hidden="true"><b></b><b></b></div><div id="tip" hidden></div>
+    <div id="hud" aria-hidden="true"><div id="clock">21:58</div><div id="count"></div></div>
+    <div id="rail" aria-hidden="true"><i></i></div>
+  </div>
+  <div class="step hero" style="--h:150"><div class="card">
+    <h1>One quiet night, every machine up to date.</h1>
+    <p>Nightshift updates the containers, VMs and hosts of a whole Proxmox cluster. One Python file, open source.</p>
+    <p class="go"><a class="btn" href="#install">Install</a><a class="btn ghost" href="https://github.com/nightshift-pve/nightshift">View on GitHub</a></p>
+    <p class="hint"><span></span>Scroll to let the night pass</p>
+  </div></div>
+  <div class="step" style="--h:170"><div class="card">
+    <h2>It looks before it touches anything.</h2>
+    <p>Every guest on every node is found by itself: Debian, Ubuntu, Alpine, Windows, Home Assistant. Amber windows have updates waiting.</p>
+  </div></div>
+  <div class="step" style="--h:140"><div class="card">
+    <h2>A way back, if you want one.</h2>
+    <p>Take a snapshot or a backup first. If services or ports don’t return afterwards, Nightshift can put the machine back.</p>
+  </div></div>
+  <div class="step" style="--h:230"><div class="card">
+    <h2>A few at a time, all night long.</h2>
+    <p>Two per node, unless you say otherwise. Close your laptop or lose the connection: the run carries on without you.</p>
+  </div></div>
+  <div class="step" style="--h:190"><div class="card">
+    <h2>Twins never go together.</h2>
+    <p><code>dns01</code> and <code>dns02</code> are recognised by their names. The second waits until the first is back, and stays untouched if it isn’t.</p>
+  </div></div>
+  <div class="step" style="--h:210"><div class="card">
+    <h2>Something breaks. It gets repaired.</h2>
+    <p>Windows only says <code>0x80073712</code>. Nightshift reads the log, repairs the component store and tries again. What it can’t solve, it explains.</p>
+  </div></div>
+  <div class="step" style="--h:360"><div class="card">
+    <h2>Then the hosts, one by one.</h2>
+    <p>The machines move to the other nodes and the host restarts. Quorum, storage and services are checked, and everyone comes home.</p>
+  </div></div>
+  <div class="step last" style="--h:190"><div class="card">
+    <h2>Good morning.</h2>
+    <p>The night fits in one message: what changed, what was repaired, and what still needs you.</p>
+    <div class="mail"><div class="mh"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mark"/></svg><span><b>Nightshift</b><small>06:00, to you</small></span></div>
+      <h3>Everything on atlas is up to date</h3>
+      <dl id="sum"></dl></div>
+  </div></div>
+</section>
+
+<section id="show" aria-label="The real screens, live">
+  <div class="stage"><div class="glowbg" aria-hidden="true"></div>
+    <div class="persp" aria-hidden="true"><div class="app"><img src="poster.jpg" width="1480" height="1240" alt=""><iframe data-src="demo.html" width="1480" height="1240" tabindex="-1" title="Nightshift, playing by itself"></iframe></div></div>
+    <div class="veil" aria-hidden="true"></div>
+    <div class="cap wide"><h2>This is no video.</h2><p>The real interface runs right here on this page, with a made-up cluster. Colour means there is something to do. Everything else stays quiet.</p></div>
+    <div class="cap "><h2>Windows Update broke. Then it got fixed.</h2><p>Nightshift reads the error code, repairs what fits it and tries again. Follow along, or read it back tomorrow.</p></div>
+    <div class="cap "><h2>Hosts restart, one at a time.</h2><p>The machines move away, the host restarts, everything is checked, and they all come home. Then the next one.</p></div>
+    <div class="cap "><h2>One weekend a month, in waves.</h2><p>The test group goes days ahead, the hosts go last. If a wave goes wrong, the next one waits for you.</p></div>
+    <div class="cap "><h2>Clean up everywhere at once.</h2><p>See what is installed where. Remove a program, pin its version, or require it on every machine.</p></div>
+    <div class="cap wide"><h2>Your turn.</h2><p>Click anything. Nothing can break, the cluster is made up.</p><p class="go"><button class="btn" data-try>Try it yourself</button></p></div>
+    <div class="dots" role="group" aria-label="Go to"><button aria-label="The whole cluster"></button><button aria-label="Windows repair"></button><button aria-label="Hosts one by one"></button><button aria-label="Patch round"></button><button aria-label="Software"></button><button aria-label="Try it yourself"></button></div><div class="track" aria-hidden="true"><i class="bar"></i></div>
+  </div>
+</section>
+
+<section id="covers" class="band">
+  <h2>What it looks after</h2>
+  <ul class="rows">
+    <li class="glow"><h3>Linux</h3><p>Debian, Ubuntu and Alpine, in containers and VMs. It cleans up, spots services running on old libraries, and warns about versions that no longer get updates.</p></li>
+    <li class="glow"><h3>Windows</h3><p>From Microsoft directly or through your WSUS server. A failed update is read, repaired step by step and tried again.</p></li>
+    <li class="glow"><h3>Docker</h3><p>Only the containers with a new image are renewed. If the new version doesn’t start, the previous one comes back.</p></li>
+    <li class="glow"><h3>Home Assistant</h3><p>Core, OS and add-ons, from the same screen as everything else.</p></li>
+    <li class="glow"><h3>Proxmox hosts</h3><p>Updated, then restarted one at a time while their machines run elsewhere.</p></li>
+    <li class="glow"><h3>Your other tools</h3><p>Reports by mail, Teams, Slack, Discord, Mattermost, ntfy or webhook. Status in Checkmk. An API with a key per program.</p></li>
+  </ul>
+</section>
+
+<section id="free" class="band">
+  <div class="why"><h2 class="rv">So why is it free?</h2>
+    <p class="lead">Updates are not a luxury. Every machine needs them, in a rack at work and in a cupboard at home.</p>
+    <p class="lead">So there is no paid edition, no price per node and no account. It never tells anyone about your cluster unless you ask it to. The source is open, and stays open for everyone who builds on it.</p></div>
+  <div class="slip" aria-label="A receipt where everything costs nothing"><div class="slot" aria-hidden="true"></div><div class="paper"><div class="ink">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mark"/></svg><b>NIGHTSHIFT</b><small>one night, 21:58 to 07:20</small>
+    <dl><div><dt>3 hosts</dt><dd>0.00</dd></div><div><dt>49 machines</dt><dd>0.00</dd></div><div><dt>Windows repair</dt><dd>0.00</dd></div><div><dt>Patch round</dt><dd>0.00</dd></div><div><dt>Two-factor sign-in</dt><dd>0.00</dd></div><div><dt>API and Checkmk</dt><dd>0.00</dd></div><div><dt>Next version</dt><dd>0.00</dd></div></dl>
+    <dl class="tot"><div><dt>Total</dt><dd>0.00</dd></div></dl><p>Sleep well.</p><i class="code" aria-hidden="true"></i><small>AGPL-3.0-or-later</small></div></div></div>
+</section>
+
+<div id="end">
+<div id="dusk" aria-hidden="true"></div>
+<section id="install" class="band">
+  <h2>One line, and the shift begins.</h2>
+  <p class="lead">Run this as root on one node. It only looks, until you ask for more.</p>
+  <div class="term"><div class="tb"><span>root@node-01</span><button id="copy">Copy</button></div><pre><code id="cmd">curl -fLO https://github.com/nightshift-pve/nightshift/releases/latest/download/nightshift &amp;&amp; python3 nightshift install</code></pre>
+  <ul class="facts"><li>One file, nothing else to install</li><li>Sign in with your Proxmox account</li><li>New versions in one click</li></ul></div>
+</section>
+<footer role="contentinfo"><a class="brand" href="#top"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mark"/></svg><b>NIGHTSHIFT</b></a>
+  <p>Open source under the AGPL 3.0 or later. An independent project, not affiliated with Proxmox Server Solutions GmbH or Microsoft.</p>
+  <p><a href="https://github.com/nightshift-pve/nightshift">Source</a><a href="https://github.com/nightshift-pve/nightshift/releases">Releases</a><a href="https://github.com/nightshift-pve/nightshift/issues">Issues</a></p></footer>
+</div>
+</main>
+<dialog id="try" aria-label="Nightshift demo"><div class="tb"><span>A made-up cluster. Nothing here is real, so click away.</span><button class="close">Back to the page</button></div><div class="fr"></div></dialog>
+
+<script src="model.js"></script><script src="city.js"></script><script src="page.js"></script><script src="show.js"></script>
+</body>
+</html>

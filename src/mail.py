@@ -94,7 +94,7 @@ def skyline(nodes, seed="nightshift"):
         if wide <= 1060:
             break
     x = (W - wide) / 2
-    for i, (n, (cols, tall)) in enumerate(zip(nodes, shape)):
+    for i, (n, (cols, _)) in enumerate(zip(nodes, shape)):
         w, need = cols * cell + cell * .9, math.ceil(len(n) / cols)
         h = need * cell + cell * 1.5
         top = ground - h
@@ -168,7 +168,7 @@ def mail_html(m, image="cid:nacht"):
         for i, p in enumerate(m["steps"]):
             col, sign = done[p["s"]]
             last = i == len(m["steps"]) - 1
-            rail = "" if last else (f'<tr><td align="center" style="padding:4px 0"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td width="2" height="22" bgcolor="#ddd3de" '
+            rail = "" if last else ('<tr><td align="center" style="padding:4px 0"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td width="2" height="22" bgcolor="#ddd3de" '
                                     'style="width:2px;height:22px;background:#ddd3de;font-size:1px;line-height:1px">&nbsp;</td></tr></table></td></tr>')
             rows.append(f'<tr><td width="24" valign="top" style="width:24px"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td width="24" height="24" align="center" valign="middle" bgcolor="{col}" '
                         f'style="{FONT};width:24px;height:24px;border-radius:12px;background:{col};color:#ffffff;font-size:13px;line-height:24px;font-weight:700">{sign}</td></tr>{rail}</table></td>'
@@ -188,7 +188,7 @@ def mail_html(m, image="cid:nacht"):
             + cell(e(c), f"padding:11px 0;font-size:14px;line-height:21px;white-space:nowrap;color:{mute};{f'border-top:1px solid {line}' if i else ''}", 'align="right" valign="top"') + "</tr>"
             for i, (a, b, c) in enumerate(rows)) + "</table></td></tr>")
     if m.get("next"):
-        out.append(f'<tr><td style="padding:26px 32px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#f6f1f6" style="background:#f6f1f6;border-radius:10px"><tr>'
+        out.append('<tr><td style="padding:26px 32px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#f6f1f6" style="background:#f6f1f6;border-radius:10px"><tr>'
                    + cell(f'<span style="font-weight:600;color:{ink}">{e(m["next"][0])}</span><br><span style="color:{mute}">{e(m["next"][1])}</span>', "padding:14px 18px;font-size:14px;line-height:21px") + "</tr></table></td></tr>")
     if m.get("url"):
         out.append('<tr><td style="padding:26px 32px 0"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td bgcolor="#2b2030" style="background:#2b2030;border-radius:9px">'
@@ -554,14 +554,14 @@ class Stay(urllib.request.HTTPRedirectHandler):
         raise Fail(f"{urllib.parse.urlsplit(req.full_url).hostname} verwijst door naar {urllib.parse.urlsplit(newurl).scheme}://{urllib.parse.urlsplit(newurl).hostname}, vul dat adres in")
 
 
-def opener(url):
+def opener(url, hop=Stay):
     """With the proxy from Proxmox (Datacenter, Options), except for addresses in the own network."""
     host, proxy = urllib.parse.urlsplit(url).hostname or "", center("http_proxy")
     try:
         inside = not ipaddress.ip_address(host).is_global
     except ValueError:
         inside = "." not in host or host.endswith((".local", ".lan", ".internal", ".home.arpa"))
-    return urllib.request.build_opener(Stay, urllib.request.HTTPSHandler(context=trust()), urllib.request.ProxyHandler({"http": proxy, "https": proxy} if proxy and not inside else None if not proxy else {}))
+    return urllib.request.build_opener(hop, urllib.request.HTTPSHandler(context=trust()), urllib.request.ProxyHandler({"http": proxy, "https": proxy} if proxy and not inside else None if not proxy else {}))
 
 
 def web_send(url, data, head):

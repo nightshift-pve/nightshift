@@ -28,4 +28,4 @@ z=api("configset",K,scope="cluster",values={"language":"xx"}); T("unknown langua
 z=api("configset",K,scope="cluster",values={"language":None}); p=PG(); T("back to English",z["code"]==200 and '<html lang="en">' in p)
 for q in (web,gate,do): q.terminate()
 for q in (web,gate,do): q.wait(10)
-print(sum(res),"passed",len(res)-sum(res),"failed"); all(res) and shutil.rmtree(s.d.rsplit("/",1)[0])
+print(sum(res),"passed",len(res)-sum(res),"failed"); all(res) and shutil.rmtree(s.d.rsplit("/",1)[0],ignore_errors=True)

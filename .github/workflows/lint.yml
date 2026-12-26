@@ -1,0 +1,85 @@
+name: Lint
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lint-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: pipx install ruff==0.17.8
+      - name: Sources
+        run: ruff check --output-format=github src
+      - name: The assembled file, where every name has to exist
+        run: |
+          python3 src/build.py
+          cp nightshift "$RUNNER_TEMP/nightshift.py"
+          ruff check --config ruff.toml --ignore E501,E701,E702,E731,E741,C408,B023,B904 --extend-select F821 --output-format=concise "$RUNNER_TEMP/nightshift.py"
+      - name: Building twice gives the same file
+        run: |
+          python3 src/build.py
+          cmp nightshift "$RUNNER_TEMP/nightshift.py"
+
+  shell:
+    name: Shell
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: shellcheck --version && shellcheck -s sh -S warning -e SC1010 src/agent.sh src/test/real_linux.sh
+
+  javascript:
+    name: JavaScript
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - run: npx --yes eslint@10.17.0 src/web/app.js
+
+  powershell:
+    name: PowerShell
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          $found = 'src/agent.ps1', 'src/test/real_windows.ps1' | ForEach-Object { Invoke-ScriptAnalyzer -Path $_ -Settings ./PSScriptAnalyzerSettings.psd1 }
+          $found | Format-Table -AutoSize -Wrap Severity, RuleName, ScriptName, Line, Message | Out-String -Width 220
+          if ($found) { exit 1 }
+
+  workflows:
+    name: Workflows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: pipx run --spec actionlint-py==1.7.12.25 actionlint
+      - run: pipx run zizmor==1.33.1 --offline .github/workflows

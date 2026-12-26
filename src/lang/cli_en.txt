@@ -1389,3 +1389,14 @@ De patchronde is niet afgemaakt|The patch round was not finished
 zonder deze host heeft het cluster geen quorum (of dat is niet te zien), en dan zet HA de andere hosts ook uit|without this host the cluster has no quorum (or that cannot be seen), and then HA turns off the other hosts too
 {}. Nog uit: {}|{}. Still off: {}
 {} start niet meer|{} does not start any more
+elke dag kijken naar een nieuwe versie|check every day for a new version
+GitHub verwijst door naar {}, dat klopt niet|GitHub redirects to {}, that is not right
+het bestand op GitHub is te groot|the file on GitHub is too large
+GitHub antwoordt met {}|GitHub answers with {}
+versie {} staat niet compleet op GitHub, probeer het later opnieuw|version {} is not complete on GitHub, try again later
+het bestand kwam beschadigd binnen, er is niets veranderd|the file arrived damaged, nothing was changed
+het bestand op GitHub is een andere versie, er is niets veranderd|the file on GitHub is another version, nothing was changed
+Nightshift {}, dat is de nieuwste versie.|Nightshift {}, that is the latest version.
+Nightshift {}. Er is nog geen versie uitgebracht op GitHub.|Nightshift {}. No version has been released on GitHub yet.
+Nightshift {}. Versie {} is uit, plaatsen met: nightshift self-update|Nightshift {}. Version {} is out, place it with: nightshift self-update
+deze versie is er niet meer, ververs de pagina|this version is no longer there, refresh the page

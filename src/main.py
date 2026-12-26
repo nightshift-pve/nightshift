@@ -124,6 +124,7 @@ HELP = {
   config                   actieve instellingen
   mail                     mailserver instellen en een testbericht sturen
   install                  installeren of bijwerken op deze node
+  self-update              nieuwste versie plaatsen (--check: alleen kijken)
   uninstall                alles weer weghalen
   web                      webinterface (on, off)
   api                      andere programma's toegang geven (on, off)
@@ -505,12 +506,12 @@ CHECKMK (via piggyback)
 @@HELP_EN@@
 SHORT_HELP = ("commando's", "doel", "voorbeelden")
 HELP_FOR = {    # command or topic -> parts of the help
-    **{c: ("doel", "opties", "tags", "voorbeelden", "scherm") for c in ("run", "check", "repair")},
+    **dict.fromkeys(("run", "check", "repair"), ("doel", "opties", "tags", "voorbeelden", "scherm")),
     "reboot": ("doel", "herstarten", "tags", "voorbeelden"),
     "remove": ("doel", "verwijderen", "tags", "voorbeelden"), "agent": ("doel", "agent"), "hosts": ("hosts",),
-    **{c: ("doel",) for c in ("power", "changes")},
+    **dict.fromkeys(("power", "changes"), ("doel",)),
     "list": ("doel", "overig"), "software": ("verwijderen",),
-    **{c: ("overig",) for c in ("watch", "stop", "report", "rollback", "cleanup", "timer")},
+    **dict.fromkeys(("watch", "stop", "report", "rollback", "cleanup", "timer"), ("overig",)),
     "round": ("ronde",), "ronde": ("ronde",), "mail": ("mail",), "api": ("api",), "notify": ("mail",), "install": ("installeren",), "uninstall": ("installeren",), "web": ("web",), "checkmk": ("web",), "config": ("config",), "tags": ("tags",), "docker": ("docker",), "windows": ("windows",)}
 SETTINGS = {
     "language": "taal: en of nl",
@@ -566,6 +567,7 @@ SETTINGS = {
     "wait_users": "niet herstarten zolang er iemand werkt",
     "wait_users_max": "zo lang wachten, dan een volgende keer",
     "proxmox_roles": "rechten van mensen uit Proxmox overnemen",
+    "look_for_new": "elke dag kijken naar een nieuwe versie",
     "round": "de maandelijkse patchronde",
     "checkmk": "namen en grenzen voor Checkmk",
     "machines": "afwijkingen per machine",
@@ -623,6 +625,7 @@ DEFAULTS = {
     "pause": "",                  # 2026-12-24..2027-01-02: the schedule then only checks
     "ssh": {},                    # VMs without a guest agent: "120" = "root@10.0.0.5"
     "proxmox_roles": True,        # rights from Proxmox also apply in the web interface
+    "look_for_new": True,         # once a day, at GitHub; placing it is up to you
     "wait_users": True,           # do not restart while someone is working
     "wait_users_max": "2h",       # after that the restart is left for another time
     "round": {},                  # patch round, see ROUND
@@ -705,6 +708,7 @@ def toml(text):
         pass
     out = here = {}
     part = r'"(?:[^"\\]|\\.)*"|\'[^\']*\''
+    path = rf"(?:[\w-]+|{part})(?:\s*\.\s*(?:[\w-]+|{part}))*"
     text = re.sub(rf"({part})|#[^\n]*", lambda m: m[1] or "", text)       # strip comments, not inside text
     text = re.sub(rf"({part})|=\s*\[(?:{part}|[^\]\"'])*\]", lambda m: m[1] or m[0].replace("\n", " "), text)     # list over several lines
 
@@ -716,18 +720,25 @@ def toml(text):
         if not re.fullmatch(rf"{part}|-?\d+|true|false", v):
             raise ValueError(v)
         return json.loads(v)
+
+    def down(d, names):
+        for k in names:
+            d = d.setdefault(k, {})
+        return d
+
+    def keys(text):
+        return [value(k) if k[0] in "\"'" else k for k in re.findall(rf"{part}|[\w-]+", text)]
     for nr, line in enumerate(text.splitlines(), 1):
         line = line.strip()
-        m = re.fullmatch(rf"\[((?:[\w-]+|{part})(?:\.(?:[\w-]+|{part}))*)\]", line)
+        m = re.fullmatch(rf"\[\s*({path})\s*\]", line)
         if m:
-            here = out
-            for k in re.findall(rf"{part}|[\w-]+", m[1]):
-                here = here.setdefault(value(k) if k[0] in "\"'" else k, {})
+            here = down(out, keys(m[1]))
         elif line:
-            m = re.fullmatch(rf"({part}|[\w-]+)\s*=\s*(.+)", line)
+            m = re.fullmatch(rf"({path})\s*=\s*(.+)", line)
             try:
-                here[value(m[1]) if m[1][0] in "\"'" else m[1]] = value(m[2].strip())
-            except (ValueError, TypeError):
+                *up, last = keys(m[1])
+                down(here, up)[last] = value(m[2].strip())
+            except (ValueError, TypeError, AttributeError):
                 raise ValueError(f"regel {nr} klopt niet: {line[:60]}") from None
     return out
 
@@ -2629,7 +2640,7 @@ class Worker:
         t = job.t
         self.still(job)
         self.set(job, phase="herstarten")
-        for n in range(4):
+        for _ in range(4):
             r = t.agent("bootid")
             old = r.out.strip() if r.rc == 0 else ""
             if old.strip("-"):
@@ -3233,7 +3244,7 @@ def table(st, width, color=True, order=None):
 
 
 def totals(st, color=True):
-    c = {k: 0 for k in LOOK}
+    c = dict.fromkeys(LOOK, 0)
     for j in st["jobs"]:
         if j["result"]:
             c[j["result"]] += 1
@@ -3814,7 +3825,7 @@ def cmd_run(mode, argv, proof=False):
     if mode == "agent":
         jobs = [t for t in jobs if t.kind == "vm"]
         a.targets = [t.key for t in jobs]
-    if chosen and (odd := [k for k in {t.key for t in jobs} ^ set(chosen)]):
+    if chosen and (odd := list({t.key for t in jobs} ^ set(chosen))):
         raise Usage(f"--containers past niet bij de gekozen machines: {', '.join(sorted(odd))}")
     if not jobs:
         print("Niets geselecteerd (alles uitgesloten, of geen enkele machine past bij dit doel).")
@@ -4313,6 +4324,9 @@ def show_help(topic=None, short=False):
 
 @@API@@
 
+
+@@NEWER@@
+
 @@HOSTS@@
 
 
@@ -4341,7 +4355,7 @@ def main():
         "report": lambda: cmd_report(rest), "rollback": lambda: cmd_rollback(rest),
         "cleanup": lambda: cmd_cleanup(rest), "timer": lambda: cmd_timer(rest),
         "config": lambda: cmd_config(rest), "web": lambda: cmd_web(rest),
-        "install": lambda: cmd_install(rest), "uninstall": lambda: cmd_uninstall(rest),
+        "install": lambda: cmd_install(rest), "uninstall": lambda: cmd_uninstall(rest), "self-update": lambda: cmd_self_update(rest),
         "checkmk": lambda: cmd_checkmk(rest), "api": lambda: cmd_api(rest), "round": lambda: cmd_round(rest), "_round": lambda: cmd_round_tick(rest), "hosts": lambda: cmd_hosts(rest), "mail": lambda: cmd_mail(rest), "changes": lambda: cmd_changes(rest), "power": lambda: cmd_switch(rest), "_look": lambda: cmd_look(rest), "_ahead": lambda: cmd_ahead(rest), "_hosts": lambda: cmd_roll(rest), "_worker": lambda: cmd_worker(rest), "_backups": lambda: cmd_backups(rest), "_power": lambda: cmd_power(rest)}
 
     def missed(e):

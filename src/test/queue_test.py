@@ -64,4 +64,4 @@ d=api("machine",JK,key="103"); T("and in the message",any("docker" in x["detail"
 z=go(JK,SP("run",pick=["103"],flags=["docker"])); wacht(leeg,600); m=M("103"); s.out=str((z,m)); T("updating Docker through the screen",m["docker"] and m["docker"]["new"]==[] and m["docker"]["n"]==3 and sta(103)["docker"]["loc"]["app:1"]=="sha256:appnieuw")
 z=api("plan",JK,days=[1],time="02:00",spec=SP("run",os=["linux"],flags=["docker"])); q=api("planning",JK)["plans"][-1]; s.out=str(q); T("schedule with only Docker added",z["code"]==200 and q["argv"][-2:]==["--extras","docker"] and q["spec"]["flags"]==["docker"])
 s.out=open(s.d+"/do.err").read()+open(s.d+"/do2.err").read()+open(s.d+"/gate.err").read(); T("no internal errors",not s.out.strip())
-print(sum(res),"passed",len(res)-sum(res),"failed"); [(x.terminate(),x.wait()) for x in (gate,web,do)]; shutil.rmtree(TT) if all(res) else print("kept:",TT); sys.exit(res.count(False)>0)
+print(sum(res),"passed",len(res)-sum(res),"failed"); [(x.terminate(),x.wait()) for x in (gate,web,do)]; shutil.rmtree(TT,ignore_errors=True) if all(res) else print("kept:",TT); sys.exit(res.count(False)>0)

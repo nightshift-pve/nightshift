@@ -694,7 +694,7 @@ def cmk_output(cfg, runs, now=None):
         if r["key"] == f"host:{me}":
             own += svc
             seen.add(name)
-    for r, name, _, svc in rows:
+    for _, name, _, svc in rows:
         if svc and name not in seen:
             seen.add(name)
             out += [f"<<<<{name}>>>>", "<<<local:sep(0)>>>", *map(cmk_line, svc), "<<<<>>>>"]
@@ -1104,6 +1104,7 @@ class Gate:
                          for g in inv if g["kind"] == "host"],
                "feat": ["agent"] + ["hosts"] * (sum(g["kind"] == "host" for g in inv) > 1), "checked": last and {"end": last}, "live": None, "other": None, "queue": show_queue(), "plans": read_plans(), "pause": ""}
         out["cluster"] = cluster_name()
+        out["newer"] = newer_version() if role == 3 and calm_config()["look_for_new"] else None
         try:
             cfg = load_config()
             out["cfg"] = {k: cfg[k] for k in ("parallel", "parallel_check", "max_failures")}
@@ -1271,6 +1272,7 @@ class Gate:
                                    for v in self.sessions.values()]
             out["people"] = [[u, r, why] for u, (r, why) in sorted(access_who().items())]
             out["pve"] = calm_config()["proxmox_roles"]
+            out["newest"] = {**newest_shown(read_json(NEWER, {})), "on": calm_config()["look_for_new"]}
             out["log"] = []
             try:
                 for x in web_log_tail():
@@ -1632,7 +1634,7 @@ def spec_label(spec, inv):
 
 # Who may do what: 1 view, 2 operate, 3 manage. What is not listed here nobody may do.
 NEEDS = {"agentplan": 3, "hostplan": 3, "hostgo": 3, "hoststop": 3, "start": 2, "stop": 2, "queue": 2, "task": 2, "rollback": 3, "cleanup": 3, "configset": 3, "plan": 3, "plandel": 3,
-         "tag": 3, "release": 3, "waves": 3, "roundact": 3, "checkmkset": 3, "notifytest": 3, "mailset": 3, "mailseen": 2, "upload": 3, "power": 2, "apiset": 3}
+         "tag": 3, "release": 3, "waves": 3, "roundact": 3, "checkmkset": 3, "notifytest": 3, "mailset": 3, "mailseen": 2, "upload": 3, "newer": 3, "renew": 3, "power": 2, "apiset": 3}
 
 
 def role_for(op, q):
@@ -2255,26 +2257,49 @@ class Doer:
         if user != "root@pam":
             raise Deny("alleen root@pam kan een nieuwe versie plaatsen")
         text = q.get("file")
-        found = isinstance(text, str) and re.search(r'^VERSION = "(\d{1,3}(?:\.\d{1,3}){1,2})"$', text, re.M)
+        found = isinstance(text, str) and version_in(text)
         if not found or not text.startswith("#!/usr/bin/env python3\n") or "\ndef cmd_install(argv):" not in text:
             raise Deny("dit is geen Nightshift", 400)
         if "\nOURS = " not in text:
             raise Deny("deze versie heet nog pve-update, die kan niet over Nightshift heen", 400)
+        return self.place(text, found, user)
+
+    def do_newer(self, q, user, inv):
+        """Look right now whether there is a new version."""
+        return {"newest": newest_shown(look_newer())}
+
+    def do_renew(self, q, user, inv):
+        """Fetches the released version from its fixed place. Whoever may manage may do this: there is no choice of file."""
+        v = newer_version()
+        if not v or q.get("version") != v:
+            raise Deny("deze versie is er niet meer, ververs de pagina", 409)
+        self.free()
+        try:
+            text = fetch_newer(v)
+        except Fail as e:
+            raise Deny(str(e), 502) from None
+        return self.place(text, v, user)
+
+    @staticmethod
+    def free():
+        if (lock_held(inventory()[0]) or {}).get("node") == inventory()[0] or any(running(st) for st in Runs().all()[:5]):
+            raise Deny("er loopt nog een run, wacht die af of stop hem eerst", 409)
+
+    def place(self, text, version, user):
         try:
             compile(text, "nightshift", "exec")
         except (SyntaxError, ValueError, RecursionError, MemoryError):
             raise Deny("het bestand is beschadigd, er is niets veranderd", 400) from None
-        if (lock_held(inventory()[0]) or {}).get("node") == inventory()[0] or any(running(st) for st in Runs().all()[:5]):
-            raise Deny("er loopt nog een run, wacht die af of stop hem eerst", 409)
+        self.free()
         with self.lock:
             new = DO_RUN / "nieuw" / "nightshift"
             new.parent.mkdir(mode=0o700, exist_ok=True)
             write_atomic(new, text)
             r = subprocess.run([sys.executable, "-I", str(new), "version"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
-            if r.returncode or r.stdout.strip() != found[1]:
+            if r.returncode or r.stdout.strip() != version:
                 raise Deny("deze versie start niet op deze node, er is niets veranderd", 400)
-            return {"task": self.launch(["install"], user, "nieuwe versie", str(new)), "version": found[1],
-                    "audit": f"nieuwe versie geplaatst: {VERSION} naar {found[1]}, sha256 {hashlib.sha256(text.encode()).hexdigest()[:16]}"}
+            return {"task": self.launch(["install"], user, "nieuwe versie", str(new)), "version": version,
+                    "audit": f"nieuwe versie geplaatst: {VERSION} naar {version}, sha256 {hashlib.sha256(text.encode()).hexdigest()[:16]}"}
 
     def do_notifytest(self, q, user, inv):
         try:
@@ -2364,10 +2389,21 @@ def serve_unix(path, answer, uids=None, gid=None, size=65536, loops=()):
     srv.serve_forever()
 
 
+ASK_WAIT = float(os.environ.get("PVU_ASKWAIT", "3"))
+
+
 def ask_unix(path, q, timeout=60):
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as c:
         c.settimeout(timeout)
-        c.connect(str(path))
+        end = time.time() + ASK_WAIT
+        while True:         # right after an update the other part may still be starting; nothing has been asked yet
+            try:
+                c.connect(str(path))
+                break
+            except (FileNotFoundError, ConnectionRefusedError):
+                if time.time() >= end:
+                    raise
+                time.sleep(.1)
         c.sendall(json.dumps(q).encode() + b"\n")
         with c.makefile("rb") as f:
             return json.loads(f.readline())
@@ -2375,7 +2411,7 @@ def ask_unix(path, q, timeout=60):
 
 def cmd_do(argv):
     doer = Doer()
-    serve_unix(DO_SOCK, doer.answer, {0} if os.geteuid() == 0 else None, size=UPLOAD_MAX, loops=(doer.queue_loop, doer.backup_loop, doer.follow_loop, doer.news.loop))
+    serve_unix(DO_SOCK, doer.answer, {0} if os.geteuid() == 0 else None, size=UPLOAD_MAX, loops=(doer.queue_loop, doer.backup_loop, doer.follow_loop, doer.news.loop, newer_loop))
 
 
 def cmd_gate(argv):
@@ -3290,7 +3326,7 @@ def cmd_uninstall(argv):
     return 0
 
 
-def web_page(lang, made={}):
+def web_page(lang, made={}):     # noqa: B006, made keeps the pages on purpose
     """The web page. The English one is the Dutch one with other text: PAGE_EN says how many characters stay, how many go and what replaces them."""
     if lang not in made:
         page, out, at = unpack(WEB_PAGE), [], 0

@@ -704,8 +704,8 @@ need_pkgs() { # after fetching the package lists
   [ -n "$NEED" ] || return 0
   miss="" gone=""
   for x in $(printf '%s\n' "$NEED" | tr , ' '); do
-    if is_alpine; then apk search -e "$x" 2>/dev/null | grep -q .
     # shellcheck disable=SC2086
+    if is_alpine; then apk search -e "$x" 2>/dev/null | grep -q .
     else apt-cache $LISTO policy "$x" 2>/dev/null | grep -qE '^ +Candidate: [^(]'; fi && miss="$miss$x " || gone="$gone$x "
   done
   [ -n "$gone" ] && warn "ontbreekt en staat niet in de repo's: $gone"
@@ -1735,7 +1735,7 @@ trim_disk() { # for a container the host does this itself, with pct fstrim
 is_alpine() {
   [ -n "$ALPINE" ] || {
     ALPINE=0
-    have apk && ! have apt-get && [ -e "$R/etc/alpine-release" ] && ALPINE=1
+    have apk && [ -e "$R/etc/alpine-release" ] && ALPINE=1
   }
   [ "$ALPINE" = 1 ]
 }

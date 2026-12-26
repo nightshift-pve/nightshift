@@ -293,11 +293,11 @@ class Roll:
         want = "running" if on else "stopped"
         kind = "lxc" if g.kind == "lxc" else "qemu"
         path = f"/nodes/{g.node.name}/{kind}/{g.key}/status/" + ("start" if on else "shutdown")
-        tries, end, r = 0, time.time() + quick(420), None
+        tries, end = 0, time.time() + quick(420)
         while g.status != want:
             if tries < 3 and time.time() > end - quick(420) + tries * quick(120):
                 tries += 1
-                r = self.cl.local.run(["pvesh", "create", path, *([] if on else ["--timeout", "180"])], timeout=300)
+                self.cl.local.run(["pvesh", "create", path, *([] if on else ["--timeout", "180"])], timeout=300)
                 if not on and tries == 1:
                     tries = 3           # asking nicely once is enough
             if time.time() > end:
