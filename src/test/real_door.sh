@@ -16,7 +16,7 @@ bad=0
 t() { if [ "$2" = 0 ]; then echo "ok    $1"; else echo "FAIL  $1"; cat /tmp/out; bad=1; fi; }
 for n in first second; do sh /door/setup.sh >/tmp/out 2>&1; grep -q '^done=1$' /tmp/out; t "making the account, $n time" $?; done
 ssh-keygen -A >/dev/null 2>&1
-mkdir -p /run/sshd /var/empty
+mkdir -p /run/sshd /var/empty; rm -f /run/nologin      # some images are forever "booting up" and then only let root in
 "$(command -v sshd)" -p 2222 -o PasswordAuthentication=no || exit 1
 sleep 1
 cp /door/key /tmp/key && chmod 600 /tmp/key
