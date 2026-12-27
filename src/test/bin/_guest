@@ -50,11 +50,12 @@ elif me=="dpkg":
 elif me=="apt-mark":
     c,P=a[0],a[1:]
     if c=="hold": s["hold"]=s.get("hold",[])+P; save()
+    elif c=="unhold" and s.get("holdvast",0)>0: pass
     elif c=="unhold": s["hold"]=[x for x in s.get("hold",[]) if x not in P]; save()
     elif c=="auto": s["autom"]=sorted(set(s.get("autom",[]))|set(P)); save()
     elif c=="showmanual": [out(x) for x in s.get("manual",[])]
     elif c=="showauto": [out(x) for x in s.get("autom",[])]
-    else: [out(x) for x in s.get("hold",[])]
+    else: [out(x+":"+s["arch"][x] if x in s.get("arch",{}) else x) for x in s.get("hold",[])]
 elif me=="apt-cache":
     for p in a[a.index("policy")+1:]:
         if p not in s.get("repo",[])+s.get("up",[]): continue
@@ -137,8 +138,10 @@ elif me=="apt-get":
         if simu: [out(f"Inst {p} [1.0] (1.1 x [amd64])") for p in P]
         else: s["nieuw"]={**s.get("nieuw",{}),**{p:"1.1" for p in P}}; s["up"]=[p for p in s["up"] if p not in P]; s["autom"]=[p for p in s.get("autom",[]) if p not in P]; save()
     elif c=="install" and set(a)&set(s.get("repo",[])):
-        P=[p for p in a if p in s["repo"]]
-        if simu: [out(f"Inst {p} (1.2 x [amd64])") for p in P]; [out(f"Remv {p} [1]") for p in s.get("botst",[])]
+        P=[p for p in a if p in s["repo"]]; mee=[y for p in P for y in s.get("trekt",{}).get(p,[])]      # what has to be updated along with it
+        if set(mee)&set(s.get("hold",[])): out("E: Unable to correct problems, you have held broken packages."); sys.exit(100)
+        if mee and not simu: s["up"]=[p for p in s["up"] if p not in mee]; s["nieuw"]={**s.get("nieuw",{}),**{p:"1.1" for p in mee}}
+        if simu: [out(f"Inst {p} (1.2 x [amd64])") for p in P+mee]; [out(f"Remv {p} [1]") for p in s.get("botst",[])]
         else: s["pkgs"]=s.get("pkgs",[])+P; save()
     elif c=="install":
         if simu: [out(f"Remv {p} [1]") for p in s.get("fixremv",[])]
@@ -167,7 +170,7 @@ elif me=="curl":
 elif me=="docker":
     d=s.get("docker",{}); J=" ".join(a); Cs=d.get("c",[]); reg=d.get("reg",{}); loc=d.setdefault("loc",{}); im=d.setdefault("im",{})
     for c in Cs:
-        c.setdefault("img",""); im.setdefault(c["iid"],{"dig":not c.get("eigen")}); loc.setdefault(c["img"],c["iid"])
+        c.setdefault("img",""); im.setdefault(c["iid"],{"dig":not c.get("eigen"),"van":c.get("van","null")}); loc.setdefault(c["img"],c["iid"])
         [c.setdefault(k,v) for k,v in dict(proj="",svc="",wd="",files="",env="",hash="h",swarm="",en="",wt="",mon="",one="",net="bridge",st="running",rc=0,he="").items()]
     def resolve(x): return x if x in im else loc.get(x)
     if a[0]=="--version": out("Docker version 29.1.3, build x")
@@ -191,13 +194,14 @@ elif me=="docker":
         for c in Cs:
             if c["id"] in a[3:]:
                 if "State.Status" in a[2]:
-                    out(f"{c['st']}|{c['rc']}|{c['he']}")
+                    out((c["id"]+"|" if ".Id" in a[2] else "")+f"{c['st']}|{c['rc']}|{c['he']}")
                     if c["rc"] and not c.get("rustig"): c["rc"]+=1; save()
                 else: out("|".join([c["id"],"/"+c["name"],c["img"],c["iid"],c["proj"],c["svc"],c["wd"],c["files"],c["env"],c["hash"],c["swarm"],c["en"],c["wt"],c["mon"],c["one"],c["net"]]) if s.get("oudedocker") else "|".join(x or "<no value>" for x in [c["id"],"/"+c["name"],c["img"],c["iid"],c["proj"],c["svc"],c["wd"],c["files"],c["env"],c["hash"],c["swarm"],c["en"],c["wt"],c["mon"],c["one"],c["net"]]))
     elif a[:2]==["image","inspect"]:
         i=resolve(a[4])
         if not i: sys.exit(1)
-        if "len" in a[3]: out("1" if im[i]["dig"] else "0")
+        if "Identity" in a[3]: out(im[i].get("van","null"))
+        elif "len" in a[3]: out("1" if im[i]["dig"] else "0")
         elif "RepoDigests" in a[3]: out("x@"+i.replace("sha256:","sha256:d"))
         else: out(i)
     elif a[0]=="buildx":
@@ -227,7 +231,10 @@ elif me=="docker":
             elif P in d.get("unset",[]): out('level=warning msg="The \\"PUID\\" variable is not set. Defaulting to a blank string."')
         elif "logs" in a: out("boem")
         elif "up" in a:
-            sv=[x for x in a[a.index("up")+1:] if not x.startswith("-") and x!="never"]
+            maat=dict(a[i+1].split("=") for i,x in enumerate(a) if x=="--scale")
+            sv=[x for x in a[a.index("up")+1:] if not x.startswith("-") and x!="never" and "=" not in x]
+            for x in sv:        # like the real one: without --scale it goes back to the number in the file
+                mine=[c for c in Cs if c["proj"]==P and c["svc"]==x]; [Cs.remove(c) for c in mine[int(maat.get(x,1)):]]
             assert "--no-deps" in a and "never" in a
             if d.get("upfout"): out("Error response from daemon: poort bezet"); sys.exit(1)
             for x in sv:

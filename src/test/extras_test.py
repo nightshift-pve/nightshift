@@ -45,6 +45,16 @@ def a6():
     W2="/tweede.yml"; r=dk("sets",[C("app",**{"in":"compose.yml"}),C("los","l:1",**{"in":"tweede.yml"})],reg={"app:latest":B,"l:1":B}); w=r+"/stack"; open(w+W2,"w").close(); x=json.load(open(r+"/state.json")); x["docker"]["c"][1]["files"]=w+W2; json.dump(x,open(r+"/state.json","w")); d=go(r,"update",X); up=[l for l in calls(r).splitlines() if " up -d" in l]
     t("project from two sets of files: each with its own",st(r)["app"]["iid"]==B and st(r)["los"]["iid"]==B and len(up)==2 and not any("tweede" in l and "override" in l for l in up),"\n".join(up)+str(d))
     r=dk("hernoemd",[C("app"),C("db","d:1")],reg={"app:latest":B,"d:1":B}); x=json.load(open(r+"/state.json")); x["docker"]["c"][1]["files"]=r+"/stack/oud.yml"; json.dump(x,open(r+"/state.json","w")); d=go(r,"update",X); t("old file gone: the current one of the project",st(r)["db"]["iid"]==B and not d["warn"],d)
+def a7():
+    zk=dict(he="unhealthy"); r=dk("alziek",[C("goed","g:1"),C("app","a:1",iid=Z,**zk)],reg={"g:1":B,"a:1":B},ziek=[]); d=go(r,"update",X); s=st(r)
+    t("what was ill already does not hold back the rest",d["result"]=="ok" and d.get("health")!="bad" and s["goed"]["iid"]==B and s["app"]["iid"]==B and W(d,"werkte voor de update al niet goed: app") and not rd(r+"/var/lib/pve-update/docker-fout"),d)
+    B2="sha256:"+"e"*64; r=dk("blijftziek",[C("goed","g:1"),C("app","a:1",iid=Z,**zk)],reg={"g:1":B,"a:1":B2},ziek=[B2]); d=go(r,"update",X); s=st(r)
+    t("and staying ill does not send the rest back",d["result"]=="ok" and d.get("health")!="bad" and s["goed"]["iid"]==B and not rd(r+"/var/lib/pve-update/docker-fout"),d)
+    r=dk("wordtziek",[C("goed","g:1"),C("app","a:1",iid=Z)],reg={"g:1":B,"a:1":B2},ziek=[B2]); d=go(r,"update",X); t("falling ill through the update still does",st(r)["goed"]["iid"]==A and W(d,"vorige versie draait weer"),d)
+    w=[dict(C("w"+str(i),"w:1"),svc="worker") for i in(1,2,3)]; r=dk("schaal",w+[C("app")],reg={"w:1":B,"app:latest":B}); d=go(r,"update",X); s=st(r)
+    t("three copies stay three copies",len(s)==4 and all(c["iid"]==B for c in s.values()) and "--scale worker=3" in calls(r) and "--scale app" not in calls(r),d)
+    r=dk("zelf29",[C("mijn","mijn:1",van='{"Build":[{"Ref":"x"}]}'),C("app",iid=Z,van='{"Pull":[{"Repository":"app"}]}')],reg={"mijn:1":B,"app:latest":B}); d=go(r,"update",X); s=st(r)
+    t("own image in the newest Docker stays",s["mijn"]["iid"]==A and s["app"]["iid"]==B and "pull -q mijn" not in calls(r),d)
 def a4():
     r=dk("mix",[C("run","r:1",proj=""),C("zwerm","z:1",swarm="z"),C("nee","n:1",en="false"),C("wt","w:1",wt="false"),C("mon","m:1",mon="true"),C("pin","p@sha256:"+"d"*64),C("eigen","e:1",iid=Z,eigen=1),C("bouw","b:1",bouw=1),C("een","o:1",one="True"),C("weg","g:1")],reg={x+":1":B for x in "rznwmeogb"},pullfout=["g:1"]); d=go(r,"update",X); s=st(r)
     t("docker run, swarm, labels, pinned version, own build",all(c["iid"]==(Z if n=="eigen" else A) for n,c in s.items()) and "pull -q b:1" not in calls(r) and W(d,"docker run") and W(d,"Swarm") and W(d,"g:1") and "pull -q e:1" not in calls(r) and "pull -q p@" not in calls(r),d)
@@ -59,5 +69,5 @@ def wrap(f):
     global bad
     try: f()
     except Exception: import traceback; traceback.print_exc(); bad+=1
-with ThreadPoolExecutor(5) as ex: list(ex.map(wrap,[a1,a2,a3,a4,a5,a6]))
+with ThreadPoolExecutor(5) as ex: list(ex.map(wrap,[a1,a2,a3,a4,a5,a6,a7]))
 print(ok,"passed",bad,"failed"); shutil.rmtree(T); sys.exit(bad>0)

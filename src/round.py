@@ -347,6 +347,15 @@ class Round:
         if self.r["mail"] == "waves" and not held and state:
             self.send(round_mail(self, now, now["month"], wave=w))
 
+    def missed(self, st):
+        """[(wave, names)] of waves that never started or were broken off, and so of machines nobody heard anything about."""
+        seen, out = set(round_jobs(st)), []
+        for w, who in self.members().items():
+            names = [g["name"] for g in who if g["key"] not in seen]
+            if names and st["waves"].get(w, {}).get("state") not in ("ok", "bad", "late", "none"):
+                out.append((w, names))
+        return out
+
     def finish(self, month):
         st = round_state()
         if any(x.get("runs") for x in st["waves"].values()):
@@ -355,6 +364,12 @@ class Round:
                 m.update(head="De patchronde is niet afgemaakt", lead=f"{cap(st['held'])}. De rest is niet bijgewerkt.", bad=1)
             elif self.r["approve"] and not st["ok"]:
                 m.update(head="Alleen de testgroep is bijgewerkt", lead="Er kwam geen akkoord, daarom is de rest niet aan de beurt geweest.", bad=1)
+            elif missed := self.missed(st):
+                n = sum(len(names) for _, names in missed)
+                m["attention"] += [{"name": named(names) if len(names) <= 8 else count(len(names), "machine", "machines"), "head": "niet aan de beurt gekomen", "bad": True,
+                                    "text": f"{WAVES[w]}: het venster was voorbij"} for w, names in missed]
+                m.update(head=f"{count(n, 'machine kwam', 'machines kwamen')} niet aan de beurt", bad=m["bad"] + n,
+                         lead="Het venster was voorbij voordat alles klaar was. Laat de ronde eerder beginnen of later eindigen, of werk ze nu zelf bij.")
             last = {"month": month, "at": time.time(), "head": m["head"], "lead": m["lead"], "bad": m["bad"], "waves": st["waves"]}
             round_state(lambda s: s.update(finished=month, last=last, held=""))
             self.send(m)

@@ -97,7 +97,7 @@ def inventory():
             "online": bool(d.get("online")) or n == me, "ip": d.get("ip", "")} for n, d in sorted(nodes.items())]
     for sub, kind in (("lxc", "lxc"), ("qemu-server", "vm")):
         for path in (ETC_PVE / "nodes").glob(f"*/{sub}/*.conf"):
-            if not path.stem.isdigit():
+            if not path.stem.isdigit() or path.parts[-3] not in nodes and path.parts[-3] != me:      # left behind by a node that was removed
                 continue
             try:
                 text = path.read_text(errors="replace")
@@ -114,6 +114,7 @@ def inventory():
                         "times": snap_times(text),
                         "rawtags": [t for t in re.split(r"[;, ]+", conf.get("tags", "")) if t],
                         "tags": [t for t in re.split(r"[;, ]+", conf.get("tags", "").lower()) if t]})
+    Lang.names = frozenset(g["name"] for g in out)
     return me, sorted(out, key=lambda g: (g["kind"] == "host", g["id"] or 0, g["name"]))
 
 
@@ -424,17 +425,18 @@ def cmd_power(argv, patient=True):
     here = {g["key"]: g for g in inventory()[1] if g["kind"] != "host"}
     wait = float(os.environ.get("PVU_POWERWAIT", "1"))
 
+    def path_of(key):
+        return f"/nodes/{here[key]['node']}/{'lxc' if here[key]['kind'] == 'lxc' else 'qemu'}/{key}/status/"
+
+    def off_now(key):
+        r = subprocess.run(["pvesh", "get", path_of(key) + "current", "--output-format", "json"], capture_output=True, text=True, timeout=60)
+        try:
+            return json.loads(r.stdout)["status"] != "running" if r.returncode == 0 else None
+        except (ValueError, KeyError, TypeError):
+            return None
+
     def one(key):
-        g = here[key]
-        base = f"/nodes/{g['node']}/{'lxc' if g['kind'] == 'lxc' else 'qemu'}/{key}/status/"
-
-        def is_off():
-            r = subprocess.run(["pvesh", "get", base + "current", "--output-format", "json"], capture_output=True, text=True, timeout=60)
-            try:
-                return json.loads(r.stdout)["status"] != "running" if r.returncode == 0 else None
-            except (ValueError, KeyError, TypeError):
-                return None
-
+        base, is_off = path_of(key), functools.partial(off_now, key)
         for off in (True, False) if again else (how != "on",):
             msg = ""
             try:
@@ -465,7 +467,17 @@ def cmd_power(argv, patient=True):
                         os.utime(POWER / k)
     threading.Thread(target=alive, daemon=True).start()
     looks = again or how == "on"
-    return rise([k for k in argv[1:] if k in here], one, looks, patient)
+    keys = [k for k in argv[1:] if k in here]
+    if again:                   # restarting is not turning on: an old copy that is off on purpose stays off
+        def rests(key):
+            with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+                return off_now(key) is True
+        with ThreadPoolExecutor(6) as pool:
+            off = {k for k, x in zip(keys, pool.map(rests, keys)) if x}
+        for k in off:
+            power_note(k, True, "ok", "staat uit, dus niet herstart")
+        keys = [k for k in keys if k not in off]
+    return rise(keys, one, looks, patient) if keys else 0
 
 
 def rise(keys, start, looks, patient, label="controle na het aanzetten"):
@@ -555,6 +567,17 @@ def cmd_mail(argv):
     return 0
 
 
+def power_blocked(keys, inv):
+    """Why these machines may not be turned on or off now, or nothing."""
+    here, me, own = {g["key"]: g for g in inv}, cluster_node(), lock_held(cluster_node())
+    if own and own.get("node") != me and any(g["name"] == own.get("node") and g["online"] for g in inv if g["kind"] == "host"):
+        return f"op node {own['node']} loopt een opdracht. Zet machines daar aan of uit, of wacht tot die klaar is"
+    busy = {j["key"] for st in Runs().all()[:3] if running(st) for j in st["jobs"] if j["start"] and not j["result"]} | {
+        k for k, p in powers().items() if p["st"] == "busy"}
+    now = [here[k]["name"] for k in keys if k in busy]
+    return f"daar loopt nog iets: {', '.join(now[:5])}" if now else ""
+
+
 def cmd_switch(argv):
     """Turning machines on or off; the rules are those of the web interface."""
     p = parser("power")
@@ -564,10 +587,12 @@ def cmd_switch(argv):
     names = {t.key: t.name for t in Cluster(load_config()).select(a.targets, []) if t.kind != "host"}
     if not names:
         raise Usage("geen machine die hierbij past, er is niets gedaan")
+    if why := power_blocked(names, inventory()[1]):
+        raise Usage(why)
     code, now = cmd_power(["off+on" if a.how == "restart" else a.how, *names], patient=False), powers()
     for k, name in names.items():
         d = now.get(k, {})
-        print(Said(f"  {k:<6} {name}: " + (T("uit" if a.how == "off" else "aan") if d.get("st") == "ok" else T("mislukt") + (f", {T(d['msg'])}" if d.get("msg") else ""))))
+        print(Said(f"  {k:<6} {name}: " + (T(d.get("msg") or ("uit" if a.how == "off" else "aan")) if d.get("st") == "ok" else T("mislukt") + (f", {T(d['msg'])}" if d.get("msg") else ""))))
     return code
 
 
@@ -602,6 +627,8 @@ CMK_TEXT = {"name": "vaste regel voor de naam; {name} en {number} mogen erin", "
             "backup": "WARN als de backup ouder is", "max_age": "UNKNOWN als de controle ouder is",
             "unreadable": "machines die niet uit te lezen zijn als UNKNOWN", "stopped": "uitgezette machines ook"}
 CMK_SEEN, CMK_OFF = LOGDIR / "checkmk.gezien", LOGDIR / "checkmk.uit"
+HUSH = "de instellingen kloppen niet, beheer kan zien wat er mis is"        # the error itself may contain an address or a password
+SLOW_OPS = {"tag": 900, "waves": 900}         # one call to Proxmox per machine
 PLAN_OFF = LOGDIR / "planning.uit"         # the last schedule was removed on purpose
 CMK_STATE = ("OK", "WARN", "CRIT", "UNKNOWN")
 
@@ -1115,7 +1142,7 @@ class Gate:
             out["round"] = round_brief(cfg)
             out["cfg"]["fresh"], out["pause"] = duration(cfg["backup_max_age"]), cfg["pause"]
         except Usage as e:
-            out["wrong"] = str(e)
+            out["wrong"] = str(e) if role == 3 else HUSH
         out["roll"] = show_roll()
         sent = last_message() if role >= 2 else None
         out["unsent"] = {"at": sent["at"], "msg": sent["msg"]} if sent and not sent["ok"] and not sent["seen"] and time.time() - sent["at"] < 14 * 86400 else None
@@ -1211,6 +1238,8 @@ class Gate:
             if role < 3 and isinstance(out[name].get("machines"), dict):
                 out[name]["machines"] = {m: {k: v for k, v in d.items() if k not in ("before", "after")}
                                          for m, d in out[name]["machines"].items() if isinstance(d, dict)}
+        if role < 3 and "wrong" in out:
+            out["wrong"] = HUSH
         if role == 3:
             with contextlib.suppress(Usage):
                 out["mail"] = T_all(mail_info(load_config()), ("name", "server", "from", "to", "user", "via"))
@@ -1329,7 +1358,7 @@ class Gate:
 
     def pass_on(self, op, q, user):
         try:
-            a = ask_unix(DO_SOCK, {**q, "op": op, "user": user}, 125)
+            a = ask_unix(DO_SOCK, {**q, "op": op, "user": user}, SLOW_OPS.get(op, 125))
         except (OSError, ValueError):
             raise Deny("het uitvoerdeel antwoordt niet, kijk op de node: systemctl status nightshift-do", 503) from None
         text = a.pop("audit", None)
@@ -1487,6 +1516,7 @@ def cmd_timer(argv):
 
 
 DAGEN = ("ma", "di", "wo", "do", "vr", "za", "zo")
+DAGEN_VOL = ("maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag")
 
 
 def paused(cfg):
@@ -1738,7 +1768,7 @@ def show_queue():
     """What the screen may see."""
     d = read_queue()
     return {"paused": d["paused"], "note": d["note"], "items": [
-        {"id": x["id"], "act": x["spec"]["act"], "label": x["label"], "n": len(x["spec"]["pick"]), "by": x["user"],
+        {"id": x["id"], "act": x["spec"]["act"], "label": x["label"], "n": len(x["spec"]["pick"]), "by": x["user"], "role": role_for("start", {"spec": x["spec"]}),
          "at": x["at"], **({"begun": True} if x.get("begun") else {})} for x in d["items"]]}
 
 
@@ -2002,7 +2032,7 @@ class Doer:
     def do_agentplan(self, q, user, inv):
         """What each VM needs to get the guest agent working. Changes nothing."""
         keys = q.get("keys")
-        if not isinstance(keys, list) or not 0 < len(keys) <= 300 or not all(isinstance(k, str) for k in keys):
+        if not isinstance(keys, list) or not 0 < len(keys) <= 2000 or not all(isinstance(k, str) for k in keys):
             raise Deny("ongeldige opdracht", 400)
         vms = [g for g in Cluster(load_config()).guests if g.key in set(keys) and g.kind == "vm" and not g.template and g.node.online]
 
@@ -2073,14 +2103,9 @@ class Doer:
         if q.get("doe") not in ("aan", "uit", "opnieuw") or not isinstance(keys, list) or not keys or not all(isinstance(k, str) and k in here for k in keys):
             raise Deny("die machines bestaan niet meer", 400)
         keys = list(dict.fromkeys(keys))
-        me, own = cluster_node(), lock_held(cluster_node())
-        if own and own.get("node") != me and any(g["name"] == own.get("node") and g["online"] for g in inv if g["kind"] == "host"):
-            raise Deny(f"op node {own['node']} loopt een opdracht. Zet machines daar aan of uit, of wacht tot die klaar is", 409)
         with self.lock:
-            busy = {j["key"] for st in Runs().all()[:3] if running(st) for j in st["jobs"] if j["start"] and not j["result"]} | {
-                k for k, p in powers().items() if p["st"] == "busy"}
-            if now := [here[k]["name"] for k in keys if k in busy]:
-                raise Deny(f"daar loopt nog iets: {', '.join(now[:5])}", 409)
+            if why := power_blocked(keys, inv):
+                raise Deny(why, 409)
             for k in keys:
                 power_note(k, off, "busy")
             try:
@@ -2186,7 +2211,7 @@ class Doer:
                 if n is None:
                     raise Deny("er zijn al te veel schema's", 400)
             write_plan(n, days, at, argv, on)
-        return {"audit": f"planning {'bewaard' if on else 'uitgezet'}: {'elke dag' if len(set(days)) == 7 else ' '.join(DAGEN[d] for d in sorted(set(days)))} {at}, {label}"}
+        return {"audit": f"planning {'bewaard' if on else 'uitgezet'}: {'elke dag' if len(set(days)) == 7 else ', '.join(DAGEN_VOL[d] for d in sorted(set(days)))} · {at} · {label}"}
 
     def do_plandel(self, q, user, inv):
         p = next((p for p in read_plans() if type(q.get("id")) is int and p["id"] == q["id"]), None)
@@ -2576,7 +2601,7 @@ class Web(http.server.BaseHTTPRequestHandler):
     @staticmethod
     def gate(q):
         try:
-            return ask_unix(WEB_SOCK, q, 130)
+            return ask_unix(WEB_SOCK, q, SLOW_OPS.get(q.get("op"), 125) + 5)
         except (OSError, ValueError):
             return {"code": 503, "error": "het rootdeel antwoordt niet, kijk op de host: nightshift web"}
 
@@ -3077,6 +3102,9 @@ def install_rest(a, argv, row, moved):
         row("Planning", f"loopt al vanaf node {other}", False)
     elif PLAN_OFF.exists() and not plans and not a.time:
         row("Planning", "geen, zo ingesteld", False)
+    elif a.no_timer and not plans:
+        no_plans()                  # also for the next version, which installs itself without this option
+        row("Planning", "geen", False)
     elif a.no_timer or plans and not (a.time and plans[0]["id"]):
         row("Planning", f"{len(plans)} schema{'' if len(plans) == 1 else chr(39) + 's'}" if plans else "geen", bool(plans))
     else:

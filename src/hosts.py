@@ -186,12 +186,24 @@ def ceph_state(node):
         return f"Ceph geeft geen antwoord: {r.error}"
 
 
-def votes_left(node):
+def votes_left(node, name):
     """Does the cluster keep enough votes without this host?"""
     r = node.run(["pvecm", "status"], timeout=30)
     have = re.search(r"^Total votes:\s*(\d+)", r.out, re.M)
     want = re.search(r"^Quorum:\s*(\d+)", r.out, re.M)
-    return bool(have and want) and int(have[1]) - 1 >= int(want[1])
+    return bool(have and want) and int(have[1]) - votes_of(name) >= int(want[1])
+
+
+def votes_of(name):
+    """How many votes this host has; almost always one, but with two hosts someone may have given one of them more."""
+    try:
+        for block in re.findall(r"node\s*\{([^{}]*)\}", (ETC_PVE / "corosync.conf").read_text()):
+            d = dict(re.findall(r"^\s*(\w+)\s*:\s*(\S+)", block, re.M))
+            if d.get("name") == name:
+                return int(d.get("quorum_votes", 1))
+    except (OSError, ValueError):
+        pass
+    return 1
 
 
 def has_ha():
@@ -259,7 +271,7 @@ class Roll:
             raise Fail("deze host zit niet meer in het cluster")
         if len(cl.nodes) < 2:
             raise Fail("er is geen andere host")
-        if has_ha() and not votes_left(cl.local):
+        if has_ha() and not votes_left(cl.local, h["name"]):
             raise Fail("zonder deze host heeft het cluster geen quorum (of dat is niet te zien), en dan zet HA de andere hosts ook uit")
         end = time.time() + quick(1800)
         while why := ceph_state(cl.local):
@@ -348,32 +360,34 @@ class Roll:
     def back(self, h, undo=False):
         """Turns on what had to go off and brings back what was moved. Bringing back may fail: that machine is running fine."""
         self.fresh(300)
-        there = []
-        if undo or self.d["terug"]:
-            there = [x for x in h["moved"] if (g := self.guest(x[0])) and g.node.name == x[1] and g.status == "running"]
-        self.save(h, n=0, of=len(there) + len(h["off"]))
+        away = h["moved"] if undo or self.d["terug"] else []
+        self.save(h, n=0, of=len(away) + len(h["off"]))
         still = []
         for k in list(h["off"]):        # one that does not start must not keep the others off
             try:
                 self.power(k, True)
                 h["off"].remove(k)
             except Fail as e:
-                g = self.guest(k)
-                still.append(g.name if g else k)
+                still.append(self.name_of(k))
                 self.note(h, str(e))
             self.save(h, n=h["n"] + 1)
-        for k, _ in there:
+        for k, place in away:
             try:
-                self.move(self.guest(k), h["name"])
+                g = self.guest(k)
+                if g and g.node.name == place and g.status == "running":
+                    self.move(g, h["name"])
             except (Fail, AttributeError) as e:
                 self.note(h, f"niet teruggezet: {e}")
             self.save(h, n=h["n"] + 1)
         if still:
             raise Fail(f"{join_names(still)} start niet meer")
 
+    def name_of(self, key):
+        return next((g.name for g in self.cl.guests if g.key == key), key) if self.cl else key
+
     def note(self, h, text):
         self.log(f"{h['name']}: {text}")
-        self.save(h, notes=[*h["notes"], text][-20:])
+        self.save(h, notes=[*h.get("notes", []), text][-20:])
 
     # -- the host itself
     def boot_id(self, node):
@@ -498,9 +512,8 @@ class Roll:
                     self.back({**h, "moved": []})
                 except (Fail, OSError, KeyError) as x:
                     self.note(h, str(x))
-                left = [g.name if (g := self.guest(k)) else k for k in h["off"]]
-                if left:
-                    self.save(h, msg=f"{text}. Nog uit: {join_names(left)}")
+            if h.get("off") and "start niet meer" not in text:
+                self.save(h, msg=f"{text}. Nog uit: {join_names([self.name_of(k) for k in h['off']])}")
             return False
 
     def run(self):
@@ -525,6 +538,8 @@ class Roll:
                 self.noout(False)
             except (Fail, AttributeError):
                 pass
+            if self.d.get("noout"):
+                self.note(self.d["hosts"][-1], "Ceph staat nog op noout, dat kon niet uit. Doe dat zelf met: ceph osd unset noout")
             self.save(end=time.time())
         finally:
             ClusterLock.release()
@@ -572,7 +587,7 @@ def roll_begin(names, vast="uit", terug=True, by="CLI"):
     names = sorted(dict.fromkeys(names), key=lambda n: (cl.nodes[n].local, n))      # own host last
     LOGDIR.mkdir(parents=True, exist_ok=True, mode=0o700)
     ROLL.with_suffix(".stop").unlink(missing_ok=True)
-    write_atomic(ROLL, json.dumps({"start": time.time(), "end": None, "by": by, "vast": vast, "terug": terug, "noout": False,
+    write_atomic(ROLL, json.dumps({"start": time.time(), "end": None, "by": by, "vast": vast, "terug": terug, "noout": bool(old and old.get("noout")),
                                    "hosts": [{"name": n, "self": cl.nodes[n].local, "st": "wait", "n": 0, "of": 0} for n in names]}, ensure_ascii=False))
     try:
         roll_unit(True)
@@ -583,10 +598,15 @@ def roll_begin(names, vast="uit", terug=True, by="CLI"):
     return names
 
 
+def roll_told(d):
+    """Is there still something to look at after the end?"""
+    return any(h["st"] == "bad" or h.get("notes") for h in d["hosts"])
+
+
 def show_roll():
     """For the web interface: how it stands. Finished and gone well is nothing to show any more."""
     d = read_roll()
-    if not d or d.get("end") and not any(h["st"] == "bad" for h in d["hosts"]):
+    if not d or d.get("end") and not roll_told(d):
         return None
     return {"start": d["start"], "end": d.get("end"), "by": d["by"], "stop": roll_stopped() and not d.get("end"),
             "hosts": [{"name": h["name"], "self": h["self"], "st": h["st"], "n": h["n"], "of": h["of"], "msg": h.get("msg", ""), "notes": h.get("notes", [])[-5:]} for h in d["hosts"]]}
@@ -605,6 +625,9 @@ def cmd_roll(argv):
     if bad:
         with contextlib.suppress(Exception):
             notify(load_config()["notify"], {"run": "", "jobs": []}, f"{bad['name']}: {bad['msg']}", "Hosts herstarten is gestopt")
+    elif told := [f"{h['name']}: {x}" for h in d["hosts"] for x in h.get("notes", [])]:
+        with contextlib.suppress(Exception):
+            notify(load_config()["notify"], {"run": "", "jobs": []}, "\n".join(told[:20]), "Hosts zijn herstart, kijk nog even mee")
     if done:        # then it is right again straight away whether a restart is still needed
         subprocess.run([sys.executable, "-I", os.path.realpath(__file__), "check", *(f"host:{n}" for n in done), "--plain"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
     return 0
@@ -639,8 +662,8 @@ def cmd_hosts(argv):
         names = roll_begin(names, "skip" if a.skip_fixed else "uit", not a.leave, os.environ.get("PVU_BY") or "CLI")
         print(f"Begonnen, één voor één: {', '.join(names)}\nMeekijken kan met: nightshift hosts")
         return 0
-    if d and (busy or any(h["st"] == "bad" for h in d["hosts"])):
-        print("HOSTS HERSTARTEN" + ("" if busy else ", gestopt"))
+    if d and (busy or roll_told(d)):
+        print("HOSTS HERSTARTEN" + ("" if busy else ", gestopt" if any(h["st"] == "bad" for h in d["hosts"]) else ", klaar"))
         for h in d["hosts"]:
             count = f" {h['n']}/{h['of']}" if h["of"] and h["st"] in ("move", "back") else ""
             print(Said(f"  {h['name']:<18} {T(ROLL_TEXT[h['st']])}{count}" + (f": {T(h['msg'])}" if h.get("msg") else "")))

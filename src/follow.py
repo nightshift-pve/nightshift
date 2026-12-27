@@ -67,7 +67,6 @@ class Follow:
     def step(self):
         if home_node() or lock_held(cluster_node()) or self.unit and self.doer.state(self.unit)[0]:
             return
-        cfg = load_config()
         r = subprocess.run(["pvesh", "get", "/cluster/resources", "--type", "vm", "--output-format", "json"], capture_output=True, text=True, timeout=60)
         if r.returncode:
             return
@@ -76,6 +75,7 @@ class Follow:
         if lock_held(cluster_node()):           # started meanwhile: a machine may be off for a moment now
             return
         self.stopped(rows, live)
+        cfg = load_config()                     # last, so that what was just turned off really is off
         if self.ahead(cfg):
             return
         if cfg["follow_up"] and (todo := self.wanted(rows, live, cfg)):
@@ -179,7 +179,8 @@ class Follow:
             return False
         t = rd.current(st, now)
         for kind, begin in ((("test", t["test"]),) if t["test"] < t["begin"] and rd.members()["test"] else ()) + (("main", t["begin"]),):
-            tag, day = f"{t['month']}:{kind}", time.localtime(begin)
+            day = time.localtime(begin)
+            tag = f"{t['month']}:{kind}:{time.strftime('%m-%d', day)}"         # moved to another date: then again the day before that
             at = time.mktime((day.tm_year, day.tm_mon, day.tm_mday - 1, AHEAD_AT, 0, 0, 0, 0, -1))
             if at <= now < begin - 1800 and tag not in st["ahead"]:
                 round_state(lambda s: s.update(ahead=[*s["ahead"], tag][-8:]))
@@ -251,7 +252,7 @@ def obstacles(rows, rd, free, late, now):
     for kind, (one, many, bad, more) in heads.items():
         if L := out.get(kind):
             text = L[0][1] if len(L) == 1 and L[0][1] and kind not in ("off", "agent") else "; ".join(f"{n}: {x}" for n, x in L[:6]) if kind == "room" else more
-            need.append({"name": join_names([n for n, _ in L][:8]) + (" en meer" if len(L) > 8 else ""), "head": one if len(L) == 1 else many, "bad": bad, "text": text[:400], "n": len(L)})
+            need.append({"name": named([n for n, _ in L]), "head": one if len(L) == 1 else many, "bad": bad, "text": text[:400], "n": len(L)})
     return need
 
 
@@ -270,7 +271,11 @@ def ahead_mail(kind):
     count_up, hosts = sum(r["u"] for r in rows), sum(r["reboot"] for r in rows)
     lost = sum(a["n"] for a in hard)
     head = "Alles staat klaar voor morgen" if not hard else f"{count(lost, 'machine vraagt', 'machines vragen')} nog aandacht voor morgen"
+    stuck_ = cap(st["held"]) if st["held"] else "akkoord" if kind == "main" and rd.asks(st, t, now) else ""
     lead = f"{'De testgroep begint' if kind == 'test' else 'De patchronde begint'} {day_name(begin)} om {hhmm(begin)}." + (f" Naar verwachting klaar om {hhmm(ends)}." if n and ends else "")
+    if stuck_:           # whatever else is ready: without someone choosing nothing starts tomorrow
+        head = "De patchronde wacht op je akkoord" if stuck_ == "akkoord" else "De patchronde staat stil"
+        lead = "De testgroep is klaar. Zonder akkoord begint de rest niet." if stuck_ == "akkoord" else f"{stuck_}. Er wordt niets meer bijgewerkt tot jij kiest: opnieuw of toch door."
     inv = inventory()[1]
     nodes = {g["name"]: [] for g in inv if g["kind"] == "host"}
     look = {r["key"]: {"bad": "bad", "up": "ok", "ok": "same", "re": "same"}.get(r["s"], "skip") for r in rows}
@@ -280,7 +285,7 @@ def ahead_mail(kind):
     return {"cluster": cluster_name(), "title": round_title(t), "when": "de testgroep" if kind == "test" else f"weekend van {day_name(t['begin']).split(' ', 1)[1]}", "head": head, "lead": lead, "nodes": list(nodes.values()),
             "stats": [(n, "machine" if n == 1 else "machines", "gold"), (count_up, "update" if count_up == 1 else "updates", ""), (hosts, "wacht op herstart" if hosts == 1 else "wachten op herstart", ""),
                       (lost, "vraagt aandacht" if lost == 1 else "vragen aandacht", "bad") if hard else (0, "problemen", "ok")],
-            "steps": None, "why": "", "attention": need, "changes": [], "notes": [], "next": None, "url": web_url(), "bad": len(hard), "held": ""}
+            "steps": None, "why": "", "attention": need, "changes": [], "notes": [], "next": None, "url": web_url(), "bad": len(hard) + bool(stuck_), "held": ""}
 
 
 def cmd_ahead(argv):

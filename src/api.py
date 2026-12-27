@@ -137,7 +137,9 @@ def api_run(st, mine=None, rows=False):
     return out
 
 
-API_KEEPS = {"id", "name", "node", "tags", "by", "order", "type", "run", "version"}
+# Names the caller may see, and fields with fixed words: a machine called "linux" may not hide those
+API_KEEPS = {"id", "name", "names", "node", "tags", "by", "order", "type", "run", "version", "state", "os", "system", "result", "role", "action"}
+HOOK_MOST = float(os.environ.get("PVU_HOOKMOST", "30"))         # seconds for the whole message, however slowly the other side answers
 
 
 def api_clean(x, inv, mine):
@@ -772,6 +774,13 @@ def hook_send(k, event):
         body, t = json.dumps({"cluster": cluster_name(), **event}, ensure_ascii=False).encode(), str(int(time.time()))
         sign = hmac.new(k["sign"].encode(), t.encode() + b"." + body, hashlib.sha256).hexdigest()
         con = http.client.HTTPConnection(u.hostname, port, timeout=10)
+
+        def cut_off():
+            with contextlib.suppress(OSError, AttributeError):
+                con.sock.shutdown(socket.SHUT_RDWR)
+        late = threading.Timer(HOOK_MOST, cut_off)
+        late.daemon = True
+        late.start()
         try:
             for n, a in enumerate(there[:4], 1):
                 try:
@@ -789,6 +798,7 @@ def hook_send(k, event):
                 "Content-Type": "application/json", "User-Agent": "nightshift", "Nightshift-Event": event["type"], "Nightshift-Signature": f"t={t},v1={sign}"})
             code = con.getresponse().status
         finally:
+            late.cancel()
             con.close()
         return "" if 200 <= code < 300 else f"antwoord {code}"
     except ssl.SSLCertVerificationError:

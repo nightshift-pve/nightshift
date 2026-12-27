@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Nep-systemctl: start en stopt echt wat er in de units staat, en geeft de socket door zoals systemd dat doet.
+# Fake systemctl: really starts and stops what is in the units, and passes on the socket the way systemd does.
 import os,re,shlex,signal,socket,subprocess,sys,time
 d=os.environ["PVU_FAKE"]; U=os.environ["PVU_ETC"]+"/systemd/system/"; a=[x for x in sys.argv[1:] if not x.startswith("-")]; open(d+"/systemctl.log","a").write(" ".join(sys.argv[1:])+"\n")
 get=lambda u,k: re.search(f"^{k}=(.*)$",open(U+u).read(),re.M)[1]

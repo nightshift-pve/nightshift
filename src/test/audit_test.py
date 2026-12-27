@@ -107,12 +107,12 @@ def cd():
         return json.loads(f.read_text())["300"][1]=="local:iso/eigen.iso,media=cdrom"
     finally: M.agent_plan=plan0; f.unlink()
 t("guest agent a second time: its own CD is not forgotten",cd)
-stem=lambda tekst: M.votes_left(NS(run=lambda *a,**k:NS(rc=0,out=tekst,err="",error="")))
+stem=lambda tekst: M.votes_left(NS(run=lambda *a,**k:NS(rc=0,out=tekst,err="",error="")),"pve1")
 t("votes that cannot be read count as not safe",lambda: stem("") is False and stem("Total votes: 3\nQuorum: 2\n") and not stem("Total votes: 2\nQuorum: 2\n"))
 def terug():
     aan=[]; h={"name":"pve1","off":["1","2","3"],"moved":[["4","pve2"]],"n":0,"notes":[]}
     class R(M.Roll):
-        def __init__(z): z.d={"terug":True}
+        def __init__(z): z.d={"terug":True}; z.cl=NS(guests=[NS(key="1",name="m1")])
         def save(z,h=None,**k): h is not None and h.update(k)
         def log(z,x): pass
         def fresh(z,n): pass
@@ -121,7 +121,7 @@ def terug():
             if k=="1": raise M.Fail("m1 start niet")
             aan.append(k)
         def move(z,g,to): aan.append("terug"+g.key)
-    return fout(M,lambda: R().back(h),"m1 start niet meer") and aan==["2","3","terug4"] and h["off"]==["1"]
+    return fout(M,lambda: R().back(h),"m1 start niet meer") and aan==["2","3","terug4"] and h["off"]==["1"] and "m1 start niet" in h["notes"]
 t("one machine that does not start does not keep the others off",terug)
 def vlak():
     n=[]; h={"name":"pve1","st":"move","boot":"","asked":0,"notes":[],"off":[],"moved":[]}
@@ -187,5 +187,5 @@ def diensten():
 t("shielded services on an old library are seen, containers are not",diensten)
 t("own command that cannot be prepared does not count as succeeded",lambda: "rc=1" in sh(["own_cmd"],"W=/bestaat/niet; own_cmd ZXhpdCAw; echo rc=$?"))
 t("holding fails: do not update",lambda: "KLAAR failed kon niet vastzetten: nginx" in sh(["hold_on"],'locked_run(){ return 1; }; printf "#!/bin/sh\\n" >$R/bin/apt-mark; chmod +x $R/bin/apt-mark; PATH=$R/bin:$PATH; echo nginx >$W/hold; hold_on; echo TOCH') )
-t("releasing the hold fails: the list stays for next time",lambda: "BLIJFT" in sh(["hold_off"],'printf "#!/bin/sh\\n[ \\$1 = showhold ] && echo nginx\\nexit 1\\n" >$R/bin/apt-mark; chmod +x $R/bin/apt-mark; PATH=$R/bin:$PATH; echo nginx >$D/hold.mine; hold_off; [ -s $D/hold.mine ] && echo BLIJFT'))
+t("releasing the hold fails: the list stays for next time",lambda: "BLIJFT" in sh(["held_now","hold_off"],'printf "#!/bin/sh\\n[ \\$1 = showhold ] && echo nginx\\nexit 1\\n" >$R/bin/apt-mark; chmod +x $R/bin/apt-mark; PATH=$R/bin:$PATH; echo nginx >$D/hold.mine; hold_off; [ -s $D/hold.mine ] && echo BLIJFT'))
 print(f"{sum(uit)} passed {len(uit)-sum(uit)} failed"); "-k" in sys.argv or shutil.rmtree(T,ignore_errors=True); sys.stdout.flush(); os._exit(not all(uit))

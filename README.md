@@ -20,7 +20,7 @@ That gives you the command `nightshift`, a check every morning at 06:00 and a we
 ```bash
 nightshift check all            # look only, changes nothing
 nightshift run linux            # update every Linux guest
-nightshift run all --snapshot   # everything, with a snapshot first
+nightshift run all --snapshot   # every guest, with a snapshot first
 nightshift watch                # follow along; closing it does not stop the run
 ```
 
