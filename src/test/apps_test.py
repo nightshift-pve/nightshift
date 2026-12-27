@@ -71,6 +71,10 @@ def a3():
     r=cs("onbekend",ver=None); d=go(r,"check",X); t("no version to compare: once a week, not counted",d["appr"]=="demo||?|4|6144" and d["apn"]=="0" and "updates" in d["msg"] and "app" not in d["msg"],d)
     open(r+"/root/.demo","w").write(""); d=go(r,"apps"); t("looked with its own updater, change found in its mark",d["result"]=="ok" and d["updated"]=="1" and "demo||2.0|0" in rows(r,"pkd"),d)
     os.remove(r+"/root/.demo"); d=go(r,"check",X); t("and then a week of rest",d["appr"]=="",d)
+    LOST=lambda f,e="": SCRIPT.replace('echo 2.0 >$R/root/.demo;',f'if {f}; then echo "  x github: no connection after 3 attempts"; else echo 2.0 >$R/root/.demo; fi;'+e)
+    r=cs("kwijt",script=LOST("true")); d=go(r,"apps"); t("connection lost while the updater says all went well: failed, not 'skips this version'",d["result"]=="failed" and d["appwhy"]=="net" and d["appnet"]=="1" and d["appbad"]=="demo|v2.0" and not d.get("apphold") and "geen verbinding" in d["msg"] and not W(d,"slaat versie") and ver(r)=="1.0",d)
+    d=go(r,"apps","cure=net","same=1"); t("still away the second time: the same",d["result"]=="failed" and d["appnet"]=="1",d)
+    r=cs("toch",script=SCRIPT.replace('echo 2.0 >','echo "curl: (7) Failed to connect to mirror.example port 443, trying another"; echo 2.0 >')); d=go(r,"apps"); t("a hiccup on the way but updated all the same: fine",d["result"]=="ok" and ver(r)=="2.0",d)
     r=cs("slaatover",script=SCRIPT.replace('echo 2.0 >',"echo 1.0 >")); d=go(r,"apps"); t("updater skips this version: no fuss, remembered",d["result"]=="uptodate" and d["apphold"]=="demo|v2.0;" and W(d,"slaat versie v2.0 over"),d)
 def a4():
     r=cs("stuk",body="echo 'error: kapot'; false"); d=go(r,"apps"); t("updater fails: reason and version reported",d["result"]=="failed" and "kapot" in d["msg"] and d["appbad"]=="demo|v2.0" and d["appwhy"]=="other" and d["changed"]=="1",d)

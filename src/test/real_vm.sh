@@ -58,7 +58,11 @@ if [ "$what" = app ]; then
     printf "bash -c \"\$(curl -fsSL https://github.com/community-scripts/ProxmoxVE/raw/main/ct/gotify.sh)\"\n" >/usr/bin/update; chmod 755 /usr/bin/update; sleep 5; curl -fsS http://127.0.0.1/version' || { echo "FAIL  preparing"; exit 1; }
   echo; echo "--- check" && run check ok extras=apps
   printf '%s\n' "$out" | grep -q '^appr=gotify|' || { echo "FAIL  the new version was not seen"; exit 1; }
-  echo "--- app" && run apps ok "extras=apps only=gotify"
+  echo "--- app" && run apps "ok failed" "extras=apps only=gotify"
+  if [ "$result" = failed ]; then      # only a lost connection may happen here, and then the run tries again as well
+    printf '%s\n' "$out" | grep -q '^appnet=1$' || { echo "FAIL  the app was not updated"; exit 1; }
+    sleep 30; run apps ok "extras=apps only=gotify cure=net same=1"
+  fi
   sleep 5; now=$(vm 'cat /root/.gotify; systemctl is-active gotify; curl -fsS http://127.0.0.1/version'); echo "$now"
   case $now in 2.6.1*) echo "FAIL  still the old version"; exit 1 ;; *active*version*) ;; *) echo "FAIL  the app does not answer"; exit 1 ;; esac
   echo "--- check again" && run check ok extras=apps
