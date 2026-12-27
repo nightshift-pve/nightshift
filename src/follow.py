@@ -90,7 +90,7 @@ class Follow:
                 self.off.pop(k, None)
                 continue
             self.off[k] = self.off.get(k, 0) + 1
-            if self.off[k] == 2 and row["t"] != "staat uit" and "noupdate" not in row["tags"]:
+            if self.off[k] == 2 and not row.get("peek") and row["t"] != "staat uit" and "noupdate" not in row["tags"]:
                 power_note(k, True, "ok")
 
     def wanted(self, rows, live, cfg):

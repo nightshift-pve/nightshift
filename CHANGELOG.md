@@ -1,5 +1,22 @@
 # Changes
 
+## 5.35.0
+
+Much more joins in. Everything new is off until you choose it, so your schedules do what they did.
+
+New
+
+- **Apps.** What you installed with [community-scripts](https://github.com/community-scripts/ProxmoxVE) is updated with its own updater: `--extras apps`. Also Pi-hole, AdGuard Home, ioBroker, OctoPrint, Pterodactyl and UniFi. Always behind a snapshot of its own or a backup. If the app does not come back, Nightshift puts it back, takes away the cause and tries once more. A version that keeps failing is left alone for a week
+- **Fedora, Red Hat, Rocky, AlmaLinux, CentOS Stream, Oracle, Amazon Linux and Arch**
+- **FreeBSD**, packages and the system itself
+- **pfSense and OPNsense.** Always checked. Only updated with the setting `firewalls`, with the updater of the maker and never without a snapshot or backup
+- **Machines outside Proxmox**, such as a VPS or a Raspberry Pi, over SSH. Put them under `[external]` or on the settings page. There is no snapshot there, and Nightshift says so
+- **Debian 11 to 12 and 12 to 13** with `nightshift upgrade MACHINE` or from the menu of a machine. First it calculates whether it fits, without changing anything. Then a snapshot or backup, the upgrade, a restart and a check of services, ports and network. If it goes wrong, the snapshot comes back by itself
+- **Powered-off machines** can also be checked: on for a moment, then off again
+- **Schedules by the month:** on the 1st and 15th, on the last day, or every second Tuesday. In the web interface, the command and the API
+
+More in `nightshift help apps`, `help systems`, `help external` and `help upgrade`.
+
 ## 5.34.0
 
 Two steps that make Nightshift safer.

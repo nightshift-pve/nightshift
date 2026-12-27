@@ -292,3 +292,44 @@ kon niet vastzetten: {}, daarom is er niets bijgewerkt|could not hold: {}, so no
 te weinig ruimte: deze updates vragen ongeveer {} MB en er is {} MB vrij, niets bijgewerkt|not enough room: these updates need about {} MB and {} MB is free, nothing updated
 wacht op een vastgezet pakket: {}|waiting for a pinned package: {}
 Docker-project '{}': werkte voor de update al niet goed: {}|Docker project '{}': already did not work properly before the update: {}
+app {} gaat niet vanzelf: die werk je bij via de eigen interface|app {} does not go by itself: you update it through its own interface
+app {} gaat niet vanzelf: de updater stelt vragen, geef zelf 'update' in deze machine|app {} does not go by itself: the updater asks questions, run 'update' in this machine yourself
+app {}: de updater is niet op te halen bij community-scripts|app {}: the updater cannot be fetched from community-scripts
+app {} wacht: de schijf is voor meer dan 80% vol en dan weigert de updater, maak de schijf groter|app {} is waiting: the disk is more than 80% full and then the updater refuses, make the disk larger
+app {} heeft een nieuwe hoofdversie ({}), die stap doe je met de handleiding van de maker|app {} has a new major version ({}), take that step with the maker's guide
+app {} staat nog op {}: de updater slaat versie {} over|app {} is still at {}: the updater skips version {}
+nieuwe hoofdversie, kijk de app even na: {}|new major version, have a look at the app: {}
+er staat geen enkele repo aan, bij Red Hat komen die met subscription-manager register|not a single repo is enabled, on Red Hat they come with subscription-manager register
+dit systeem geeft niet door wat beveiliging is, daarom gaat alles mee|this system does not tell what is security, so everything comes along
+deze versie van FreeBSD krijgt binnenkort of nu al geen updates meer: ga naar een nieuwere|this version of FreeBSD gets no more updates soon or already: move to a newer one
+nog geen versie voor {}, deze repo blijft op {} staan: {}|no version for {} yet, this repo stays at {}: {}
+PHP {} is vervangen, maar hier staat hij nog: {}|PHP {} was replaced, but it is still mentioned here: {}
+PostgreSQL draait door op de oude versie, zet hem zelf over met pg_upgradecluster: {}|PostgreSQL keeps running on the old version, move it yourself with pg_upgradecluster: {}
+een repo-instelling is te bijzonder om vanzelf aan te passen: {}|a repo setting is too unusual to change by itself: {}
+de repo van Debian zelf is niet gevonden in de instellingen van apt|the repo of Debian itself was not found in the apt settings
+dit is geen Debian|this is not Debian
+voor deze versie van Debian is er geen upgrade|there is no upgrade for this version of Debian
+apt is niet compleet|apt is not complete
+Debian 13 bestaat niet meer voor 32 bits (i386)|Debian 13 no longer exists for 32 bits (i386)
+{} heeft een eigen handleiding voor een nieuwe hoofdversie|{} has its own guide for a new major version
+cPanel of Plesk bepaalt zelf op welke Debian het draait|cPanel or Plesk decides itself which Debian it runs on
+apt/dpkg is kapot, kies eerst Repareren|apt/dpkg is broken, choose Repair first
+pakketten staan vast en houden de upgrade tegen: {}|packages are pinned and hold back the upgrade: {}
+de instellingen houden software vast op deze machine: {}|the settings hold software on this machine: {}
+{} legt de oude versie van Debian vast|{} pins the old version of Debian
+apt kan de upgrade niet berekenen: {}|apt cannot calculate the upgrade: {}
+de repo van Debian {} geeft geen nieuw systeem|the repo of Debian {} does not offer a new system
+de upgrade zou verwijderen: {}|the upgrade would remove: {}
+te weinig ruimte: de upgrade vraagt ongeveer {} MB en er is {} MB vrij|not enough room: the upgrade needs about {} MB and {} MB is free
+te weinig ruimte op /boot ({} MB) voor een nieuwe kernel|not enough room on /boot ({} MB) for a new kernel
+te weinig ruimte: er is {} MB vrij|not enough room: {} MB is free
+niet alles van de oude versie is nog op te halen, dat houdt de upgrade niet tegen|not everything of the old version can still be fetched, that does not hold back the upgrade
+systemd-cryptsetup ontbreekt, zonder dat pakket gaat een versleutelde schijf niet open|systemd-cryptsetup is missing, without that package an encrypted disk does not open
+na de upgrade is dit nog steeds {}|after the upgrade this is still {}
+apps van community-scripts wachten: hun updater werkt hier ook bij wat vaststaat|apps from community-scripts are waiting: here their updater also updates what is held
+freebsd-update kan niet zien of er een nieuwe versie van het systeem is: {}|freebsd-update cannot see whether there is a new version of the system: {}
+{} geeft niet door wat beveiliging is, daarom is er met alleen beveiligingsupdates niets bijgewerkt|{} does not tell what is security, so with security updates only nothing was updated
+alleen beveiliging: niets bijgewerkt|security only: nothing updated
+de eigenaar van de map is niet te bepalen|the owner of the folder cannot be determined
+de upgrade naar {} is halverwege gestopt, start hem opnieuw om hem af te maken|the upgrade to {} stopped halfway, start it again to finish it
+de functies van community-scripts waren niet op te halen|the functions of community-scripts could not be fetched

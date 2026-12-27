@@ -31,7 +31,8 @@ for f in ("main.py","web.py","mail.py","round.py","haos.py","hosts.py","follow.p
 t("all texts of the command in English",n>500 and not over,"\n".join(map(str,over[:90])))
 mis=[]
 for f in ("agent.sh","agent.ps1"):
-    for x in re.findall(r'(?:warn|note|die|step|klaar|Write-Warn|Add-Warning|Write-Log|Set-Phase|return|Complete-Agent .\w+.)\s+"((?:[^"\\$`]|\\.|\$\w+|\$\{\w+\})*)"',open(B+"/"+f).read()):
+    for x in re.findall(r'(?:warn|note|die|step|klaar|Write-Warn|Add-Warning|Write-Log|Set-Phase|return|Complete-Agent .\w+.)\s+"((?:[^"\\$`]|\\.|\$\w+|\$\{\w+\})*)"|UPWHY="([^"]+)"',open(B+"/"+f).read()):
+        x=x[0] or re.sub(r"\$\([^\n]*|\$\{p#","X7",x[1])
         z=re.sub(r"\$\{?\w+\}?","X7",x)
         if nl(V(z)): mis.append((f,z,V(z)))
 t("messages from the machines in English",not mis,"\n".join(map(str,mis[:12])))

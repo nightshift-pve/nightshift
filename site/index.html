@@ -42,7 +42,7 @@
   </div></div>
   <div class="step" style="--h:170"><div class="card">
     <h2>It looks before it touches anything.</h2>
-    <p>Every guest on every node is found by itself: Debian, Ubuntu, Alpine, Windows, Home Assistant. Amber windows have updates waiting.</p>
+    <p>Every guest on every node is found by itself: Linux, Windows, FreeBSD, Home Assistant. Amber windows have updates waiting.</p>
   </div></div>
   <div class="step" style="--h:140"><div class="card">
     <h2>A way back, if you want one.</h2>
@@ -90,10 +90,13 @@
 <section id="covers" class="band">
   <h2>What it looks after</h2>
   <ul class="rows">
-    <li class="glow"><h3>Linux</h3><p>Debian, Ubuntu and Alpine, in containers and VMs. It cleans up, spots services running on old libraries, and warns about versions that no longer get updates.</p></li>
+    <li class="glow"><h3>Linux and BSD</h3><p>Debian, Ubuntu, Alpine, Fedora, Red Hat, Rocky, Arch and FreeBSD, in containers and VMs. It cleans up, spots services running on old libraries, and warns about versions that no longer get updates.</p></li>
     <li class="glow"><h3>Windows</h3><p>From Microsoft directly or through your WSUS server. A failed update is read, repaired step by step and tried again.</p></li>
     <li class="glow"><h3>Docker</h3><p>Only the containers with a new image are renewed. If the new version doesn’t start, the previous one comes back.</p></li>
     <li class="glow"><h3>Home Assistant</h3><p>Core, OS and add-ons, from the same screen as everything else.</p></li>
+    <li class="glow"><h3>Apps</h3><p>What you installed with <a href="https://github.com/community-scripts/ProxmoxVE">community-scripts</a>, plus Pi-hole, AdGuard Home, UniFi and more. Always a snapshot or backup first, and back if the app doesn’t return.</p></li>
+    <li class="glow"><h3>The next Debian</h3><p>From 11 to 12, and from 12 to 13. Calculated first, checked afterwards, and put back by itself when it goes wrong.</p></li>
+    <li class="glow"><h3>Beyond the cluster</h3><p>A VPS or a Raspberry Pi joins in over SSH. pfSense and OPNsense are watched, and updated if you allow it.</p></li>
     <li class="glow"><h3>Proxmox hosts</h3><p>Updated, then restarted one at a time while their machines run elsewhere.</p></li>
     <li class="glow"><h3>Your other tools</h3><p>Reports by mail, Teams, Slack, Discord, Mattermost, ntfy or webhook. Status in Checkmk. An API with a key per program.</p></li>
   </ul>

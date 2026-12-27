@@ -1212,3 +1212,34 @@ Van wie|Owner
 Zelf overnemen|Take over
 Sleutel overnemen?|Take over key?
 Sleutel overgenomen|Key taken over
+Naar nieuwe Debian|To a newer Debian
+Buiten Proxmox|Outside Proxmox
+Buiten Proxmox, via SSH|Outside Proxmox, over SSH
+Via SSH, zonder vangnet|Over SSH, without a safety net
+Apps|Apps
+Apps ook|Apps too
+Apps zijn die van community-scripts, met hun eigen updater|Apps are those from community-scripts, with their own updater
+van community-scripts, met hun eigen updater|from community-scripts, with their own updater
+pfSense en OPNsense|pfSense and OPNsense
+een firewall herstart daarna altijd, de verbinding valt dan even weg|a firewall always restarts afterwards, the connection drops for a moment
+Andere Linux-machines, een VPS of een Raspberry Pi. Een snapshot of backup vooraf kan daar niet.|Other Linux machines, a VPS or a Raspberry Pi. A snapshot or backup beforehand is not possible there.
+naam = gebruiker@adres, één per regel|name = user@address, one per line
+. Gebruik naam = gebruiker@adres|. Use name = user@address
+Uitgezette machines ook controleren|Check powered-off machines too
+eerste|first
+tweede|second
+derde|third
+vierde|fourth
+laatste|last
+Dag|Day
+en de laatste dag|and the last day
+Laatste dag van de maand|Last day of the month
+van de maand|of the month
+Elke week|Every week
+Per maand|Per month
+Op datum|On a date
+Laatste dag|Last day
+Een maand zonder die dag wordt overgeslagen.|A month without that day is skipped.
+Deze machine staat buiten Proxmox: er is geen snapshot of backup om naar terug te gaan.|This machine is outside Proxmox: there is no snapshot or backup to go back to.
+Eerst wordt nagerekend of het past, zonder iets te veranderen. Daarna komt er een snapshot, of een backup als dat niet kan. De machine herstart, en gaat het mis dan komt de snapshot vanzelf terug. Reken op een half uur.|First it is worked out whether it fits, without changing anything. Then a snapshot is made, or a backup if that is not possible. The machine restarts, and if it goes wrong the snapshot is put back by itself. Allow half an hour.
+Upgraden|Upgrade

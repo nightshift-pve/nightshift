@@ -64,7 +64,8 @@ jobs:
       fail-fast: false
       matrix:
         # Old images on purpose, so there is something to update
-        image: ['debian:11', 'debian:12.5', 'debian:13.0', 'ubuntu:jammy-20240427', 'ubuntu:noble-20240605', 'alpine:3.20.0', 'alpine:3.22.0', 'alpine:latest']
+        image: ['debian:11', 'debian:12.5', 'debian:13.0', 'ubuntu:jammy-20240427', 'ubuntu:noble-20240605', 'alpine:3.20.0', 'alpine:3.22.0', 'alpine:latest',
+                'fedora:43', 'fedora:45', 'rockylinux:8.8', 'rockylinux:9.3', 'almalinux:10.2-20260902', 'quay.io/centos/centos:stream10', 'archlinux:base-20260906.0.587075', 'archlinux:latest']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -73,6 +74,74 @@ jobs:
         env:
           IMAGE: ${{ matrix.image }}
         run: docker run --rm -v "$PWD/src:/src:ro" "$IMAGE" sh /src/test/real_linux.sh
+
+  freebsd:
+    name: Real FreeBSD ${{ matrix.version }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['14.4', '15.1']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check, update and check again in a real virtual machine
+        env:
+          VERSION: ${{ matrix.version }}
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q qemu-system-x86 qemu-utils genisoimage >/dev/null
+          sudo chmod 666 /dev/kvm
+          curl -sfL --retry 3 "https://download.freebsd.org/releases/VM-IMAGES/$VERSION-RELEASE/amd64/Latest/FreeBSD-$VERSION-RELEASE-amd64-BASIC-CLOUDINIT-ufs.qcow2.xz" | xz -d >disk.qcow2
+          bash src/test/real_vm.sh disk.qcow2
+
+  upgrade:
+    name: Next Debian from ${{ matrix.image }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['debian:11', 'debian:12']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: To the next Debian and check again
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: docker run --rm -v "$PWD/src:/src:ro" "$IMAGE" sh /src/test/real_upgrade.sh
+
+  upgrade-vm:
+    name: Next Debian in a real virtual machine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: From Debian 12 to 13, with a restart
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q qemu-system-x86 qemu-utils genisoimage >/dev/null
+          sudo chmod 666 /dev/kvm
+          curl -sfLo disk.qcow2 --retry 3 https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-genericcloud-amd64.qcow2
+          bash src/test/real_vm.sh disk.qcow2 upgrade
+
+  app-vm:
+    name: Real app in a real virtual machine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: An app from community-scripts, updated by its own updater
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q qemu-system-x86 qemu-utils genisoimage >/dev/null
+          sudo chmod 666 /dev/kvm
+          curl -sfLo disk.qcow2 --retry 3 https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2
+          bash src/test/real_vm.sh disk.qcow2 app
 
   windows:
     name: Real ${{ matrix.os }}

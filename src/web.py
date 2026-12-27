@@ -85,6 +85,16 @@ def host_load():
     return out
 
 
+def outsiders():
+    """{name: address} of the machines outside Proxmox. A mistake in the settings is reported elsewhere, the list just goes on without them."""
+    out = {}
+    for path in config_files():
+        with contextlib.suppress(OSError, ValueError):
+            d = toml(path.read_text()).get("external")
+            out.update({k: v for k, v in d.items() if outside(v)} if isinstance(d, dict) else {})
+    return out
+
+
 def inventory():
     """All guests and nodes according to /etc/pve, without templates."""
     try:
@@ -114,8 +124,11 @@ def inventory():
                         "times": snap_times(text),
                         "rawtags": [t for t in re.split(r"[;, ]+", conf.get("tags", "")) if t],
                         "tags": [t for t in re.split(r"[;, ]+", conf.get("tags", "").lower()) if t]})
+    for name, text in outsiders().items():
+        tags = outside(text)[3]
+        out.append({"key": f"ext:{name}", "id": None, "kind": "ext", "node": "", "name": name, "os": "linux", "ost": "", "snap": None, "snaps": [], "times": {}, "rawtags": tags, "tags": tags})
     Lang.names = frozenset(g["name"] for g in out)
-    return me, sorted(out, key=lambda g: (g["kind"] == "host", g["id"] or 0, g["name"]))
+    return me, sorted(out, key=lambda g: (g["kind"] == "host", g["kind"] == "ext", g["id"] or 0, g["name"]))
 
 
 JOB_OLD = {"kind": "", "node": "", "pct": None, "result": None, "msg": "", "net": "", "warnings": [], "updated": 0,
@@ -193,7 +206,9 @@ def running(st):
 
 
 def mode_of(st, j):
-    """After setting up the guest agent the machine was looked at right away: that counts as a check."""
+    """After setting up the guest agent the machine was looked at right away: that counts as a check. A new major version is an update as well."""
+    if st["mode"] == "upgrade" and j["result"] != "skipped":
+        return "run"
     return "check" if st["mode"] == "run" and j.get("look") or st["mode"] == "agent" and (j.get("look") or j["result"] == "skipped" and j["msg"].startswith(("guest agent", "staat uit"))) else st["mode"]
 
 
@@ -584,7 +599,7 @@ def cmd_switch(argv):
     p.add_argument("how", choices=("on", "off", "restart"))
     p.add_argument("targets", nargs="+")
     a = p.parse_args(argv)
-    names = {t.key: t.name for t in Cluster(load_config()).select(a.targets, []) if t.kind != "host"}
+    names = {t.key: t.name for t in Cluster(load_config()).select(a.targets, []) if t.kind not in ("host", "ext")}
     if not names:
         raise Usage("geen machine die hierbij past, er is niets gedaan")
     if why := power_blocked(names, inventory()[1]):
@@ -609,6 +624,8 @@ def machines(runs):
             m = seen.get(g["key"], {})
             old = "look" in m and (m["look"][0]["end"] or m["look"][1]["start"]) < back.get(g["key"], 0)
             rows.append(standing(g, {k: m.get(k) for k in ("backup", "sys")} if old else m))
+            if "look" in m and not old and m["look"][1]["mode"] == "check" and m["look"][0].get("booted"):
+                rows[-1]["peek"] = True         # was only on for the check: being off again says nothing new
             if old and rows[-1]["s"] == "new":
                 rows[-1]["t"] = "teruggezet, controleer opnieuw"
             if g["key"] in keep:
@@ -679,7 +696,7 @@ def services(c, r, now):
                     ("1 update" if n == 1 else f"{n} updates") + " beschikbaar" if n else "up-to-date"))
     if r["s"] not in ("no", "new"):
         out.append((int(r["reboot"] and c["reboot"]), "Herstart", "-", "herstart nodig" if r["reboot"] else "niet nodig"))
-    if r["backup"] is not None and r["kind"] != "host":
+    if r["backup"] is not None and r["kind"] not in ("host", "ext"):
         age = now - r["backup"]
         state = 2 if not r["backup"] else int(age > duration(c["backup"]))
         out.append((state, "Backup", f"backup_age={age:.0f}" if r["backup"] else "-",
@@ -1137,7 +1154,7 @@ class Gate:
             out["cfg"] = {k: cfg[k] for k in ("parallel", "parallel_check", "max_failures")}
             # Already on in the settings, so it applies to every run
             out["cfg"]["test_days"] = cfg["test_days"]
-            out["cfg"]["always"] = [k for k in ("snapshot", "backup_first", "auto_rollback", "start_stopped", "extras") if cfg[k]] + ["security"] * cfg["security_only"] + (["docker"] if "docker" in cfg["extras"] else []) + (
+            out["cfg"]["always"] = [k for k in ("snapshot", "backup_first", "auto_rollback", "start_stopped") if cfg[k]] + ["extras"] * bool(set(EXTRAS) & set(cfg["extras"])) + [APPS] * (APPS in cfg["extras"]) + ["security"] * cfg["security_only"] + (["docker"] if "docker" in cfg["extras"] else []) + (
                 ["reboot"] if cfg["reboot"] == "if-needed" else [])
             out["round"] = round_brief(cfg)
             out["cfg"]["fresh"], out["pause"] = duration(cfg["backup_max_age"]), cfg["pause"]
@@ -1232,7 +1249,7 @@ class Gate:
             for k in [k for k, v in out[name].items() if k not in DEFAULTS or type(v) is not type(DEFAULTS[k])]:       # otherwise the page cannot even show it
                 del out[name][k]
                 out["wrong"] = f"{path}: " + (T(f"'{k}' heeft het verkeerde type") if k in DEFAULTS else T(f"onbekende instelling '{k}'"))
-            for k in ("notify", "ssh", "before", "after", "mail"):     # this may contain secrets and addresses
+            for k in ("notify", "ssh", "external", "before", "after", "mail"):     # this may contain secrets and addresses
                 if role < 3 and out[name].get(k):
                     out[name][k] = T("alleen zichtbaar voor beheer")
             if role < 3 and isinstance(out[name].get("machines"), dict):
@@ -1422,8 +1439,55 @@ def plan_files(n, own=NEW):
     return name, base / f"{name}.service", base / f"{name}.timer"
 
 
+def cal_lines(days, at, dates=(), nth=()):
+    """What systemd has to know. dates: days of the month, -1 is the last one. nth: only the first, second... of those weekdays in a month, -1 is the last."""
+    if dates:
+        some = ",".join(f"{d:02d}" for d in sorted(dates) if d > 0)
+        return [f"*-*-{some} {at}"] * bool(some) + [f"*-*~01 {at}"] * (-1 in dates)
+    week = "" if len(set(days)) == 7 else ",".join(DAYS[d] for d in sorted(set(days))) + " "
+    if nth:
+        some = ",".join(f"{7 * n - 6:02d}..{7 * n:02d}" for n in sorted(nth) if n > 0)
+        return [f"{week}*-*-{some} {at}"] * bool(some) + [f"{week}*-*~07/1 {at}"] * (-1 in nth)
+    return [f"{week}*-*-* {at}" if week else at]
+
+
+def cal_read(text):
+    """The same the other way around: {days, time, dates, nth}. An error if someone wrote something else there."""
+    out = {"days": list(range(7)), "time": "", "dates": [], "nth": []}
+    lines = re.findall(r"^OnCalendar=(.*)$", text, re.M)
+    for line in lines:
+        week, days, at = re.fullmatch(r"(?:([A-Za-z,]+) )?(?:(\S+) )?(\d\d:\d\d)", line).groups()
+        out["time"] = at
+        if week:
+            out["days"] = [DAYS.index(d) for d in week.split(",")]
+        if days == "*-*~01":
+            out["dates"].append(-1)
+        elif days == "*-*~07/1":
+            out["nth"].append(-1)
+        elif days and ".." in days:
+            out["nth"] += [int(x.split("..")[1]) // 7 for x in days[4:].split(",")]
+        elif days and days != "*-*-*":
+            out["dates"] += [int(x) for x in days[4:].split(",")]
+    if not lines or sorted(cal_lines(out["days"], out["time"], out["dates"], out["nth"])) != sorted(x.replace(" *-*-* ", " ") if x.startswith("*") else x for x in lines) and not (
+            len(lines) == 1 and lines[0] == f"*-*-* {out['time']}"):
+        raise ValueError(text)
+    return out
+
+
+def cal_text(p):
+    """In words: when this schedule runs."""
+    if p.get("dates"):
+        some = [str(d) for d in sorted(p["dates"]) if d > 0]
+        return (f"dag {join_names(some)} van de maand" if some else "") + (" en de laatste dag" if some and -1 in p["dates"] else "de laatste dag van de maand" if -1 in p["dates"] else "")
+    days = "elke dag" if len(set(p["days"])) == 7 else ", ".join(DAGEN_VOL[d] for d in sorted(set(p["days"])))
+    return f"{join_names([NTH[n] for n in sorted(p['nth'], key=lambda n: n % 9)])} {days} van de maand" if p.get("nth") else days
+
+
+NTH = {1: "eerste", 2: "tweede", 3: "derde", 4: "vierde", -1: "laatste"}
+
+
 def read_plans(own=NEW):
-    """[{id, on, days, time, argv, spec}]; spec is None if the schedule cannot be expressed in choices."""
+    """[{id, on, days, time, dates, nth, argv, spec}]; spec is None if the schedule cannot be expressed in choices."""
     out = []
     for tim in (ETC / "systemd/system").glob(f"{own}*.timer"):
         m = re.fullmatch(own + r"(?:-plan-(\d{1,3}))?", tim.stem)
@@ -1432,14 +1496,13 @@ def read_plans(own=NEW):
         n = int(m[1] or 0)
         try:
             cmd = re.search(r"^ExecStart=(.*)$", plan_files(n, own)[1].read_text(), re.M)[1]
-            at = re.search(r"^OnCalendar=(?:([A-Za-z,]+) )?(?:\*-\*-\* )?(\d\d:\d\d)$", tim.read_text(), re.M)
+            at = cal_read(tim.read_text())
             words = shlex.split(cmd.replace("%%", "%").replace("$$", "$"))[1:]
             argv = (words[1:] if words[0] == "-I" else words)[1:]
-            days = [DAYS.index(d) for d in at[1].split(",")] if at[1] else list(range(7))
-        except (OSError, TypeError, ValueError, IndexError):
+        except (OSError, TypeError, ValueError, IndexError, AttributeError):
             continue
         out.append({"id": n, "on": os.path.lexists(ETC / f"systemd/system/timers.target.wants/{tim.name}"),
-                    "days": days, "time": at[2], "argv": argv, "spec": spec_from(argv)})
+                    **at, "argv": argv, "spec": spec_from(argv)})
     return sorted(out, key=lambda p: p["id"])
 
 
@@ -1454,15 +1517,15 @@ def odd_timers(own=NEW):
     return out
 
 
-def write_plan(n, days, at, argv, on=True):
+def write_plan(n, days, at, argv, on=True, dates=(), nth=()):
     PLAN_OFF.unlink(missing_ok=True)
     name, svc, tim = plan_files(n)
     me = safe_script(public=False)
     args = " ".join(shlex.quote(x).replace("%", "%%").replace("$", "$$") for x in argv)
-    when_ = at if len(set(days)) == 7 else f"{','.join(DAYS[d] for d in sorted(set(days)))} *-*-* {at}"
+    when_ = "\n".join(f"OnCalendar={x}" for x in cal_lines(days, at, dates, nth))
     svc.write_text("[Unit]\nDescription=nightshift\nWants=network-online.target\nAfter=network-online.target pve-guests.service\n\n"
                    f"[Service]\nType=oneshot\nExecStart={sys.executable} -I {me} {args}\n")
-    tim.write_text(f"[Unit]\nDescription=nightshift\n\n[Timer]\nOnCalendar={when_}\n\n[Install]\nWantedBy=timers.target\n")
+    tim.write_text(f"[Unit]\nDescription=nightshift\n\n[Timer]\n{when_}\n\n[Install]\nWantedBy=timers.target\n")
     subprocess.run(["systemctl", "daemon-reload"], check=True)
     if on:
         subprocess.run(["systemctl", "enable", "--quiet", f"{name}.timer"], check=True)
@@ -1486,6 +1549,21 @@ def no_plans():
         PLAN_OFF.touch(mode=0o600)
 
 
+def moments(text):
+    """mon,thu: every week. 1,15,last: days of the month. 2-tue or last-sun: which one of the month."""
+    parts, week = text.lower().split(","), {d.lower(): i for i, d in enumerate(DAYS)}
+    if all(x in week for x in parts):
+        return {"days": sorted({week[x] for x in parts}), "dates": [], "nth": []}
+    if all(x == "last" or x.isdigit() and 1 <= int(x) <= 31 for x in parts):
+        return {"days": list(range(7)), "dates": sorted({-1 if x == "last" else int(x) for x in parts}), "nth": []}
+    got = [re.fullmatch(r"([1-4]|last)-([a-z]{3})", x) for x in parts]
+    if all(m and m[2] in week for m in got):
+        days, nth = {week[m[2]] for m in got}, {-1 if m[1] == "last" else int(m[1]) for m in got}
+        if len(got) == len(days) * len(nth):        # 1-mon,3-tue would become four moments
+            return {"days": sorted(days), "dates": [], "nth": sorted(nth)}
+    return None
+
+
 def cmd_timer(argv):
     plans, odd = read_plans(), odd_timers()
     if not argv:
@@ -1494,7 +1572,7 @@ def cmd_timer(argv):
         if not plans and not odd:
             print("Geen planning ingesteld. Instellen: nightshift timer 06:00 run all")
         for p in plans:
-            days = T("elke dag") if len(p["days"]) == 7 else " ".join(T(DAGEN[d]) for d in p["days"])
+            days = T(cal_text(p)) if p["dates"] or p["nth"] or len(p["days"]) == 7 else " ".join(T(DAGEN[d]) for d in p["days"])
             print(f"  {p['time']}  {days:<21} {'' if p['on'] else '(uit) '}nightshift {shlex.join(p['argv'])}")
         return 0
     if argv == ["off"]:
@@ -1504,14 +1582,18 @@ def cmd_timer(argv):
         n = len(plans) + len(odd)
         print("Planning uitgezet." if n < 2 else f"Planning uitgezet, {n} schema's verwijderd.")
         return 0
-    if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", argv[0]) or len(argv) < 3 or argv[1] not in ("run", "check", "reboot"):
-        raise Usage("gebruik: nightshift timer 06:00 run all")
+    at, argv, moment = argv[0], argv[1:], {"days": list(range(7)), "dates": [], "nth": []}
+    if argv and argv[0] not in ("run", "check", "reboot"):
+        moment = moments(argv.pop(0))
+    if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", at) or len(argv) < 2 or argv[0] not in ("run", "check", "reboot") or not moment:
+        raise Usage("gebruik: nightshift timer 06:00 run all, of met dagen ertussen: mon,thu of 1,15,last of 2-tue")
+    argv = [at, *argv]
     cmd_run(argv[1], argv[2:], proof=True)        # report a mistake now, not tonight
     # The same command gets a new time, another one is added: so the daily check stays
     same = next((p["id"] for p in plans if p["argv"] == argv[1:]), None)
     used = {p["id"] for p in plans} | set(odd)
-    write_plan(same if same is not None else next(i for i in range(1000) if i not in used), range(7), argv[0], argv[1:])
-    print(f"Ingesteld: elke dag om {argv[0]} 'nightshift {' '.join(argv[1:])}' vanaf deze node.")
+    write_plan(same if same is not None else next(i for i in range(1000) if i not in used), moment["days"], at, argv[1:], True, moment["dates"], moment["nth"])
+    print(f"Ingesteld: {cal_text(moment)} om {at} 'nightshift {' '.join(argv[1:])}' vanaf deze node.")
     return 0
 
 
@@ -1527,9 +1609,9 @@ def paused(cfg):
 
 # ------------------------------------------------------------------ tasks from the web interface
 # A task is always a choice from fixed possibilities (spec), never a command or free text.
-SPEC_ACTS = ("check", "run", "reboot", "repair", "remove", "agent")
+SPEC_ACTS = ("check", "run", "reboot", "repair", "remove", "agent", "upgrade")
 SPEC_FLAGS = {"snapshot": "--snapshot", "backup_first": "--backup", "reboot": "--reboot", "with_backup": "--with-backup",
-              "security": "--security-only", "auto_rollback": "--auto-rollback", "start_stopped": "--start-stopped", "extras": "--extras", "docker": "--extras", "now": "--restart", "rest_now": "--rest-now", "backup_always": "--backup-always"}
+              "security": "--security-only", "auto_rollback": "--auto-rollback", "start_stopped": "--start-stopped", "extras": "--extras", "docker": "--extras", "apps": "--extras", "now": "--restart", "rest_now": "--rest-now", "backup_always": "--backup-always"}
 SPEC_OS = {"linux": "Linux", "windows": "Windows", "host": "Proxmox-hosts"}
 
 
@@ -1545,7 +1627,9 @@ def clean_spec(q, inv, acts=SPEC_ACTS):
             "os": names(q.get("os") or [], SPEC_OS), "nodes": names(q.get("nodes") or [], {g["name"] for g in inv if g["kind"] == "host"})}
     # added (restart: also when not needed) and removed; the group itself stays a group, so the test group keeps applying
     spec["also"], spec["skip"] = (names(q.get(w) or [], {g["key"] for g in inv}) for w in ("also", "skip"))
-    spec["flags"] = names(q.get("flags") or [], SPEC_FLAGS) if spec["act"] in ("run", "repair", "agent") else []
+    spec["flags"] = names(q.get("flags") or [], SPEC_FLAGS) if spec["act"] in ("run", "repair", "agent", "check") else []
+    if spec["act"] == "check":      # looking changes nothing, so the rest means nothing there
+        spec["flags"] = [f for f in spec["flags"] if f in ("start_stopped", "apps")]
     if (spec["act"] == "agent") != ("now" in spec["flags"]) and spec["flags"]:
         raise Deny("ongeldige opdracht", 400)
     if spec["act"] == "repair":
@@ -1586,6 +1670,8 @@ def clean_spec(q, inv, acts=SPEC_ACTS):
         raise Deny("dit gaat niet bij Proxmox-hosts", 400)
     if spec["act"] == "remove" and not spec["remove"]:
         raise Deny("kies eerst wat er weg moet", 400)
+    if spec["act"] == "upgrade" and (not spec["pick"] or spec["also"] or any(g["kind"] not in ("lxc", "vm") for g in inv if g["key"] in spec["pick"])):
+        raise Deny("een nieuwe hoofdversie kan alleen bij machines van Proxmox die je zelf kiest", 400)
     return spec
 
 
@@ -1609,9 +1695,8 @@ def spec_argv(spec):
     argv = [spec["act"], *([",".join(spec["remove"])] if spec["act"] == "remove" else []), *words]
     argv += ["--also", *also] if also and spec["act"] == "reboot" else []
     argv += ["--not", *no] if no else []
-    for f in spec["flags"]:
-        if not (f == "docker" and "extras" in spec["flags"]):
-            argv += [SPEC_FLAGS[f], *({"extras": ["all"], "docker": ["docker"]}.get(f, []))]
+    more = ["all" if f == "extras" else f for f in ("extras", "docker", "apps") if f in spec["flags"] and not (f == "docker" and "extras" in spec["flags"])]
+    argv += [SPEC_FLAGS[f] for f in spec["flags"] if SPEC_FLAGS[f] != "--extras"] + (["--extras", ",".join(more)] if more else [])
     if spec.get("rest"):
         here = [x.replace("|", ":", 1) for x in spec["rest"] if x.split("|")[0] in spec["pick"]]
         argv += ["--containers", *here]
@@ -1637,7 +1722,7 @@ def spec_from(argv):
         spec = {"act": argv[0], "pick": [], "nodes": nodes, "remove": (getattr(a, "remove", None) or "").split(",") if getattr(
                     a, "remove", None) else [], "parallel": a.parallel, "until": a.until,
                 "os": [o for o in SPEC_OS if o in guests or o == "host" and any(x.startswith("host") for x in t)],
-                "flags": [f for f in SPEC_FLAGS if argv[0] == "run" and (a.extras == {"extras": "all", "docker": "docker"}[f] if f in ("extras", "docker") else getattr(a, f, False))]}
+                "flags": [f for f in SPEC_FLAGS if argv[0] in ("run", "check") and (({"extras": "all"}.get(f, f) in (a.extras or "").split(",")) if SPEC_FLAGS[f] == "--extras" else getattr(a, f, False))]}
         same = lambda v: {k: sorted(x) if isinstance(x, list) else x for k, x in vars(v).items()}
         back = run_parser(argv[0]).parse_intermixed_args(spec_argv(spec)[1:])
         return spec if same(back) == same(a) else None
@@ -1781,8 +1866,26 @@ def touches_commands(new, old):
         "machines" in new and own(new["machines"]) != own(old.get("machines")))
 
 
+EXT_TAGS = threading.Lock()
+
+
 def set_tags(g, tags):
     """Sets the tags of a machine in Proxmox. Returns the error message, or nothing if it went well."""
+    if g["kind"] == "ext":      # there they are behind the address, in the settings
+        with EXT_TAGS:
+            for path in reversed(config_files()):
+                try:
+                    old = path.read_text()
+                    d = toml(old).get("external") or {}
+                    if g["name"] in d:
+                        text = d[g["name"]].split()[0]
+                        write_atomic(path, toml_edit(old, {"external": {**d, g["name"]: " ".join([text, *tags])}}))
+                        return ""
+                except FileNotFoundError:
+                    continue
+                except (OSError, ValueError) as e:
+                    return str(e)
+        return "onbekende fout"
     r = subprocess.run(["pvesh", "set", f"/nodes/{g['node']}/{'lxc' if g['kind'] == 'lxc' else 'qemu'}/{g['key']}/config",
                         *(["--tags", ";".join(tags)] if tags else ["--delete", "tags"])], capture_output=True, text=True, timeout=60)
     return r.stderr.strip()[:200] or "onbekende fout" if r.returncode else ""
@@ -2083,7 +2186,7 @@ class Doer:
                 "audit": "run geforceerd gestopt" if force else "run gestopt"}
 
     def do_rollback(self, q, user, inv):
-        g = next((g for g in inv if g["key"] == q.get("key") and g["kind"] != "host"), None)
+        g = next((g for g in inv if g["key"] == q.get("key") and g["kind"] not in ("host", "ext")), None)
         if not g:
             raise Deny("deze machine bestaat niet meer", 404)
         if q.get("backup") is True:
@@ -2099,7 +2202,7 @@ class Doer:
 
     def do_power(self, q, user, inv):
         keys, again, off, hard = q.get("keys"), q.get("doe") == "opnieuw", q.get("doe") in ("uit", "opnieuw"), q.get("hard") is True
-        here = {g["key"]: g for g in inv if g["kind"] != "host"}
+        here = {g["key"]: g for g in inv if g["kind"] not in ("host", "ext")}
         if q.get("doe") not in ("aan", "uit", "opnieuw") or not isinstance(keys, list) or not keys or not all(isinstance(k, str) and k in here for k in keys):
             raise Deny("die machines bestaan niet meer", 400)
         keys = list(dict.fromkeys(keys))
@@ -2195,6 +2298,11 @@ class Doer:
             raise Deny("kies minstens één dag", 400)
         if not isinstance(at, str) or not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", at):
             raise Deny("vul een tijd in", 400)
+        dates, nth = q.get("dates") or [], q.get("nth") or []
+        if any(not isinstance(x, list) or any(type(d) is not int or d not in ok for d in x) for x, ok in ((dates, {-1, *range(1, 32)}), (nth, {-1, 1, 2, 3, 4}))) or dates and nth:
+            raise Deny("kies minstens één dag", 400)
+        dates, nth = sorted(set(dates)), sorted(set(nth))
+        days = list(range(7)) if dates else days
         with self.lock:
             plans = {p["id"]: p for p in read_plans()}
             if n is not None and (type(n) is not int or n not in plans):
@@ -2210,8 +2318,8 @@ class Doer:
                 n = next((i for i in range(1, 100) if i not in plans and not plan_files(i)[2].exists()), None)
                 if n is None:
                     raise Deny("er zijn al te veel schema's", 400)
-            write_plan(n, days, at, argv, on)
-        return {"audit": f"planning {'bewaard' if on else 'uitgezet'}: {'elke dag' if len(set(days)) == 7 else ', '.join(DAGEN_VOL[d] for d in sorted(set(days)))} · {at} · {label}"}
+            write_plan(n, days, at, argv, on, dates, nth)
+        return {"audit": f"planning {'bewaard' if on else 'uitgezet'}: {cal_text({'days': days, 'dates': dates, 'nth': nth})} · {at} · {label}"}
 
     def do_plandel(self, q, user, inv):
         p = next((p for p in read_plans() if type(q.get("id")) is int and p["id"] == q["id"]), None)
@@ -2374,7 +2482,7 @@ class Doer:
             return {"code": 500, "error": f"mislukt: {type(e).__name__}, zie: journalctl -u nightshift-do"}
 
 
-SPEC_DO = {"check": "controleren", "run": "bijwerken", "reboot": "herstarten", "repair": "repareren", "remove": "software verwijderen", "agent": "guest agent regelen"}
+SPEC_DO = {"check": "controleren", "run": "bijwerken", "reboot": "herstarten", "repair": "repareren", "remove": "software verwijderen", "agent": "guest agent regelen", "upgrade": "naar een nieuwe hoofdversie"}
 
 
 def serve_unix(path, answer, uids=None, gid=None, size=65536, loops=()):
@@ -3095,7 +3203,7 @@ def install_rest(a, argv, row, moved):
     row("Commando", "nightshift" + (T(", of korter: update") if short_ours() else ", want 'update' is al iets anders"))
     plans, odd, other = read_plans(), odd_timers(), home_node(claim=True)
     for p in plans:
-        write_plan(p["id"], p["days"], a.time if a.time and p["id"] == 0 else p["time"], p["argv"], p["on"])
+        write_plan(p["id"], p["days"], a.time if a.time and p["id"] == 0 else p["time"], p["argv"], p["on"], p["dates"], p["nth"])
     if odd and not a.time:
         row("Planning", f"eigen aanpassing in {plan_files(odd[0])[2].name}, die blijft staan")
     elif other and not plans and not a.time:
@@ -3210,7 +3318,7 @@ class Takeover:
         for p in read_plans(OLD):
             if p["id"] not in have:
                 self.undo.append(lambda n=p["id"]: drop_plan(n))
-                write_plan(p["id"], p["days"], p["time"], p["argv"], p["on"])
+                write_plan(p["id"], p["days"], p["time"], p["argv"], p["on"], p["dates"], p["nth"])
         for n in odd_timers(OLD):       # changed by hand: taken along literally, only the name changes
             if n in have:
                 continue

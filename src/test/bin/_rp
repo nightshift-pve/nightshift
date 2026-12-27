@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+# Fake dnf, pacman, pkg, freebsd-update and the updaters of pfSense and OPNsense. The words they print come from the real ones. State in $PVU_ROOT/state.json
+import sys,os,json,re
+root=os.environ["PVU_ROOT"]; me=os.path.basename(sys.argv[0]); a=sys.argv[1:]; SF=root+"/state.json"; s=json.load(open(SF))
+def save(): json.dump(s,open(SF,"w"))
+out=lambda x: print(x,flush=True)
+open(root+"/calls","a").write(me+" "+" ".join(a)+"\n")
+kind=s["kind"]; up=s.setdefault("up",[]); pk=s.setdefault("pkgs",[]); V=s.setdefault("v",{})
+def ver(p): return V.get(p,"1.0-1")
+def done(P):
+    for p in list(P): V[p]="1.1-1"; p in up and up.remove(p); p in pk or pk.append(p)
+    for p in s.pop("remv",[]): p in pk and pk.remove(p)
+    if s.get("breaksvc"): s["failed"]=["nginx.service"]
+    s["reboot"]=s.get("vraagtboot",0); save()
+def fail(text):
+    if s.get("upfail",0)>0: s["upfail"]-=1; s["kapot"]=s.get("maaktkapot",0); save(); out(text); sys.exit(1)
+if me=="uname": out({"-s":"FreeBSD" if kind in("bsd","opn","pf") else "Linux","-m":"amd64" if kind in("bsd","opn","pf") else "x86_64"}.get(a[0] if a else "-s",s.get("base","14.3-RELEASE-p1") if kind in("bsd","opn","pf") else "6.1")); sys.exit()
+if me in("sockstat","netstat","ss"): sys.exit()
+if me=="systemctl":
+    if "list-units" in a: [out(f"{x} loaded failed failed X") for x in s.get("failed",[])]
+    sys.exit(0 if a[:1]!=["is-active"] else 3)
+if me=="rpm":
+    if s.get("kapot"):
+        if "--rebuilddb" in a and not s.get("blijftkapot"): s["kapot"]=0; save(); sys.exit(0)
+        out("error: rpmdb open failed"); sys.exit(1)
+    if "-qa" in a: [out(f"1 {p} {ver(p)}") for p in ["rpm",*pk]]
+    elif "kernel-core" in a: sys.exit(1)
+    elif "-q" in a: sys.exit(0 if a[-1] in ["rpm",*pk] else 1)
+elif me=="dnf":
+    x=[w for w in a if w[0]!="-"]; c=x[0]; ex=next((w[10:].split(",") for w in a if w.startswith("--exclude=")),[])
+    if c=="makecache":
+        for r in s.get("dood",[]): out(f"Error: Failed to download metadata for repo '{r}': Cannot download repomd.xml\nIgnoring repositories: {r}")
+        out("Metadata cache created.")
+    elif c=="repolist": [out(x) for x in ("repo id  repo name","baseos  Base",*(f"{r}  x" for r in s.get("dood",[])))] if not s.get("geenrepo") else None
+    elif c=="updateinfo": [out(f"RLSA-2026:1 Important/Sec. {p}-1.1-1.x86_64") for p in s.get("sec",[])]; s.get("geensec") or "--all" in a and out("RLBA-2026:2 bugfix x-1-1.noarch")
+    elif c=="needs-restarting": s.get("reboot") and out("Reboot is required to fully utilize these updates."); sys.exit(1 if s.get("reboot") else 0)
+    elif c in("upgrade","install","remove"):
+        if s.get("past") and "--skip-broken" not in a: out("Error: \n Problem: package foo-1.1 requires bar >= 2, but none of the providers can be installed"); sys.exit(1)
+        P=[p for p in (x[1:] or up) if p not in ex and p!=s.get("past")] if c=="upgrade" else x[1:]
+        if "--assumeno" in a:
+            out("Dependencies resolved.\n"+"="*40+"\n Package   Arch   Version   Repository   Size\n"+"="*40)
+            if c!="remove" and s.get("wissel"): out("Installing:\n kernel  x86_64  1.1-1  baseos  1 M\nRemoving:\n kernel  x86_64  0.9-1  @baseos  1 M")
+            if c!="remove" and P: out("Upgrading:"); [out(f" {p}  x86_64  1.1-1  baseos  1.7 M" if len(p)<25 else f" {p}\n        x86_64  1.1-1  baseos  1.7 M") for p in P]
+            R=(s.get("remv",[]) if c!="remove" else P+s.get("trekt",[])); R and [out(z) for z in ("Removing dependent packages:",*(f" {p}  x86_64  1.0-1  @baseos  1 M" for p in R))]
+            out("\nTransaction Summary\n"+"="*40+"\nOperation aborted."); sys.exit(1 if P or R else 0)
+        if c=="remove": s["pkgs"]=[p for p in pk if p not in P]; save(); sys.exit(0)
+        fail("Error: Transaction test error:\n  file /usr/bin/x conflicts between attempted installs"); done(P)
+elif me=="pacman":
+    if s.get("kapot"): os.makedirs(root+"/var/lib/pacman",exist_ok=True)
+    if "-Q" in a: [out(f"{p} {ver(p)}") for p in ["pacman",*pk]]; sys.exit()
+    if os.path.exists(root+"/var/lib/pacman/db.lck") and "--dbpath" not in a: out("error: failed to synchronize all databases (unable to lock database)"); sys.exit(1)
+    if "-Sy" in a: out(":: Synchronizing package databases..."); s.get("offline") and out("error: failed retrieving file 'core.db' from mirror : Could not resolve host\nerror: failed to synchronize all databases (unexpected error)"); sys.exit(1 if s.get("offline") else 0)
+    ig=a[a.index("--ignore")+1].split(",") if "--ignore" in a else []; rem="-R" in a or "-Rn" in a
+    val={"--color","--ignore","--dbpath","--logfile","--print-format"}; x=[w for i,w in enumerate(a) if w[0]!="-" and a[i-1] not in val]; P=[p for p in (x or up) if p not in ig]
+    if "--print" in a: [out(("R" if rem else "I")+f" {p} {'1.0-1' if rem else '1.1-1'}") for p in P]; sys.exit(0)
+    if rem: s["pkgs"]=[p for p in pk if p not in P]; save(); sys.exit()
+    fail("error: foo: signature from \"X\" is unknown trust\nerror: failed to commit transaction (invalid or corrupted package (PGP signature))"); done(P)
+elif me=="pacman-key": pass
+elif me in("pkg","pkg-static"):
+    x=[w for w in a if w[0]!="-"]; c=x[0] if x else ""
+    if me=="pkg-static": s["kapot"]=0; save(); sys.exit(0)
+    if s.get("kapot"): out("ld-elf.so.1: Shared object not found"); sys.exit(1)
+    if c=="query": [out(f"{p} {ver(p)}") for p in ["pkg",*pk]]
+    elif c=="info": sys.exit(0 if "FreeBSD-runtime" in a and s.get("pkgbase") else 1)
+    elif c=="update":
+        if s.get("offline"): out("pkg: http://pkg.example/meta.txz: No address record\nUnable to update repository FreeBSD\nError updating repositories!"); sys.exit(1)
+        out("FreeBSD repository is up to date.\nAll repositories are up to date.")
+    elif c=="audit": [out(p+"-1.0_1") for p in s.get("sec",[])]; sys.exit(1 if s.get("sec") else 0)
+    elif c in("upgrade","install","delete"):
+        P=x[1:] or (up if c=="upgrade" else [])
+        if "-n" in a:
+            if c=="delete": out("Installed packages to be REMOVED:"); [out(f"\t{p}: 1.0-1") for p in P]; sys.exit(0)
+            if P: out("The following packages will be affected:\n"); s.get("remv") and [out(z) for z in ("Installed packages to be REMOVED:",*(f"\t{p}: 1.0-1" for p in s["remv"]),"")]; out("Installed packages to be UPGRADED:"); [out(f"\t{p}: 1.0-1 -> 1.1-1 [FreeBSD]") for p in P]; out("\nNumber of packages to be upgraded: 1"); sys.exit(1)
+            out("Your packages are up to date."); sys.exit(0)
+        if c=="delete": s["pkgs"]=[p for p in pk if p not in P]; save(); sys.exit(0)
+        fail("pkg: Fail to extract /usr/local/bin/x: No space left"); done(P)
+elif me=="freebsd-version": out(s.get("base","14.3-RELEASE-p1"))
+elif me=="freebsd-update":
+    n=s.get("basis")
+    if "fetch" in a and s.get("offline_basis"): out("Fetching metadata signature for 14.3-RELEASE from update.example... failed.\nNo mirrors remaining, giving up."); sys.exit(1)
+    if "fetch" in a: out(f"The following files will be updated as part of updating to {n}:" if n else "No updates needed to update system to 14.3-RELEASE-p1.")
+    elif "updatesready" in a: sys.exit(0 if n else 2)
+    elif "install" in a: fail("install failed"); s["base"]=n; s["basis"]=None; save(); out("Installing updates... done.")
+elif me=="sysctl": out({"security.jail.jailed":str(s.get("jail",0)),"kern.boottime":"{ sec = 17, usec = 1 }"}.get(a[-1],""))
+elif me=="opnsense-version": out(s.get("base","26.1"))
+elif me=="pluginctl": out(s.get("type",""))
+elif me=="opnsense-update":
+    if "-c" in a: sys.exit(0 if s.get("basis") else 1)
+    if "-pt" in a: s["soort"]=a[a.index("-pt")+1]; fail("pkg: repository OPNsense contains packages with wrong ABI"); done(list(up))
+    else: fail("signature mismatch"); s["base"]=s["basis"]; s["basis"]=None; save()
+elif me=="pfSense-upgrade":
+    if "-c" in a:
+        if s.get("offline"): out("ERROR: It was not possible to determine pfSense remote version"); sys.exit(1)
+        out(f"{s['basis']} version of pfSense is available" if s.get("basis") else "Your system is up to date"); sys.exit(2 if s.get("basis") else 0)
+    assert "-R" in a and "-y" in a; fail("ERROR: Unable to download"); s["half"]=s["basis"]; s["reboot"]=1; save()

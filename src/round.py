@@ -1,6 +1,6 @@
 # ------------------------------------------------------------------ forecast
 # How long does a run take and who restarts? From the earlier runs, with an estimate for who has never had a turn.
-USUAL = {"lxc": 180, "vm": 300, "windows": 2100, "host": 600}
+USUAL = {"lxc": 180, "vm": 300, "ext": 300, "windows": 2100, "host": 600}
 IDLE_SEC = {"windows": 240}         # already up to date: only a quick look
 
 
@@ -86,13 +86,13 @@ def hhmm(t):
 # Update everything in one weekend each month, in waves: first (a few days earlier) the test group, then the regular
 # machines, then the important ones, the hosts last. If a wave goes wrong, the round stops until someone chooses.
 ROUND = {"on": False, "week": 3, "from": "22:00", "to": "12:00", "test_to": "06:00", "hosts": True,
-         "approve": False, "snapshot": False, "backup": False, "reboot": True, "auto_rollback": False, "extras": False, "mail": "end", "ahead": True}
+         "approve": False, "snapshot": False, "backup": False, "reboot": True, "auto_rollback": False, "extras": False, "apps": False, "mail": "end", "ahead": True}
 ROUND_TEXT = {"on": "patchronde aan", "week": "welk weekend: 1 tot en met 4, of 5 = het laatste", "from": "begin, op zaterdag",
               "to": "op zondag, daarna begint er niets nieuws",
               "test_to": "tot zo laat mag de testgroep beginnen", "hosts": "ook de Proxmox-hosts, als laatste",
               "approve": "pas verder na de testgroep als iemand akkoord geeft", "snapshot": "eerst een snapshot", "backup": "eerst een nieuwe backup",
               "reboot": "herstarten als dat nodig is", "auto_rollback": "bij problemen terug naar de snapshot",
-              "extras": "ook Docker, Snap en Flatpak", "mail": "bericht: end (na afloop) of waves (na elke golf)", "ahead": "de dag ervoor melden wat in de weg staat"}
+              "extras": "ook Docker, Snap en Flatpak", "apps": "ook apps van community-scripts en andere", "mail": "bericht: end (na afloop) of waves (na elke golf)", "ahead": "de dag ervoor melden wat in de weg staat"}
 WAVES = {"test": "Testgroep", "normal": "Gewoon", "important": "Belangrijk", "hosts": "Proxmox-hosts"}
 ROUND_FILE, ROUND_BY = LOGDIR / "ronde.json", "patchronde"
 MAANDEN = "januari februari maart april mei juni juli augustus september oktober november december".split()
@@ -284,7 +284,7 @@ class Round:
     def flags(self):
         r = self.r
         return [*(["--snapshot"] if r["snapshot"] else []), *(["--backup"] if r["backup"] else []), *(["--reboot"] if r["reboot"] else []),
-                *(["--auto-rollback"] if r["auto_rollback"] else []), *(["--extras", "all"] if r["extras"] else [])]
+                *(["--auto-rollback"] if r["auto_rollback"] else []), *(["--extras", ",".join(x for x, on in (("all", r["extras"]), (APPS, r["apps"])) if on)] if r["extras"] or r["apps"] else [])]
 
     def wave(self, w, who, end, st):
         x = st["waves"].get(w, {})
@@ -444,7 +444,7 @@ def round_view(runs=None):
     return {"set": rd.r, "state": state, "why": fresh["held"], "ok": fresh["ok"], "month": t["month"], "title": round_title(t),
             "begin": t["begin"], "end": t["end"], "test": t["test"], "test_end": t["test_end"], "moved": t["month"] in st["moved"],
             "waves": waves, "home": home, "last": st["last"], "rest": paused(cfg), "skipped": [m for m in st["skip"] if m >= time.strftime("%Y-%m")],
-            "always": [k for k, on in (("snapshot", cfg["snapshot"]), ("backup", cfg["backup_first"]), ("auto_rollback", cfg["auto_rollback"]), ("extras", set(EXTRAS) <= set(cfg["extras"])),
+            "always": [k for k, on in (("snapshot", cfg["snapshot"]), ("backup", cfg["backup_first"]), ("auto_rollback", cfg["auto_rollback"]), ("extras", set(EXTRAS) <= set(cfg["extras"])), ("apps", APPS in cfg["extras"]),
                                        ("reboot", cfg["reboot"] == "if-needed")) if on],
             "defaults": ROUND, "mail": bool(cfg["notify"]), "after": rd.times(month_after(t["month"]), st)["begin"]}
 
@@ -598,7 +598,7 @@ def cmd_round(argv):
         for k in ("from", "to", "test-to", "mail"):
             p.add_argument(f"--{k}", dest=k.replace("-", "_"))
         p.add_argument("--test-days", type=int)
-        for k in ("hosts", "approve", "snapshot", "backup", "reboot", "auto-rollback", "extras", "ahead"):
+        for k in ("hosts", "approve", "snapshot", "backup", "reboot", "auto-rollback", "extras", "apps", "ahead"):
             p.add_argument(f"--{k}", dest=k.replace("-", "_"), choices=("on", "off"))
         a = vars(p.parse_args(argv[1:]))
         if home_node():

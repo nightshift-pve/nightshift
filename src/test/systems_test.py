@@ -1,0 +1,66 @@
+# Fedora, Red Hat, Arch, FreeBSD, pfSense and OPNsense, with pretend package managers that answer in the words of the real ones.
+import os; os.environ.setdefault("PVU_LANG","nl")
+import sys
+H=os.path.dirname(os.path.abspath(__file__)); src=open(H+"/agent_test.py").read()
+import atexit,shutil,tempfile; ECHT=tempfile.mkdtemp(prefix="pvu-rp-"); atexit.register(shutil.rmtree,ECHT,True)
+for b in("/bin","/usr/bin","/sbin","/usr/sbin"):        # the computer the test runs on may have the real ones
+    for x in os.listdir(b):
+        if x not in("systemctl","ss","journalctl","needrestart","docker","snap","flatpak","fstrim","loginctl","dnf","dnf5","yum","rpm","pacman","pkg","service","daemon","sockstat","uname","sysctl") and not x.startswith(("apt","dpkg")) and not os.path.lexists(ECHT+"/"+x): os.symlink(b+"/"+x,ECHT+"/"+x)
+exec(compile(src[:src.index('E9=')].replace('"/roots"','"/roots-systems"').replace('/gbin:/usr/bin:/bin:/usr/sbin:/sbin"','/rpbin/"+KIND[r.rsplit("/",1)[1]]+":"+ECHT'),"ag","exec"))
+KIND={}; S=lambda r: json.load(open(r+"/state.json")); C=lambda r: rd(r+"/calls")
+OSR={"dnf":'ID=rocky\nPRETTY_NAME="Rocky Linux 9.8"\nVERSION_ID="9.8"\nSUPPORT_END=2032-05-31\n',"pacman":'ID=arch\nPRETTY_NAME="Arch Linux"\n',"bsd":'ID=freebsd\nPRETTY_NAME="FreeBSD 14.3-RELEASE"\nVERSION_ID=14.3\n',"opn":"","pf":""}
+def m(kind,name,**st):
+    KIND[name]=kind; r=mk(name,dict({"kind":kind,"pkgs":["bash","htop"]},**st)); open(r+"/etc/os-release","w").write(OSR[kind])
+    if kind=="pacman": os.makedirs(r+"/var/lib/pacman/local")
+    if kind=="pf": open(r+"/etc/version","w").write("2.8.0-RELEASE\n")
+    if kind=="dnf": open(r+"/etc/redhat-release","w").write("x")
+    return r
+def probe(r):
+    o=subprocess.run(["dash",H+"/../agent.sh","probe"],env=dict(os.environ,PVU_ROOT=r,PVU_PATH=H+"/rpbin/"+KIND[r.rsplit("/",1)[1]]+":"+ECHT),capture_output=True,text=True).stdout
+    return dict(x.partition("=")[::2] for x in o.splitlines())
+for k,f,p in(("dnf","rpm","Rocky Linux 9.8"),("pacman","arch","Arch Linux"),("bsd","bsd","FreeBSD 14.3-RELEASE"),("opn","firewall","OPNsense 26.1"),("pf","firewall","pfSense 2.8.0-RELEASE")):
+    d=probe(m(k,"ken-"+k)); t(f"{k}: recognised",d["family"]==f and d["pretty"]==p and (k!="dnf" or d["end"]=="2032-05-31"),d)
+for k in("dnf","pacman","bsd"):
+    n=lambda x: f"{x}-{k}"
+    r=m(k,n("a"),up=["bash","een-heel-lang-pakket-met-naam"],sec=["bash"]); d=go(r,"check"); t(f"{k}: checking changes nothing",d["result"]=="ok" and d["inst"]=="2" and S(r)["up"]==["bash","een-heel-lang-pakket-met-naam"] and d["sec"]==("0" if k=="pacman" else "1") and not d["warn"],d)
+    d=go(r,"update"); t(f"{k}: updating",d["result"]=="ok" and d["updated"]=="2" and d["msg"]=="2 pakketten" and S(r)["up"]==[] and not d["warn"],d)
+    d=go(r,"update"); t(f"{k}: second time nothing to do",d["result"]=="uptodate" and d["updated"]=="0",d)
+    r=m(k,n("faal"),up=["bash"],upfail=1); d=go(r,"update"); t(f"{k}: first attempt fails, second works",d["result"]=="ok" and S(r)["up"]==[],d)
+    r=m(k,n("faal2"),up=["bash"],upfail=9); d=go(r,"update"); t(f"{k}: keeps failing, with the reason",d["result"]=="failed" and "upgrade mislukt: " in d["msg"] and "zie het log" not in d["msg"],d)
+    r=m(k,n("vast"),up=["bash","htop"]); d=go(r,"update","hold=htop"); t(f"{k}: what is held stays",d["result"]=="ok" and S(r)["up"]==["htop"] and d["updated"]=="1" and W(d,"vastgezet"),d)
+    r=m(k,n("weg"),pkgs=["bash","salt-minion"],up=["bash"]); d=go(r,"check","drop=salt-minion:salt-minion"); t(f"{k}: removing is announced",d["agents"]=="salt-minion" and "salt-minion" in S(r)["pkgs"],d)
+    d=go(r,"remove","drop=salt-minion:salt-minion"); t(f"{k}: removed, nothing updated",d["result"]=="ok" and S(r)["pkgs"]==["bash"] and S(r)["up"]==["bash"] and d["msg"]=="salt-minion verwijderd",d)
+    r=m(k,n("nodig"),up=[]); d=go(r,"update","need=curl","needi=1"); t(f"{k}: missing software is added",S(r)["pkgs"][-1]=="curl" and d["result"]=="ok",d)
+    r=m(k,n("sw")); o=subprocess.run(["dash",H+"/../agent.sh","software"],env=dict(os.environ,PVU_ROOT=r,PVU_PATH=H+f"/rpbin/{k}:"+ECHT),capture_output=True,text=True).stdout; t(f"{k}: software list",any(x[2:].lstrip("+-!")=="htop" for x in o.splitlines()),o)
+for k in("dnf","bsd"):
+    r=m(k,"gevaar-"+k,up=["bash"],remv=["openssh-server" if k=="dnf" else "sudo"]); d=go(r,"check"); t(f"{k}: check reports a dangerous removal",W(d,"belangrijke pakketten"),d); d=go(r,"update"); t(f"{k}: and then nothing is done",d["result"]=="failed" and S(r)["up"]==["bash"],d)
+    r=m(k,"sec-"+k,up=["bash","htop"],sec=["htop"]); d=go(r,"update","sec=1"); t(f"{k}: security only",d["result"]=="ok" and S(r)["up"]==["bash"] and W(d,"1 gewone updates wachten"),d)
+    r=m(k,"db-"+k,up=["htop"],kapot=1); d=go(r,"check"); t(f"{k}: broken is reported",d.get("broken")=="1",d)
+    d=go(r,"update"); t(f"{k}: repaired and updated",d["result"]=="ok" and S(r)["up"]==[] and W(d,"gerepareerd"),d)
+r=m("dnf","dbdood",up=["htop"],kapot=1,blijftkapot=1); d=go(r,"update"); t("dnf: beyond repair fails",d["result"]=="failed" and S(r)["up"]==["htop"],d)
+r=m("dnf","past",up=["foo","htop"],past="foo"); d=go(r,"update"); t("dnf: one that does not fit does not hold up the rest",d["result"]=="ok" and S(r)["up"]==["foo"] and W(d,"dat deel wacht"),d)
+r=m("dnf","dood",up=["htop"],dood=["epel"]); d=go(r,"check"); t("dnf: a dead repo is reported, the rest continues",d["result"]=="ok" and d["inst"]=="1" and W(d,"repo niet bereikbaar: epel"),d)
+r=m("dnf","kaal",geenrepo=1); d=go(r,"check"); t("dnf: no repo at all",d["result"]=="failed" and W(d,"subscription-manager"),d)
+r=m("dnf","boot",up=["htop"],vraagtboot=1); d=go(r,"update","role=vm"); t("dnf: asks for a restart",d.get("reboot")=="1",d)
+r=m("dnf","svc",up=["htop"],breaksvc=1); d=go(r,"update"); t("dnf: failed service is noticed",d["health"]=="bad" and W(d,"nginx"),d)
+r=m("pacman","slot",up=["htop"]); open(r+"/var/lib/pacman/db.lck","w").close(); d=go(r,"check"); t("arch: a lock left behind is reported",d.get("broken")=="1" and os.path.exists(r+"/var/lib/pacman/db.lck"),d); d=go(r,"update"); t("arch: and is cleared",d["result"]=="ok" and S(r)["up"]==[],d)
+t("arch: checking never touches the real lists",all("--dbpath" in x for x in C(m("pacman","lijst",up=["htop"]) if not go(m("pacman","lijst2",up=["htop"]),"check") else T+"/lijst2").splitlines() if "-Sy" in x),C(T+"/lijst2"))
+r=m("pacman","sl",up=["archlinux-keyring","htop"]); d=go(r,"update"); c=[x for x in C(r).splitlines() if "-S" in x and "--print" not in x and "-Sy" not in x]; t("arch: keys go first",d["result"]=="ok" and "archlinux-keyring" in c[0] and "htop" not in c[0] and S(r)["up"]==[],d)
+for k in("pacman","bsd"): r=m(k,"stil-"+k,offline=1); d=go(r,"check"); t(f"{k}: no repo reachable",d["result"]=="failed" and d["msg"]=="geen enkele repo bereikbaar",d)
+r=m("bsd","basis",up=["htop"],basis="14.3-RELEASE-p4"); d=go(r,"check"); t("freebsd: the system itself counts too",d["inst"]=="2" and d["sec"]=="1" and S(r)["basis"],d)
+d=go(r,"update"); t("freebsd: and is updated",d["result"]=="ok" and d["updated"]=="2" and S(r)["base"]=="14.3-RELEASE-p4",d)
+r=m("bsd","jail",basis="14.3-RELEASE-p4",jail=1); d=go(r,"check"); t("freebsd: a jail gets its system from outside",d["inst"]=="0",d)
+r=m("bsd","pkgbase",basis="x",pkgbase=1); d=go(r,"check"); t("freebsd 15: the system comes with pkg",d["inst"]=="0" and "freebsd-update" not in C(r),d)
+r=m("opn","opn",up=["opnsense","unbound"],basis="26.1.3",type="devel"); d=go(r,"check"); t("opnsense: packages and system",d["inst"]=="3" and S(r)["basis"] and "reboot" not in d and "-pt" not in C(r),d)
+d=go(r,"update"); t("opnsense: its own updater, own flavour, restart",d["result"]=="ok" and S(r)["soort"]=="opnsense-devel" and S(r)["base"]=="26.1.3" and d["mustboot"]=="1" and d["reboot"]=="1" and "pkg upgrade -y" not in C(r),d)
+r=m("opn","opn2",up=["unbound"]); d=go(r,"update"); t("opnsense: only packages, no restart",d["result"]=="ok" and "mustboot" not in d,d)
+r=m("opn","opn3",up=["unbound"],basis="26.1.3",upfail=9); d=go(r,"update"); t("opnsense: fails, base untouched",d["result"]=="failed" and S(r)["basis"],d)
+r=m("pf","pf",basis="2.8.1"); d=go(r,"check"); t("pfsense: new version seen",d["inst"]=="1" and "-y" not in C(r),d); d=go(r,"update"); t("pfsense: its own updater, half and then a restart",d["result"]=="ok" and d["mustboot"]=="1" and S(r)["half"]=="2.8.1",d)
+r=m("pf","pf2"); d=go(r,"update"); t("pfsense: nothing to do",d["result"]=="uptodate" and "mustboot" not in d,d)
+r=m("pf","pf3",offline=1); d=go(r,"check"); t("pfsense: cannot see it",d["result"]=="failed" and "kan niet zien" in d["msg"],d)
+r=m("pf","pf4",basis="2.8.1"); d=go(r,"remove","drop=htop:htop"); t("pfsense: never removes anything","htop" in S(r)["pkgs"],d)
+r=m("dnf","kernel",up=["htop"],wissel=1); d=go(r,"update"); t("dnf: an old kernel that makes way for a new one is no removal",d["result"]=="ok" and S(r)["up"]==[] and not W(d,"belangrijke pakketten"),d)
+r=m("bsd","basisdoof",up=["htop"],offline_basis=1); d=go(r,"check"); t("freebsd: says that it cannot see the system itself",d["result"]=="ok" and d["inst"]=="1" and W(d,"kan niet zien"),d)
+for k in("opn","pf"): r=m(k,"sec-"+k,up=["unbound"] if k=="opn" else [],basis="26.1.3" if k=="opn" else "2.8.1"); d=go(r,"update","sec=1"); t(f"{k}: security only: nothing happens, and it says so",S(r)["basis"] and "reboot" not in d and d["result"] in("uptodate","ok") and W(d,"beveilig"),d)
+shutil.rmtree(T,ignore_errors=True)
+print(f"{ok} passed {bad} failed"); sys.exit(bad>0)

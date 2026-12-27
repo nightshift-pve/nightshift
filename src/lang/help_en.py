@@ -6,6 +6,7 @@ HELP_EN = {
   reboot TARGET...         restart, only where needed
   repair TARGET...         fix broken packages, repos or Windows Update
   remove WHAT TARGET...    remove software
+  upgrade MACHINE...       Debian to the next major version
   agent TARGET...          install and turn on the guest agent in VMs
   hosts                    restart Proxmox hosts one by one
   power on|off TARGET...   turn on (and check for updates), turn off, or restart
@@ -19,7 +20,7 @@ HELP_EN = {
   software [SEARCH]        which software is on which machines
   rollback ID              back to the snapshot
   cleanup                  remove old own snapshots and logs
-  timer                    set up a daily run
+  timer                    set up a run on fixed days
   round                    patch round: one weekend a month, in waves
   config                   active settings
   mail                     set up a mail server and send a test message
@@ -35,7 +36,7 @@ HELP_EN = {
     "doel": """TARGET (more than one is fine)
   103  pihole  'web*'      by number, name or pattern
   linux  windows           by operating system (not recognised: unknown)
-  lxc  vm                  by type
+  lxc  vm  external        by type; external = outside Proxmox
   all                      all guests, without the hosts
   node:pve1                everything on one node
   tag:web                  everything with this Proxmox tag
@@ -45,7 +46,7 @@ HELP_EN = {
     "opties": """OPTIONS (run, check, repair)
  Selection
   --not TARGET...          skip; put the target first: run all --not 105 106
-  --start-stopped          also do powered-off guests, then off again (not: check)
+  --start-stopped          also do powered-off guests, then off again
  Safety net
   --snapshot               take a snapshot first
   --backup                 make a new backup first
@@ -58,7 +59,8 @@ HELP_EN = {
   --with-backup            skip guests without a fresh backup
   --backup-max-age TIME    how old that backup may be [default: 24h]
  What is included (first three: not with repair)
-  --extras LIST            docker,snap,flatpak or all [default: none]
+  --extras LIST            docker,snap,flatpak or all, and apps [default: none]
+                           and apps, see: nightshift help apps
   --security-only          security updates only; hosts and --extras wait
   --remove LIST            remove this software [default: none]
   --windows-source SOURCE  where Windows updates come from:
@@ -164,6 +166,9 @@ HELP_EN = {
                            is skipped until you release it
   cleanup --all            also remove recent own snapshots
   timer 06:00 run TARGET...  every day at 06:00, with all options of run
+  timer 06:00 DAYS run TARGET...
+                           only then: mon,thu or 1,15,last (of the month) or
+                           2-tue (second Tuesday) or last-sun
   timer                    all schedules, also those from the web interface
   timer off                remove all schedules
   - if a run is already active, a schedule waits until it is done
@@ -186,7 +191,7 @@ HELP_EN = {
   --test-days N            test group this many days earlier [default: 2]
   --test-to HH:MM          it may start until this time [default: 06:00]
   --approve on|off         continue only once you approve [default: off]
-  --hosts  --reboot  --snapshot  --backup  --auto-rollback  --extras
+  --hosts  --reboot  --snapshot  --backup  --auto-rollback  --extras  --apps
                            also on or off
   --ahead on|off           a message the day before about what is in the way
                            [default: on]
@@ -210,6 +215,64 @@ HELP_EN = {
   backup-first             always make a new backup first
   group-xyz                same group tag: never together
   - dns01 and dns02 never go together, even without a tag
+""",
+    "apps": """APPS (--extras apps)
+  - apps from a script of community-scripts.org: with their own updater, without
+    questions, exactly like the command 'update' in that machine
+  - also Pi-hole, AdGuard Home, ioBroker, OctoPrint, Pterodactyl and UniFi
+  - 'all' does not include apps; together is fine: --extras all,apps
+  - check always shows which apps have a newer version
+ How it stays safe
+  1  always a snapshot of its own first, or a backup if that is not possible
+  2  afterwards version, services, ports and web page have to be right
+  3  failed? Back, take away the cause and once more
+  4  failed again? Back, and the schedule leaves that version alone for a week
+  - not enough memory or processor: the container gets more for a while
+ Not done
+  - apps that want to ask something, or whose maker says: by hand
+  - apps on a machine outside Proxmox, as there is no safety net there
+""",
+    "systemen": """SYSTEMS
+ Updated
+  Debian, Ubuntu and family, Alpine, Windows, Home Assistant OS
+  Fedora, Red Hat, Rocky, AlmaLinux, CentOS Stream, Oracle, Amazon Linux
+  Arch Linux
+  FreeBSD, including the system itself; not to a new major version
+ Firewalls: pfSense and OPNsense
+  - always checked, only updated with the setting firewalls
+  - with the updater of the maker, and never without a snapshot or backup
+  - restarts when the update needs it, then checks that everything is done
+ Only reported
+  openSUSE, SLES, Gentoo, NixOS, VyOS and appliances with their own interface
+""",
+    "buiten": """MACHINES OUTSIDE PROXMOX (over SSH)
+ Put in nightshift.toml:
+    [external]
+    vps = "root@203.0.113.5"
+    nas = "admin@nas.lan:2222 canary"
+  - you choose the name, the same tags as in Proxmox may follow the address
+  - this node needs to get in with a key: ssh-copy-id root@203.0.113.5
+  - a user other than root needs sudo without a password
+  - only Linux and FreeBSD
+  - a snapshot or backup is not possible; with --with-backup they are
+    skipped
+  - pick them with: vps, ext:vps or external; they also belong to all and linux
+""",
+    "hoofdversie": """NEW MAJOR VERSION (upgrade MACHINE...)
+  Debian 11 to 12, and 12 to 13
+  - only by hand, and you name every machine yourself
+ How it goes
+  1  first calculate whether it fits, without changing anything
+  2  a snapshot, or a backup if that is not possible
+  3  update within the old version, then move the repos, then the upgrade
+  4  restart and check: services, ports and network
+  - if something goes wrong, the snapshot comes back automatically
+  - repos of others move along if they have the new version
+  - your own settings stay, the new defaults are put next to them
+  - the snapshot stays: nightshift rollback ID
+ What stops it
+  held packages, a broken apt, too little room, or a Proxmox that cannot start
+  the new Debian in a container yet
 """,
     "docker": """DOCKER (--extras docker)
   - check always shows which containers have a newer version
