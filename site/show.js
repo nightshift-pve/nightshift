@@ -7,25 +7,27 @@ const head=$('header'),night=$('#night');
 const top0=()=>head.classList.toggle('solid',scrollY>night.offsetTop+night.offsetHeight-90);addEventListener('scroll',top0,{passive:true});top0();
 
 // ---------- The stage. The demo is the real page of Nightshift with a made-up cluster; it tells where its story happens
-const show=$('#show'),stage=$('.stage',show),app=$('.app',show),frame=$('iframe',show),caps=$$('.cap',show),dots=$$('.dots button',show),AW=1480,AH=1240;
-const PLAY=['night','windows','roll','round','software','home'],box={};let ready=false,chap=-1,playing='',w=0,h=0,small=false,hy=0,hh=1,raf=0,vis=false,last=0,want=null;
+const show=$('#show'),stage=$('.stage',show),app=$('.app',show),frame=$('iframe',show),caps=$$('.cap',show),dots=$$('.dots button',show),AW=1480,AH=1240,mob=matchMedia('(max-width:900px)');
+const PLAY=['night','windows','roll','round','software','home'],box={};let sent=-1,ready=false,chap=-1,playing='',w=0,h=0,small=false,hy=0,hh=1,raf=0,vis=false,last=0,want=null;
 const cam={x:0,y:0,s:.5,r:0,vx:0,vy:0,vs:0,vr:0},whole=()=>({x:0,y:0,w:AW,h:AH});
-function size(){w=innerWidth;h=stage.clientHeight;small=w<=900;hy=show.offsetTop;hh=show.offsetHeight-h;aim();kick()}
-// Where the box should end up on the screen: beside the words, or below them on a phone
-function aim(){const k=Math.max(0,chap),b=k===0||k===5?whole():box[PLAY[k]]||whole(),all=b.w===AW&&b.h===AH;let s,x,y,pan=0;
- if(all){s=small?.58:Math.min(w*.8/AW,h*.74/900);x=small?12:(w-AW*s)/2;y=small?h*.38:h*.3;if(small)pan=AW*s-w+24;if(k===5&&!small)y=h*.34}
- else{const l=small?12:w*.37,r=small?w-12:w*.955,t=small?h*.375:h*.125,d=small?h*.97:h*.93,W=(r-l)/b.w;s=lim(Math.min(W,(d-t)/b.h),Math.min(small?Math.max(W,.62):W,small?1:1.12),1.6);if(small)pan=k===4?0:Math.max(0,b.w*s-(r-l));const bw=b.w*s,bh=b.h*s;x=small?l-b.x*s:l+Math.max(0,(r-l-bw)/2)-b.x*s;y=(bh>d-t?t:t+(d-t-bh)/2)-b.y*s}
- want={x,y,s,pan}}
+function size(){const was=small;w=innerWidth;h=stage.clientHeight;small=mob.matches;hy=show.offsetTop;hh=show.offsetHeight-h;phone();aim();if(was!==small){Object.assign(cam,want,{vx:0,vy:0,vs:0});playing='';story()}kick()}
+// A small screen gets the real phone layout: straight below the words, or beside them when the phone lies on its side. It stays put, only what is on it changes
+let ph={x:0,y:0,s:1};function phone(){if(!small){app.style.width=app.style.height='';return}const side=h<500&&w>h,W=side?w*.48-18:Math.min(w-24,540),s=W<400?.92:1,y=side?76:Math.max(...caps.map(c=>c.offsetTop+c.offsetHeight))+24;ph={x:side?w*.52:(w-W)/2,y,s};app.style.width=W/s+'px';app.style.height=Math.max(200,h-y+24)/s+'px'}
+// Where the box should end up on the screen: beside the words
+function aim(){if(small){want={...ph,pan:0};return}const k=Math.max(0,chap),b=k===0||k===5?whole():box[PLAY[k]]||whole(),all=b.w===AW&&b.h===AH;let s,x,y;
+ if(all){s=Math.min(w*.8/AW,h*.74/900);x=(w-AW*s)/2;y=k===5?h*.34:h*.3}
+ else{const l=w*.37,r=w*.955,t=h*.125,d=h*.93,W=(r-l)/b.w;s=lim(Math.min(W,(d-t)/b.h),Math.min(W,1.12),1.6);const bw=b.w*s,bh=b.h*s;x=l+Math.max(0,(r-l-bw)/2)-b.x*s;y=(bh>d-t?t:t+(d-t-bh)/2)-b.y*s}
+ want={x,y,s}}
 function tell(m){if(ready)frame.contentWindow.postMessage({nightshift:1,...m},'*')}
 function chapter(k){if(k===chap)return;chap=k;caps.forEach((c,i)=>{c.classList.toggle('on',i===k);c.classList.toggle('was',i<k);c.inert=i!==k});dots.forEach((d,i)=>d.setAttribute('aria-current',i===k));stage.dataset.k=k;aim();story();kick()}
-function story(){if(!ready||!vis||chap<0)return;const p=calm&&chap===0?'home':PLAY[chap];if(p===playing)return;playing=p;tell({play:p})}
+function story(){if(!ready||!vis||chap<0)return;const p=calm&&chap===0?'home':PLAY[chap];if(p===playing)return;playing=p;sent=-1;tell({play:p})}
 addEventListener('message',e=>{const d=e.data;if(e.source!==frame.contentWindow||!d||d.nightshift!==1)return;if(d.ready){ready=true;app.classList.add('live');story()}if(d.box&&d.of){box[d.of]=d.box;aim();kick()}});
 const step=(a,k,to,dt,e)=>{const f=26,g=10.2;a['v'+k]+=((to-a[k])*f-a['v'+k]*g)*dt;a[k]+=a['v'+k]*dt;return Math.abs(to-a[k])<e&&Math.abs(a['v'+k])<e*4};
 function draw(now){raf=0;const dt=Math.min(.032,(now-last)/1000||.016);last=now;const p=lim((scrollY-hy)/hh),N=PLAY.length,f=p*N,k=Math.min(N-1,f|0);chapter(k);
  // Coming in: the screen stands up from lying down
- const inn=lim((scrollY-hy+h)/(h*1.05)),tilt=calm?0:(1-inn)**1.4*38,drift=calm||k===0||k===5?0:(f-k-.5)*-h*.05,u=lim((f-k-.12)/.76),pan=want.pan*u*u*(3-2*u);let still;
- if(calm){Object.assign(cam,want);cam.x-=pan;cam.r=0;still=true}
- else{const a=[step(cam,'s',want.s,dt,.0004),step(cam,'x',want.x-pan,dt,.12),step(cam,'y',want.y,dt,.12)];cam.r=tilt;still=a.every(Boolean)}
+ const inn=lim((scrollY-hy+h)/(h*1.05)),tilt=calm?0:(1-inn)**1.4*38,drift=calm||small||k===0||k===5?0:(f-k-.5)*-h*.05,u=lim((f-k-.12)/.76);let still;if(small){const at=calm?0:Math.round(u*u*(3-2*u)*200)/200;if(at!==sent){sent=at;tell({at})}}
+ if(calm){Object.assign(cam,want);cam.r=0;still=true}
+ else{const a=[step(cam,'s',want.s,dt,.0004),step(cam,'x',want.x,dt,.12),step(cam,'y',want.y,dt,.12)];cam.r=tilt;still=a.every(Boolean)}
  app.style.transform=`translate3d(${cam.x}px,${cam.y+drift+(1-inn)*h*.1}px,0) scale(${cam.s})`+(cam.r>.05?` rotateX(${cam.r}deg)`:'');app.style.willChange=still?'auto':'transform';
  $('.bar',show).style.transform=`scaleX(${p})`;if(vis&&!still)kick()}
 const kick=()=>{if(!raf&&vis)raf=requestAnimationFrame(draw)};
