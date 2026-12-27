@@ -41,6 +41,12 @@ def p_back():
     n=NOTE(s); n["101"]["demo"]["t"]-=7*86400; json.dump(n,open(s.d+"/log/apps.json","w")); open(f"{s.d}/guests/101/tried","w").close(); st=G(s,101); st["web"][RAW+"/ct/demo.sh"]=SC.replace("BODY",":"); json.dump(st,open(f"{s.d}/guests/101/state.json","w"))
     os.environ["PVU_BY"]="planning"; s.pu("run","101","--extras","apps"); del os.environ["PVU_BY"]; s.t("after a week again, and forgotten when it works",s.r(101)=="ok" and V(s,101)=="2.0" and not NOTE(s))
     s=C("ap-vraag"); app(s,101,"alfa","exit 75"); s.pu("run","101","--extras","apps"); s.t("needs a choice: put back once, a remark and no failure",s.r(101)=="uptodate" and s.rc==0 and len(s.calls("pct rollback 101"))==1 and any("keuze" in w for w in s.j["101"]["warnings"]) and V(s,101)=="1.0")
+def p_lost():
+    L=lambda f: SC.replace("BODY",":").replace("echo 2.0 >$R/root/.demo;",f"if {f}; then touch $R/tried; echo 'github: no connection after 3 attempts'; else echo 2.0 >$R/root/.demo; fi;")
+    def lost(s,f): app(s,101,"alfa"); x=G(s,101); x["web"][RAW+"/ct/demo.sh"]=L(f); json.dump(x,open(f"{s.d}/guests/101/state.json","w"))
+    s=C("ap-kwijt"); lost(s,"true"); s.pu("run","101","--extras","apps"); s.t("no connection: put back and said so, the version is not to blame",s.r(101)=="rolledback" and V(s,101)=="1.0" and "geen verbinding" in s.j["101"]["msg"] and not NOTE(s))
+    n=len(s.calls("pct snapshot 101")); os.environ["PVU_BY"]="planning"; s.pu("run","101","--extras","apps"); del os.environ["PVU_BY"]; s.t("so the next schedule simply tries again",len(s.calls("pct snapshot 101"))==n+1)
+    s=C("ap-even"); lost(s,"[ ! -e $R/tried ]"); s.pu("run","101","--extras","apps"); s.t("gone for a moment: the second attempt does it",s.r(101)=="ok" and V(s,101)=="2.0" and not NOTE(s))
 def p_backup():
     s=C("ap-dump",nosnap=[101,102]); app(s,101,"alfa",FAIL1%"exit 6",backup=None); app(s,102,"beta","echo stuk; exit 1",backup=1); s.pu("run","lxc","--extras","apps")
     s.t("no snapshot possible: a backup first, and once more in place",s.r(101)=="ok" and len(s.calls("pve1 vzdump 101"))==1 and V(s,101)=="2.0" and not s.calls("rollback"))

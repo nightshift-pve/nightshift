@@ -239,7 +239,7 @@ body:has(#dock:not([hidden]))>#msg:popover-open{bottom:104px}#side>#msg:popover-
 @media(max-width:700px){.dr{display:grid;gap:4px}.dr .seg{display:flex}.dr .seg button{flex:1;padding:0 4px;height:34px}.gm .b{flex:1}}
 @media(max-width:460px){.gfs{grid-template-columns:minmax(0,1fr)}}
 .ab i{container-type:inline-size}@container (max-width:46px){.ab i span{display:none}}.job>.jm+.b{margin-top:10px}.pan .r>select{width:auto;min-width:130px}
-@media(min-width:1001px){#rail .rb{display:flex;align-items:center;gap:14px;padding-block:9px}#rail .rb p{flex:1;margin:0}}.rb .dot{margin-right:9px}.rb .b{margin-top:0}
+@media(min-width:1001px){#rail .rb{display:flex;align-items:center;gap:14px;padding-block:9px}#rail .rb p{flex:1;margin:0}#rail .rb .b{margin:0}}.rb .dot{margin-right:9px}.rb .b{margin-top:0}
 .gm{margin-bottom:14px}.dr .seg button{text-align:center}
 .vh{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:18px 0 8px}.vh h3{margin:0}.vh .b{height:32px;padding:0 12px;font-size:13.5px}.vh .b .ic{width:15px;height:15px}
 .lane .mch,.last .mch{display:inline-flex;align-items:center;white-space:nowrap;max-width:100%;margin-right:8px}.mch button{display:grid;place-items:center;width:22px;height:22px;margin-left:1px;border-radius:6px;color:var(--mute);opacity:.6}.mch button:hover,.mch button:focus-visible{opacity:1;color:var(--ink);background:#ffffff14}.mch .ic{width:12px;height:12px}.last .mch{color:var(--ink)}.lk1{color:var(--gold);font-size:13px}.lk1:hover{text-decoration:underline}

@@ -2148,6 +2148,8 @@ app_well() { # does everything that ran before still run, and does every page st
   done
   return 1
 }
+# What a program says when a server could not be reached. Only what leaves no doubt
+NONET="no connection|no route to|failed to connect|(could not|couldn.t|cannot|unable to) connect to|could not resolve|temporary failure in name|name resolution|connection (timed out|refused|reset)|network is unreachable|ETIMEDOUT|ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|rate limit"
 app_why() { # exit code -> WHY (what may help) and SAID (what it said itself)
   o=$W/out
   [ -s "$o" ] || : >"$o"
@@ -2164,7 +2166,7 @@ app_why() { # exit code -> WHY (what may help) and SAID (what it said itself)
   elif [ "$1" = 113 ]; then WHY=mem SAID="de updater wil meer geheugen of processors: $(grep -i 'Required:' "$o" | tail -n 1 | sed 's/^.*Required: *//' | cut -c1-90)"
   elif [ "$1" = 137 ] || oom_hit || grep -qiE 'heap out of memory|cannot allocate memory|signal: 9|SIGKILL|out of memory' "$o"; then WHY=mem SAID="te weinig geheugen"
   elif [ "$1" = 114 ] || grep -qiE 'no space left on device|ENOSPC' "$o"; then WHY=room SAID="te weinig ruimte op de schijf"
-  elif grep -qiE 'could not resolve|temporary failure in name|connection (timed out|refused|reset)|timed out|rate limit|(error|status|HTTP)[^0-9]{0,12}(403|429|5[0-9][0-9])|ETIMEDOUT|ECONNRESET|EAI_AGAIN|network' "$o"; then WHY=net
+  elif grep -qiE "$NONET|timed out|(error|status|HTTP)[^0-9]{0,12}(403|429|5[0-9][0-9])|network" "$o"; then WHY=net
   elif grep -qiE 'dpkg was interrupted|unmet dependencies|held broken|could not get lock|unable to locate package|dpkg: error' "$o"; then WHY=pkgs
   else WHY=other; fi
 }
@@ -2209,7 +2211,7 @@ app_main() {
   fi
   f=$(free_mb "$R/")
   [ "${f:-9999}" -ge 300 ] || { set_s appwhy room; finish failed "te weinig ruimte voor een app ($f MB vrij), niets bijgewerkt"; }
-  N_APP=0 APPDID_ib="" DID="" HELDBACK=""; : >"$W/pkd"
+  N_APP=0 APPDID_ib="" DID="" HELDBACK="" LOST="" UNSEEN=""; : >"$W/pkd"
   if is_apt; then hold_on; fi      # an updater often runs a full apt upgrade itself
   before_cmd
   while IFS='|' read -r AN AV AB AK _; do
@@ -2217,13 +2219,15 @@ app_main() {
     [ "$AB" = '?' ] || log "$AN: $AV -> $AB"
     WHY="" SAID=""
     changed
-    ${AK}_run "$AB"; rc=$?
+    ${AK}_run "$AB"; rc=$?; early=$WHY
     if [ $rc -ne 0 ] || grep -qi 'blocked by a breaking change' "$W/out" 2>/dev/null; then
       app_why $rc
       app_wake
       set_s appwhy "$WHY"; set_s appbad "$AN|$AB"
+      if [ "$early" = net ] || { [ "$WHY" = net ] && grep -qiE "$NONET" "$W/out"; }; then set_s appnet 1; fi        # nothing wrong with this version
       finish failed "app $AN niet bijgewerkt: $SAID"
     fi
+    if grep -qiE "$NONET" "$W/out" 2>/dev/null; then LOST="$LOST $AN "; fi        # an updater without a connection may still say that all went well
     { grep -v "^$AN " "$D/app.last" 2>/dev/null; echo "$AN $(date +%s)"; } >"$W/last" && cp "$W/last" "$D/app.last"
     DID="$DID$AN "
   done <"$W/todo"
@@ -2240,14 +2244,21 @@ app_main() {
   app_marks >"$W/marks.now"
   while IFS='|' read -r AN AV AB AK _; do
     v=$(awk -F'|' -v N="$AN" '$1==N{print $2; exit}' "$W/apps")
+    gone=$(awk -F'|' -v N="$AN" '$1==N && $4=="gone"{print 1; exit}' "$W/apps")
     case $AK in iobroker) [ -n "$v" ] || v=$AB ;; esac
     if [ -n "$v" ] && [ "$(vnum "$v")" != "$(vnum "$AV")" ]; then printf '%s|%s|%s|0\n' "$AN" "$AV" "$v" >>"$W/pkd"
-    elif [ "$AB" != '?' ]; then HELDBACK="$HELDBACK$AN|$AB;"; warn "app $AN staat nog op $AV: de updater slaat versie $AB over"
+    elif [ "$AB" != '?' ] && [ -z "$gone" ] && case $LOST in *" $AN "*) true ;; *) false ;; esac; then UNSEEN="$AN|$AB"
+    elif [ "$AB" != '?' ] && [ -z "$gone" ]; then HELDBACK="$HELDBACK$AN|$AB;"; warn "app $AN staat nog op $AV: de updater slaat versie $AB over"
     else
       x=$(awk -F'|' 'FILENAME==ARGV[1]{a[$1]=$2;next} a[$1]!=$2{print a[$1] "|" $2; exit}' "$W/marks.base" "$W/marks.now")
-      if [ -n "$x" ]; then printf '%s|%s|0\n' "$AN" "$x" >>"$W/pkd"; else log "$AN: geen nieuwe versie"; fi
+      if [ -n "$x" ]; then printf '%s|%s|0\n' "$AN" "$x" >>"$W/pkd"; elif [ "$AB" != '?' ]; then UNSEEN="$AN|$AB"
+      else log "$AN: geen nieuwe versie"; fi
     fi
   done <"$W/todo.was"
+  if [ -n "$UNSEEN" ]; then
+    set_s appwhy net; set_s appbad "$UNSEEN"; set_s appnet 1
+    finish failed "app ${UNSEEN%%|*} niet bijgewerkt: de updater kreeg geen verbinding"
+  fi
   N_APP=$(grep -c . "$W/pkd")
   awk -F'|' '{split($2,a,"."); split($3,b,"."); gsub(/[^0-9]/,"",a[1]); gsub(/[^0-9]/,"",b[1]); if (a[1]!="" && b[1]!="" && a[1]!=b[1] && length(b[1])<4) print $1 " van " $2 " naar " $3}' "$W/pkd" >"$W/big"
   while read -r x; do warn "nieuwe hoofdversie, kijk de app even na: $x"; done <"$W/big"

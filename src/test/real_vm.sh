@@ -50,6 +50,9 @@ if [ "$what" = upgrade ]; then
   echo "all good"; exit 0
 fi
 if [ "$what" = app ]; then
+  # Some GitHub runners send api.github.com to themselves (127.0.0.2). In here that address is this machine, so it asks a DNS server of its own
+  vm 'mkdir -p /etc/systemd/resolved.conf.d; printf "[Resolve]\nDNS=1.1.1.1 8.8.8.8\nDomains=~.\n" >/etc/systemd/resolved.conf.d/own.conf; systemctl restart systemd-resolved; sleep 2; getent ahostsv4 api.github.com | head -n 1'
+  case $(vm 'getent ahostsv4 api.github.com') in 127.* | '') echo "FAIL  no DNS of its own"; exit 1 ;; esac
   # Gotify 2 the way community-scripts leaves it behind: program, service, stamp with the version and the command 'update'
   vm 'set -e; apt-get update -q >/dev/null; DEBIAN_FRONTEND=noninteractive apt-get install -y -q curl unzip jq >/dev/null
     mkdir -p /opt/gotify; cd /opt/gotify; curl -fsSLo g.zip https://github.com/gotify/server/releases/download/v2.6.1/gotify-linux-amd64.zip; unzip -q g.zip; rm g.zip; chmod 755 gotify-linux-amd64
@@ -58,7 +61,11 @@ if [ "$what" = app ]; then
     printf "bash -c \"\$(curl -fsSL https://github.com/community-scripts/ProxmoxVE/raw/main/ct/gotify.sh)\"\n" >/usr/bin/update; chmod 755 /usr/bin/update; sleep 5; curl -fsS http://127.0.0.1/version' || { echo "FAIL  preparing"; exit 1; }
   echo; echo "--- check" && run check ok extras=apps
   printf '%s\n' "$out" | grep -q '^appr=gotify|' || { echo "FAIL  the new version was not seen"; exit 1; }
-  echo "--- app" && run apps ok "extras=apps only=gotify"
+  echo "--- app" && run apps "ok failed" "extras=apps only=gotify"
+  if [ "$result" = failed ]; then      # only a lost connection may happen here, and then the run tries again as well
+    printf '%s\n' "$out" | grep -q '^appnet=1$' || { echo "FAIL  the app was not updated"; exit 1; }
+    sleep 30; run apps ok "extras=apps only=gotify cure=net same=1"
+  fi
   sleep 5; now=$(vm 'cat /root/.gotify; systemctl is-active gotify; curl -fsS http://127.0.0.1/version'); echo "$now"
   case $now in 2.6.1*) echo "FAIL  still the old version"; exit 1 ;; *active*version*) ;; *) echo "FAIL  the app does not answer"; exit 1 ;; esac
   echo "--- check again" && run check ok extras=apps

@@ -15,7 +15,7 @@ SPLIT = {
     "hosts_test.py": "h_good h_wrong h_gone h_service h_ceph h_ha h_choice h_plan",
     "round_test.py": "r_dates r_good r_wrong r_choose r_forecast r_busy r_mail",
     "follow_test.py": "f_notice f_silent f_restored f_catchup f_round f_ahead",
-    "appsrun_test.py": "p_good p_twice p_back p_backup p_rest p_lend p_ways",
+    "appsrun_test.py": "p_good p_twice p_back p_lost p_backup p_rest p_lend p_ways",
     "apps_test.py": "a1 a2 a3 a4 a5 a6",
     "wider_test.py": "w_ext w_ext2 w_own w_door w_wake w_fw w_sys w_off w_plan w_up",
     "api_test.py": "keys maker look do limits notify leaks",

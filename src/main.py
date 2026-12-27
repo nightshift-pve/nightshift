@@ -64,7 +64,7 @@ import zlib
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait as wait_for
 from pathlib import Path
 
-VERSION = "5.36.0"
+VERSION = "5.36.1"
 OURS = r"nightshift|pve-update"         # the name up to and including 5.17
 ETC_PVE = Path(os.environ.get("PVU_ETC_PVE", "/etc/pve"))
 ETC = Path(os.environ.get("PVU_ETC", "/etc"))
@@ -2018,6 +2018,8 @@ class Worker:
             self.dirty.clear()
             self.check_stop()
             text = json.dumps(self.state())
+            if self.done:       # that is only written once the lock has been given back: whoever sees it may start something new
+                return
             if text == was:
                 continue
             try:
@@ -2587,7 +2589,7 @@ class Worker:
         if d.get("result") == "failed":
             name, _, ver = (d.get("appbad") or f"{todo[0][0]}|{todo[0][2]}").partition("|")
             msg = d.get("msg", "")
-            if touched or cure in ("ask", "busy"):
+            if (touched or cure in ("ask", "busy")) and d.get("appnet") != "1":        # without a connection nothing is wrong with the version: next time again
                 self.app_note(job, name, ver or "?", msg)
             if before is not None:
                 write_atomic(packs, before)

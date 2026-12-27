@@ -297,6 +297,7 @@ app {} gaat niet vanzelf: de updater stelt vragen, geef zelf 'update' in deze ma
 app {}: de updater is niet op te halen bij community-scripts|app {}: the updater cannot be fetched from community-scripts
 app {} wacht: de schijf is voor meer dan 80% vol en dan weigert de updater, maak de schijf groter|app {} is waiting: the disk is more than 80% full and then the updater refuses, make the disk larger
 app {} heeft een nieuwe hoofdversie ({}), die stap doe je met de handleiding van de maker|app {} has a new major version ({}), take that step with the maker's guide
+app {} niet bijgewerkt: de updater kreeg geen verbinding|app {} not updated: the updater got no connection
 app {} staat nog op {}: de updater slaat versie {} over|app {} is still at {}: the updater skips version {}
 nieuwe hoofdversie, kijk de app even na: {}|new major version, have a look at the app: {}
 er staat geen enkele repo aan, bij Red Hat komen die met subscription-manager register|not a single repo is enabled, on Red Hat they come with subscription-manager register
