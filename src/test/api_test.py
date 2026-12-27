@@ -1,7 +1,7 @@
 # The API with the real web interface: keys, limits, tasks, carrying out only once and reporting back.
 import os,glob,hashlib,hmac as HM,json,subprocess,sys; H0=os.path.dirname(os.path.abspath(__file__)); src=open(H0+"/web_test.py").read(); src=src[:src.index("\nTT=T;")]
 src=src.replace("os.path.abspath(__file__)",repr(H0+"/web_test.py"),1).replace("PVU_DORUN=s.d",'PVU_POWERWAIT="0.05",PVU_HOOKTEST="1",PVU_DORUN=s.d',1); exec(compile(src,"web","exec"))
-DEEL=sys.argv[1:] or ["keys","look","do","limits","notify","leaks"]
+DEEL=sys.argv[1:] or ["keys","maker","look","do","limits","notify","leaks"]
 T=lambda n,c,x="": (setattr(s,"out",str(x)[:1500]),s.t("api: "+n,bool(c)))
 J=inlog("jan")["session"]; open(s.d+"/pve/user.cfg","w").write(CFG.replace("operate:sanne@pve","operate:piet@pve").replace("view:piet@pve,","view:")); U=inlog("piet")["session"]
 def v1(method,path,key="",body=None,**hd):
@@ -39,6 +39,18 @@ def d_keys():
     s.pu("api","remove","kijk"); T("command revokes",v1("GET","",k[0])[0] in(401,429)); s.pu("api","off"); T("command turns it off",v1("GET","",K)[0]==404); s.pu("api","docs"); T("command shows all addresses",all("/api/v1"+("/"+r if r else "") in s.out for r in("","machines","update","events")),s.out)
     s.pu("api","new"); T("command without a name",s.rc==2); open(KF,"w").write('{"on": true, "keys": ['+" "*80); T("damaged file: closed, and not overwritten",v1("GET","",K)[0]==404 and api("apiset",J,do="new",name="x",role=1,only=None)["code"]==409)
     os.unlink(KF)
+def d_maker():
+    api("apiset",J,do="on"); cfg=s.d+"/pve/user.cfg"; vol=open(cfg).read(); K,a=nieuw("Scanner",2); T("key of an administrator works",v1("GET","",K)[1]["key"]["role"]=="operate")
+    view=lambda: next(k for k in api("apiview",R0)["keys"] if k["name"]=="Scanner")
+    R0=inlog("root","pam")["session"]; T("screen: who answers for it, and what it may do now",view()["by"]=="jan@pve" and view()["may"]==2,view())
+    lager=vol.replace("group:nightshift-admin:jan@pve","group:nightshift-admin:").replace("group:nightshift-view:","group:nightshift-view:jan@pve,"); assert lager!=vol; open(cfg,"w").write(lager)
+    z=v1("GET","",K); T("maker may do less: so does the key",z[0]==200 and z[1]["key"]["role"]=="view" and v1("POST","/check",K,{"machines":["101"]})[0]==403 and view()["may"]==1,z)
+    open(cfg,"w").write(vol.replace("group:nightshift-admin:jan@pve","group:nightshift-admin:")); z=v1("GET","",K); T("maker without rights: the key stops, and says why",z[0]==403 and "overnemen" in z[1]["error"]["message"] and "jan" not in json.dumps(z[1]) and view()["may"]==0,z)
+    T("in the log",any("jan@pve heeft geen rechten meer" in x["what"] for x in api("access",R0)["log"])); s.pu("api"); T("command shows it","gestopt: jan@pve" in s.out and "api take Scanner" in s.out,s.out)
+    open(cfg,"w").write(re.sub(r"(?m)^user:jan@pve:1",r"user:jan@pve:0",vol)); T("account turned off: the key stops too",v1("GET","",K)[0]==403)
+    T("only managing may take over",api("apiset",U,do="take",id=a["id"])["code"]==403); z=api("apiset",R0,do="take",id=a["id"]); T("taken over: works again, same key",z["code"]==200 and v1("GET","",K)[1]["key"]["role"]=="operate" and view()["by"]=="root@pam",z)
+    open(cfg,"w").write(vol); d=json.load(open(KF)); del d["keys"][a["id"]]["by"]; json.dump(d,open(KF,"w")); T("maker unknown: closed",v1("GET","",K)[0]==403); s.pu("api","take","Scanner"); T("command takes over",s.rc==0 and v1("GET","",K)[0]==200,s.out)
+    os.rename(cfg,cfg+".x"); z=v1("GET","",K); os.rename(cfg+".x",cfg); T("Proxmox configuration away for a moment: nothing gets in, nothing breaks",z[0] in(403,503) or z[0]==200 and view()["by"]=="root@pam",z)
 def d_look():
     api("apiset",J,do="on"); K,_=nieuw("kijker",1)
     z=v1("GET","/machines",K)[1]; m={x["id"]:x for x in z["machines"]}; T("machines",z["total"]==len(m)>8 and m["101"]["state"]=="updates" and m["101"]["updates"]==2 and m["102"]["state"]=="restart" and m["104"]["state"]=="off" and m["host:pve1"]["type"]=="host" and m["211"]["type"]=="vm",z)

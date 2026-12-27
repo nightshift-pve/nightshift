@@ -345,10 +345,12 @@ CHECKMK (through piggyback)
     --hook ADDRESS         report here what finished or failed
     --no-check             also accept a self-signed certificate there
   api renew NAME           new key, the old one stops working right away
+  api take NAME            take over from whoever created it
   api remove NAME          revoke
   api test NAME            test message to the report address
   api docs                 all addresses; also at /api/v1/openapi.json
   - creating keys and placing a new version is never possible via the API
+  - a key may never do more than whoever created it or took it over
   - what a key does is in the log under its name
   - in a rest period the API only checks
 """,

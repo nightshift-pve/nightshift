@@ -25,7 +25,7 @@ def h_good():
     s.t("order, own host last",[x.split()[0] for x in s.b]==["pve2","pve3","pve1"])
     s.t("nothing was still running on any host",all("aan= " in x for x in s.b))
     s.t("everything is back where it was and running",plan(s)==voor and all(st(s,i)=="running" for i in(201,102,203,204,301,101)))
-    s.t("what was off is left alone",st(s,104)=="stopped" and not [x for x in s.calls("104") if "104" in x.split(" ",1)[1] and ("migrate" in x or "/status/" in x and "create" in x)])
+    s.t("what was off is left alone",st(s,104)=="stopped" and not [x for x in s.calls("104") if re.search(r"(qm|pct) migrate 104\b|create \S*/104/status/",x)])
     k=[x.split("status/")[0].split("/")[-2]+x.split("status/")[1][:4] for x in s.calls("pvesh create") if "/status/" in x and "ssh" not in x]; s.t("off and on in the order of Proxmox, only what is stuck",k==["203shut","204shut","204star","203star"])
     s.t("went on after its own restart",s.keer==2 and [h["st"] for h in s.r["hosts"]]==["done"]*3)
     s.t("tidied up properly",klaar(s)); m=los(s); s.t("finished is off the screen",m.show_roll() is None)
