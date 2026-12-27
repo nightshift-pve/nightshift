@@ -14,6 +14,7 @@ elif me=="netstat":
     [out(f"tcp        0      0 0.0.0.0:{p}            0.0.0.0:*               LISTEN") for p in s.get("ports",[22,443])]
 elif me=="apk":
     c=next(x for x in a if x in("update","upgrade","fix","info","del","cache","version","add","search","policy")); simu="-s" in a
+    mee=lambda P: P+[y for p in P for y in s.get("trekt",{}).get(p,[]) if y not in P]       # what apk takes along without being asked
     if s.get("dbkapot"): out("ERROR: Unable to read database: v2 database format error"); sys.exit(99)
     if c=="info" and "-v" in a: [out(p+"-"+s.get("nieuw",{}).get(p,"1.0-r0")) for p in dict.fromkeys([*s.get("pkgs",["musl","busybox"]),*s.get("up",[]),*s.get("nieuw",{})])]; sys.exit(0)
     if c=="info": [out(p) for p in s.get("pkgs",["musl","busybox"])]; sys.exit(0)
@@ -41,11 +42,11 @@ elif me=="apk":
         sys.exit(0)
     if c=="search": [out(p) for p in s.get("repo",[]) if p in a]; sys.exit(0)
     if c=="add":
-        P=[p for p in a if p in s.get("repo",[])]; stap([f"Installing {p} (1.0-r0)" for p in P])
+        P=mee([p for p in a if p in s.get("repo",[])]); stap([f"Installing {p} (1.0-r0)" for p in P])
         if not simu: s["pkgs"]=s.get("pkgs",[])+P; save()
         sys.exit(0)
     if c=="upgrade" and (W:=[x for x in a[a.index("upgrade")+1:] if x in s.get("up",[])]):
-        stap([f"Upgrading {p} (1.0-r0 -> 1.1-r0)" for p in W])
+        W=mee(W); stap([f"Upgrading {p} (1.0-r0 -> 1.1-r0)" for p in W])
         if not simu: s["up"]=[p for p in s["up"] if p not in W]; s["nieuw"]={p:"1.1-r0" for p in W}; save()
         sys.exit(0)
     if c=="upgrade":

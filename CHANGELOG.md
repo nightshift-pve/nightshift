@@ -1,5 +1,45 @@
 # Changes
 
+## 5.33.1
+
+A thorough review of all parts. Every repair has its own test.
+
+Security
+
+- A very long line of text could keep the web interface busy for minutes. It could come from a machine or from somebody who may only look
+- The address of a webhook, or a value from the settings, no longer shows up in an error for people who may not see it
+- A receiver that answers very slowly no longer holds up the other messages of the API
+
+Updating
+
+- After starting a check or update, the result of the previous one is never taken for the new one
+- A lost restart command is asked again, and one update that Windows refuses no longer holds up the restart for the others
+- `run --reboot` also restarts when a snapshot or backup is on and only the restart was left to do
+- Containers that already did not work before the update no longer send healthy ones back to the old version
+- Compose services with several copies keep that number. An image you built yourself is recognised in the newest Docker, and Docker from a snap is found
+- Pinned software stays as it is when other software needs a newer one, also on Alpine, and for packages of another architecture
+- New kernels from Debian backports and on the Raspberry Pi are recognised
+- After an automatic rollback the report no longer lists the update that was undone
+- What is set for one machine always wins from the general list
+
+Patch round and hosts
+
+- The message after a round names the machines that did not get a turn, instead of saying all is well
+- The message the day before says so when the round has stopped or waits for approval, and comes again after moving the round
+- A machine that cannot be reached no longer keeps others off after a host restart, and what is still off is always named
+- The quorum check counts a host with extra votes properly
+- Turning off the follow-up checks counts right away, also while the background service is just looking
+
+Command line and web interface
+
+- `power off` refuses a machine that is being updated, and `power restart` leaves alone what is off
+- `report` and `stop` say so when a run was cut off
+- `install --no-timer` is remembered by the next version
+- A protected machine is no longer turned off for a restore that Proxmox would refuse
+- Machines called like one of our own words, such as "planning", keep their name in English
+- A limited API key gets fixed words such as `finished` even when a machine has that name
+- Several corrections in the page: options per machine, the weekend chooser around the clock change, and the menu button on touch screens
+
 ## 5.33.0
 
 First open source release, under the AGPL-3.0-or-later.

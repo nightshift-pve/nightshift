@@ -40,7 +40,7 @@ class V:
         s.t(naam+": rights come along","group:nightshift-admin:jan@pve:" in cfg and "group:nightshift-view:jan@pve,piet@pve:" in cfg and "pve-update" not in cfg)
         s.t(naam+": Checkmk comes along",os.access(s.d+"/cmk/plugins/nightshift",os.X_OK))
         r=[os.path.relpath(x,s.d) for x in v.resten()]; s.t(naam+": nothing old left behind, except the old command",r==["sbin/pve-update"] or print(r)); z=subprocess.run([v.b+"pve-update","version"],env=v.en,capture_output=True,text=True)
-        s.t(naam+": old command still works",z.stdout=="5.33.0\n" and len(open(v.b+"pve-update").read())<200)
+        s.t(naam+": old command still works",z.stdout==VER+"\n" and len(open(v.b+"pve-update").read())<200)
 def gewoon():
     v=V("gewoon"); s=v.s
     try:
@@ -77,7 +77,7 @@ def upload():
         for _ in range(300):
             if os.path.exists(v.b+"pve-update") and len(open(v.b+"pve-update").read())<200 and v.up(): break
             time.sleep(.1)
-        s.t("placed through the old web interface",a["code"]==200 and a.get("version")=="5.33.0"); v.klaar("upload")
+        s.t("placed through the old web interface",a["code"]==200 and a.get("version")==VER); v.klaar("upload")
         s.t("uploading an old version is no longer possible",do(op="upload",user="root@pam",file=open(OUD).read())["code"]==400)
     finally: v.uit()
 def tweede():

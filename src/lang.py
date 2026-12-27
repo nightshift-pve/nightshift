@@ -30,7 +30,7 @@ class Words:
     LEAD = re.compile(r"(Fout|Mislukt|mislukt|overgeslagen|teruggedraaid|klaar|LET OP|resultaat): (?=.)")
 
     def __init__(self, text):
-        self.exact, self.forms, self.known, self.lines = {}, [], {}, {}
+        self.exact, self.forms, self.known, self.lines, self.names = {}, [], {}, {}, frozenset()
         for row in text.strip("\n").split("\n"):
             nl, _, en = (x.strip() for x in row.partition("|"))
             if "{}" not in nl:
@@ -40,21 +40,35 @@ class Words:
                 continue
             parts = nl.split("{}")
             words = re.findall(r"[a-zà-ÿ]{2,}", "".join(parts).lower())
-            rx = re.compile("(.*?)".join(map(re.escape, parts)) + r"\Z", re.S)
             # Few fixed words match almost anything: then the filled-in values may only be short
-            self.forms.append((max(parts, key=len), rx, en, sum(map(len, parts)), 9999 if len(words) > 1 or ": " in nl else 3))
+            self.forms.append((max(parts, key=len), parts, en, sum(map(len, parts)), 9999 if len(words) > 1 or ": " in nl else 3))
         self.forms.sort(key=lambda f: -f[3])
         bits = sorted((x for x in self.exact if len(x) > 8 and " " in x), key=len, reverse=True)
         self.bits = re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, bits)) + r")(?!\w)")
+
+    @staticmethod
+    def fit(parts, text):
+        """The filled-in values, or None if this sentence is another one. One pass: a regular expression with several
+        gaps takes forever on a long line, and such a line may come from a machine or a visitor."""
+        at, end, got = len(parts[0]), len(text) - len(parts[-1]), []
+        if end < at or not text.startswith(parts[0]) or not text.endswith(parts[-1]):
+            return None
+        for p in parts[1:-1]:
+            i = text.find(p, at, end)
+            if i < 0:
+                return None
+            got.append(text[at:i])
+            at = i + len(p)
+        return [*got, text[at:end]]
 
     def one(self, text, sure=False):
         """One piece of text without the white space around it; None if there is no translation."""
         if not text or text in self.exact:
             return self.exact.get(text)
-        for need, rx, en, _, most in self.forms:
-            m = (most > 3 or not sure) and need in text and rx.match(text)
-            if m and all(x.count(" ") < most for x in m.groups()):
-                got = [self.some(x) for x in m.groups()]
+        for need, parts_, en, _, most in self.forms:
+            m = (most > 3 or not sure) and need in text and self.fit(parts_, text)
+            if m and all(x.count(" ") < most for x in m):
+                got = [self.some(x) for x in m]
                 if re.search(r"\{\d\}", en):
                     return re.sub(r"\{(\d)\}", lambda x: got[int(x[1]) - 1], en)
                 parts = en.split("{}")
@@ -73,8 +87,16 @@ class Words:
     def some(self, text):
         """Translates a line; if that does not work in one go, then piece by piece."""
         if text not in self.known:
-            self.known[text] = self.work(text)
+            self.known[text] = text if text.strip() in self.names else self.work(text)
         return self.known[text]
+
+    def keep(self, names):
+        """Names of machines: inside a sentence they stay as they are, even if one is called "planning"."""
+        names = frozenset(names)
+        if names != self.names:
+            self.names = names
+            self.known.clear()
+            self.lines.clear()
 
     def work(self, text):
         core = text.strip()
@@ -118,13 +140,14 @@ class Words:
             if len(self.known) + len(self.lines) > 40000:
                 self.known.clear()
                 self.lines.clear()
-            self.lines[text] = "\n".join(self.some(x) for x in text.split("\n"))
+            self.lines[text] = "\n".join(self.work(x) if x.strip() in self.names else self.some(x) for x in text.split("\n"))      # a text on its own is ours
         return self.lines[text]
 
 
 class Lang:
     """The chosen language, from the settings. Read again every two seconds at most."""
     now, at, words, fixed = "en", -9.0, None, os.environ.get("PVU_LANG")
+    names = frozenset()         # of the machines in this cluster
 
     @classmethod
     def get(cls):
@@ -148,6 +171,7 @@ def T(text):
         return text
     if Lang.words is None:
         Lang.words = Words(unpack(EN_RULES))
+    Lang.words.keep(Lang.names)
     if len(text) > 2000:        # a log line by line; an extremely long line is no text of ours
         return "\n".join(x if len(x) > 2000 else T(x) for x in text.split("\n")) if "\n" in text else text
     try:

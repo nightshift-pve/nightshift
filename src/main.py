@@ -64,7 +64,7 @@ import zlib
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait as wait_for
 from pathlib import Path
 
-VERSION = "5.33.0"
+VERSION = "5.33.1"
 OURS = r"nightshift|pve-update"         # the name up to and including 5.17
 ETC_PVE = Path(os.environ.get("PVU_ETC_PVE", "/etc/pve"))
 ETC = Path(os.environ.get("PVU_ETC", "/etc"))
@@ -381,7 +381,7 @@ HELP = {
   - een oude pve-update verhuist helemaal, het oude commando blijft werken
   - elke dag om 06:00 een controle; een eigen planning blijft staan
   - de webinterface, en Checkmk als de agent op deze node staat
- Nieuwere versie? Zelfde commando met het nieuwe bestand
+ Nieuwere versie? nightshift self-update, of dit commando met het nieuwe bestand
   --time UU:MM             andere tijd voor de dagelijkse controle
   --no-timer               geen dagelijkse controle instellen
   --no-web                 geen webinterface
@@ -406,7 +406,8 @@ HELP = {
     nightshift-admin       ook hosts, planning, instellingen, terugzetten
   - wie wat deed staat in het logboek, bij Toegang
   - het adres zie je ook bij het inloggen op deze node
-  - nieuwe versie plaatsen: Toegang, alleen als root@pam
+  - nieuwe versie: Instellingen, Versie en update. Een bestand uploaden
+    kan alleen als root@pam
   - toont runs die op deze node zijn gestart
 
 CHECKMK (via piggyback)
@@ -509,10 +510,10 @@ HELP_FOR = {    # command or topic -> parts of the help
     **dict.fromkeys(("run", "check", "repair"), ("doel", "opties", "tags", "voorbeelden", "scherm")),
     "reboot": ("doel", "herstarten", "tags", "voorbeelden"),
     "remove": ("doel", "verwijderen", "tags", "voorbeelden"), "agent": ("doel", "agent"), "hosts": ("hosts",),
-    **dict.fromkeys(("power", "changes"), ("doel",)),
+    "power": ("commando's", "doel"), "changes": ("doel",),
     "list": ("doel", "overig"), "software": ("verwijderen",),
     **dict.fromkeys(("watch", "stop", "report", "rollback", "cleanup", "timer"), ("overig",)),
-    "round": ("ronde",), "ronde": ("ronde",), "mail": ("mail",), "api": ("api",), "notify": ("mail",), "install": ("installeren",), "uninstall": ("installeren",), "web": ("web",), "checkmk": ("web",), "config": ("config",), "tags": ("tags",), "docker": ("docker",), "windows": ("windows",)}
+    "round": ("ronde",), "ronde": ("ronde",), "mail": ("mail",), "api": ("api",), "notify": ("mail",), **dict.fromkeys(("install", "uninstall", "self-update", "version"), ("installeren",)), "web": ("web",), "checkmk": ("web",), "config": ("config",), "tags": ("tags",), "docker": ("docker",), "windows": ("windows",)}
 SETTINGS = {
     "language": "taal: en of nl",
     "snapshot": "altijd eerst een snapshot maken",
@@ -857,6 +858,8 @@ def check_config(cfg):
     cmk_check(cfg["checkmk"])
     if cfg["notify"] and not re.match(r"(mail:.+|(ntfy|webhook):https?://.+)$", cfg["notify"]):
         raise Usage("notify moet beginnen met mail:, ntfy:https:// of webhook:https://")
+    if not cfg["notify"].startswith("mail:") and re.search(r"\s", cfg["notify"]):
+        raise Usage("notify: in een adres mag geen spatie staan")
     if cfg["notify"].startswith("mail:") and (bad := [x for x in addresses(cfg["notify"][5:]) if not ADDRESS.fullmatch(x) and not re.fullmatch(r"\w[\w.-]*", x)] or not addresses(cfg["notify"][5:]) and [""]):
         raise Usage(f"notify: '{bad[0]}' is geen mailadres")
     mail_check(cfg["mail"])
@@ -1348,6 +1351,7 @@ class Cluster:
         rows, self.seen_os = self.local.api("/cluster/resources", "--type", "vm"), recognised()
         self.guests = sorted((Guest(self, r) for r in rows if r.get("type") in ("lxc", "qemu")),
                              key=lambda g: g.id)
+        Lang.names = frozenset([*self.nodes, *(g.name for g in self.guests)])
         self.backups, self.storages, self.unread, self._idx = {}, {}, {}, threading.Lock()
         self.mute, self.taken = {}, {}         # nodes that did not answer, and room for backups being made right now
         self.origin = {}
@@ -1820,7 +1824,15 @@ class Worker:
 
     def own(self, t):
         """Settings for this machine: general, then its exception, then what was chosen for this run."""
-        return {**self.cfg, **self.cfg.get("machines", {}).get(t.key, {}), **self.cfg.get("forced", {})}
+        out = dict(self.cfg)
+        for level in (self.cfg.get("machines", {}).get(t.key, {}), self.cfg.get("forced", {})):
+            out.update(level)
+            # What is said about this machine itself wins from the general list, otherwise a program would come and go every other run
+            if "ensure" in level and "remove" not in level:
+                out["remove"] = [x for x in out.get("remove", []) if not any(soft_away(soft_id(y), [soft_id(x)]) for y in level["ensure"])]
+            if "remove" in level and "ensure" not in level:
+                out["ensure"] = [x for x in out.get("ensure", []) if not soft_away(soft_id(x), [soft_id(y) for y in level["remove"]])]
+        return out
 
     def software(self, job, need):
         """[(id, name, chosen by hand, system)] of what is on the machine now; also saves it for the overview."""
@@ -1875,7 +1887,7 @@ class Worker:
         if (mode != "check" or t.kind == "host") and not needed:
             return args
         have = self.software(job, needed)
-        drop = [(i, n) for i, n, _, _ in have if soft_away(i, want["remove"])]
+        drop = [(i, n) for i, n, _, _ in have if soft_away(i, want["remove"]) and i not in want["ensure"]]
         hold = [(i, n) for i, n, _, _ in have if soft_match(i, want["hold"])]
         need = []
         if want["ensure"] and have:
@@ -2001,7 +2013,8 @@ class Worker:
         t = job.t
         self.still(job)
         cfg = self.own(t)
-        args = [f"role={t.kind}", f"maxrem={cfg['max_removals']}",
+        mine = secrets.token_hex(6)
+        args = [f"id={mine}", f"role={t.kind}", f"maxrem={cfg['max_removals']}",
                 f"autoremove={int(cfg['autoremove'])}", f"eula={int(cfg['windows_accept_eula'])}",
                 f"extras={','.join(cfg['extras'])}", f"source={cfg['windows_source']}",
                 f"off={','.join(v for k, v in OFFS.items() if not cfg.get(k, True))}",
@@ -2031,7 +2044,7 @@ class Worker:
                 raise Fail(f"duurt langer dan {self.cfg['timeout']}; de update loopt in de guest nog door")
             r = t.agent("poll", str(off))
             d, warns = self.parse(r.out)
-            if unsure and r.rc == 0 and d.get("state") == "none":       # it is there, but nothing has started
+            if unsure and r.rc == 0 and d.get("id") != mine:       # it is there, but nothing has started: this is still the result of an earlier job
                 if time.time() - begin < 30 * min(POLL, 1):
                     continue
                 raise Fail(f"agent start niet: {first.error}")
@@ -2282,6 +2295,7 @@ class Worker:
             if r.rc != 0:
                 raise Fail(f"starten mislukt: {r.error}")
             booted = True
+            self.set(job, booted=True)
         try:
             if booted:
                 self.wait_ready(g, 900 if g.os == "windows" else 240)
@@ -2439,7 +2453,7 @@ class Worker:
             c = self.agent_run(job, "check")
             busy = [c.get(k, "0") for k in ("inst", "autorem", "broken", "ent", "extra", "unknown", "agents",
                                               "need", "svc", "prune")]
-            if c.get("result") == "ok" and not any(x not in ("0", "") for x in busy):
+            if c.get("result") == "ok" and not any(x not in ("0", "") for x in busy) and not (c.get("reboot") == "1" and self.may_reboot(job)):
                 self.age(job)
                 self.set(job, result="uptodate", msg=self.backup_anyway(job), reboot=c.get("reboot") == "1")
                 return
@@ -2471,7 +2485,10 @@ class Worker:
             job.patience = 1800
             why = job.d["msg"] if res == "failed" else "; ".join(job.d["warnings"][-2:]) or job.d["msg"]
             do_rollback(g, snap)
-            self.set(job, result="rolledback", msg=f"teruggedraaid: {why}")
+            self.set(job, result="rolledback", msg=f"teruggedraaid: {why}", updated=0, reboot=False)
+            with contextlib.suppress(OSError, ValueError):      # nothing has changed any more
+                f = self.dir / "packs" / f"{g.key}.json"
+                write_atomic(f, json.dumps({**json.loads(f.read_text()), "done": []}, separators=(",", ":"), ensure_ascii=False))
             was_restored(self.cfg, g.key)
 
     def step(self, job, again=False):
@@ -2493,9 +2510,11 @@ class Worker:
                  removed=d.get("removed", "").split(), upremoved=d.get("upremoved", "").split(),
                  agents=job.d["agents"] + d.get("agents", "").split(),
                  changed=job.d.get("changed") or d.get("changed") == "1", docker=self.docker(d) or job.d["docker"])
-        if res in ("ok", "uptodate") and job.d["reboot"] and self.may_reboot(job):
+        # An update that Windows refuses does not hold up the restart for the ones that did work
+        only = d.get("only") == "1" and not self.cfg["auto_rollback"]
+        if (res in ("ok", "uptodate") or only) and job.d["reboot"] and self.may_reboot(job):
             if self.in_use(job):
-                return "ok", f"{d['msg']}, {job.d['hold']}" if d.get("msg") else job.d["hold"], False
+                return res if only else "ok", f"{d['msg']}, {job.d['hold']}" if d.get("msg") else job.d["hold"], False
             return self.reboot(job) or res, d.get("msg", ""), True
         return res, d.get("msg", ""), False
 
@@ -2565,10 +2584,11 @@ class Worker:
         while not res:
             rounds += 1
             res, msg, restarted = self.step(job, again=rounds > 1)
+            if restarted:
+                with job.lock:      # the restart solved this
+                    job.d["warnings"] = [w for w in job.d["warnings"] if "moet eerst herstarten" not in w]
             if self.mode not in ("run", "repair") or not restarted or res not in ("ok", "uptodate") or rounds >= 4:
                 break
-            with job.lock:      # the restart solved this
-                job.d["warnings"] = [w for w in job.d["warnings"] if "moet eerst herstarten" not in w]
             # After a restart Windows often only then offers the next updates
             c = self.agent_run(job, "check")
             if c.get("result") != "ok" or not int(c.get("inst", 0)):
@@ -2650,19 +2670,23 @@ class Worker:
         else:
             raise no_answer(Fail(f"niet herstart, want de machine geeft geen antwoord: {r.error}"), r)
         job.touched, away = True, time.time()
-        if t.win:
-            r = t.agent("reboot")
-            if r.rc and r.rc not in (124, 255):
-                raise Fail(f"Windows weigert de herstart: {r.error}")
-        elif t.ha:
+
+        def ask():
+            if t.win:
+                return t.agent("reboot")
+            return t.exec(["sh", "-c", "(sleep 2; systemctl reboot || reboot) >/dev/null 2>&1 </dev/null &"])
+        if t.ha:
             t.ha.reboot()
         else:
-            t.exec(["sh", "-c", "(sleep 2; systemctl reboot || reboot) >/dev/null 2>&1 </dev/null &"])
+            r = ask()
+            if t.win and r.rc and r.rc not in (124, 255):
+                raise Fail(f"Windows weigert de herstart: {r.error}")
         # Windows may restart one extra time while processing updates
         limit, settle = (5400, 60 if POLL >= 1 else 0.3) if t.win else (600, 0)
         job.patience = limit + 900
         end, seen, since = time.time() + limit, "", 0.0
         nudge = time.time() + (60 if POLL >= 1 else 1)
+        again = time.time() + 180 * min(POLL, 1)
         while time.time() < end:
             time.sleep(max(POLL, 1) * 2)
             r = t.agent("bootid", timeout=60 if t.win else 15)
@@ -2673,6 +2697,10 @@ class Worker:
                 if t.node.run([t.tool, "status", t.key]).out.split()[-1:] == ["stopped"]:
                     self.log(job, "machine is uit gebleven, aanzetten")
                     t.node.run([t.tool, "start", t.key], timeout=300)
+            if now and now == old and time.time() > again and not t.ha:     # still simply running: the command was lost on the way
+                again = time.time() + 300 * min(POLL, 1)
+                self.log(job, "de herstart is niet begonnen, nog een keer vragen")
+                ask()
             if now != seen:
                 seen, since = now, time.time()
             if now not in ("", old) and time.time() - since >= settle:
@@ -3741,7 +3769,8 @@ def cmd_run(mode, argv, proof=False):
         a.remove = what
     if not a.targets and a.no:
         groups = {"all", "linux", "windows", "onbekend", "unknown", "lxc", "vm", "host"}
-        if mode != "reboot" or getattr(a, "always", False) or (len(a.no) > 1 and groups & {x.lower() for x in a.no}):
+        if mode != "reboot" or getattr(a, "always", False) or (len(a.no) > 1 and any(
+                x.lower() in groups or x.lower().startswith(("node:", "tag:", "host:")) or re.search(r"[*?\[]", x) for x in a.no)):
             raise Usage("alles achter --not wordt uitgesloten, er is niets gedaan. Zet het doel ervoor, bijvoorbeeld: "
                         f"nightshift {mode} {(what + ' ') if what else ''}all --not 105 106")
         a.targets = ["all"]
@@ -3980,6 +4009,8 @@ def cmd_watch(argv, stop=False):
     if stop and argv:
         return force_stop(cluster, own, d)
     if stop:
+        if not ClusterLock.busy(cluster):
+            raise Usage("deze run is afgebroken en loopt niet meer. Opruimen kan met: nightshift stop --force")
         (d / "stop").touch()
         print("Er start niets nieuws meer, lopende updates worden afgemaakt.")
         return 0
@@ -4016,7 +4047,7 @@ def force_stop(cluster, own, d):
     if left and st["mode"] != "check":
         print("Hier was het nog mee bezig. Zet deze machines niet uit en kijk ze straks na:")
         for j in left:
-            print(Said(f"  {job_id(j)} {j['name']}: {T(j['phase'])}"))
+            print(Said(f"  {job_id(j)} {j['name']}: {T(j['phase'])}" + (T(", stond uit en is alleen voor deze run aangezet") if j.get("booted") else "")))
         if any(j["phase"] in ("terugdraaien", "starten", "weer uitzetten", "backup maken", "snapshot maken") for j in left):
             print("Controleer in Proxmox ook of ze aan staan en niet vergrendeld zijn.")
     return 0
@@ -4033,6 +4064,11 @@ def cmd_report(argv):
     st = read_state(d)
     if not st:
         raise Usage("het laatste rapport is niet leesbaar")
+    if not st["done"] and not running(st):          # turned off or killed halfway: do not pretend it is still going
+        for j in st["jobs"]:
+            if not j["result"]:
+                j.update(**({"result": "failed", "msg": f"afgebroken bij '{j['phase']}'"} if j["start"] else {"result": "skipped", "msg": "run is afgebroken"}), stalled=False)
+        st.update(done=True, end=max([j["end"] or j["start"] or 0 for j in st["jobs"]] + [st["start"]]), stop=st["stop"] or "run is afgebroken")
     if a.json:
         print(Said(json.dumps(st, indent=1, ensure_ascii=False)))
         return 0
@@ -4138,6 +4174,8 @@ def cmd_rollback(argv):
             b = cl.backup_of(g)
             if not b:
                 raise Fail("geen bruikbare backup van deze machine gevonden")
+            if g.conf.get("protection") == "1":      # Proxmox refuses this, but only after the machine was turned off
+                raise Fail("deze machine is in Proxmox beveiligd (protection), er is niets teruggezet. Zet dat eerst uit")
             if not cl.belongs(g, b):
                 raise Fail(f"niet na te gaan of {b['volid']} echt van {g.name} is, er is niets teruggezet. "
                            "Zet hem met de hand terug via de Proxmox-interface")

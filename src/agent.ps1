@@ -91,8 +91,10 @@ function Set-State([string]$Key, $Value) {
     $State[$Key] = ("$Value" -replace '[\r\n]+', ' ')
     Save-State
 }
+# The same everywhere: in some languages the time has dots, or the year is another one
+function Format-Time([datetime]$Time, [string]$Format) { return $Time.ToString($Format, [cultureinfo]::InvariantCulture) }
 function Write-Log([string]$Text) {
-    Write-Quiet $LogFile ("[{0}] {1}`n" -f (Get-Date -Format 'HH:mm:ss'), $Text) $true
+    Write-Quiet $LogFile ("[{0}] {1}`n" -f (Format-Time (Get-Date) 'HH:mm:ss'), $Text) $true
 }
 function Add-Warning([string]$Text) {
     $line = $Text -replace '[\r\n]+', ' '
@@ -151,7 +153,7 @@ function Get-ErrorCode($ErrorItem) {
 # What an error code is about. That decides which repair comes first.
 function Get-ErrorGroup([string]$Code) {
     switch -Regex ($Code) {
-        '^0x(80072EE2|80072EE7|80072EFD|80072EFE|80072F8F|80072F8A|8024402C|8024402F|80240438|8024401[0-9A-F]|8024402[0-3]|80D02002|80200053)$' { return 'net' }
+        '^0x(80072EE2|80072EE7|80072EFD|80072EFE|80072F8F|80072F8A|80072EFF|80072F78|80072F7D|8024402C|8024402F|80240438|8024401[0-9A-F]|8024402[0-3]|80D02002|80200053)$' { return 'net' }
         '^0x(8024002E|8024002F|8024500C)$' { return 'policy' }
         '-WinRE$' { return 'winre' }
         '^0x(80240016|80070652)$' { return 'busy' }
@@ -351,7 +353,7 @@ function Invoke-Native([string]$File, [string[]]$Arguments) {
 function Get-CbsLine([datetime]$Since) {
     $path = Join-Path $env:SystemRoot 'Logs\CBS\CBS.log'
     if (-not (Test-Path -LiteralPath $path)) { return @() }
-    $from = $Since.ToString('yyyy-MM-dd HH:mm:ss')
+    $from = Format-Time $Since 'yyyy-MM-dd HH:mm:ss'
     $lines = New-Object System.Collections.ArrayList
     try {
         $size = (Get-Item -LiteralPath $path).Length
@@ -410,7 +412,7 @@ function Get-PastFailures {
                 if ([int]$item.ResultCode -eq 2) { $good += $title; continue }
                 if (@(4, 5) -notcontains [int]$item.ResultCode -or $title -match $noise -or $good -contains $title -or $item.Date -lt $since) { continue }
                 if (@($found | Where-Object { $_.Title -eq $title }).Count) { continue }
-                $found += @{ Code = ('0x{0:X8}' -f [int]$item.HResult); Title = $title; When = $item.Date.ToString('yyyy-MM-dd') }
+                $found += @{ Code = ('0x{0:X8}' -f [int]$item.HResult); Title = $title; When = (Format-Time $item.Date 'yyyy-MM-dd') }
             }
         }
     } catch { Write-Log "updategeschiedenis niet leesbaar: $($_.Exception.Message)" }
@@ -426,7 +428,7 @@ function Get-UpdateEvent([datetime]$Since) {
         $filter = @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-WindowsUpdateClient'; Id = 20, 25, 31; StartTime = $Since }
         foreach ($entry in @(Get-WinEvent -FilterHashtable $filter -MaxEvents 100 -ErrorAction Stop)) {
             if ("$($entry.Message)" -match '0x([0-9A-Fa-f]{8})') {
-                [pscustomobject]@{ Code = '0x' + $Matches[1].ToUpper(); Text = "$($entry.Message)"; When = $entry.TimeCreated.ToString('yyyy-MM-dd') }
+                [pscustomobject]@{ Code = '0x' + $Matches[1].ToUpper(); Text = "$($entry.Message)"; When = (Format-Time $entry.TimeCreated 'yyyy-MM-dd') }
             }
         }
     } catch { Write-Verbose 'geen gebeurtenissen' }
@@ -647,12 +649,12 @@ function Get-RealFailures([string[]]$Skip) { return @($script:Failures | Where-O
 
 # If repairing did not help, do not repeat it every night: only after a week, or if someone chooses Repair
 function Get-TriedFile { return (Join-Path $BaseDir 'repair.last') }
-function Save-Tried([string]$What) { Write-Quiet (Get-TriedFile) ((Get-Date).ToString('yyyy-MM-dd') + "`n" + $What) $false }
+function Save-Tried([string]$What) { Write-Quiet (Get-TriedFile) ((Format-Time (Get-Date) 'yyyy-MM-dd') + "`n" + $What) $false }
 function Clear-Tried { if (Test-Path -LiteralPath (Get-TriedFile)) { Remove-Item -LiteralPath (Get-TriedFile) -Force } }
 function Test-TriedBefore([string]$What) {
     if (-not (Test-Path -LiteralPath (Get-TriedFile))) { return $false }
     $day, $old = (Read-SharedText (Get-TriedFile)) -split "`n", 2
-    return $old -eq $What -and [string]::CompareOrdinal($day, (Get-Date).AddDays(-7).ToString('yyyy-MM-dd')) -gt 0
+    return $old -eq $What -and [string]::CompareOrdinal($day, (Format-Time (Get-Date).AddDays(-7) 'yyyy-MM-dd')) -gt 0
 }
 # Failed updates: repair what fits the error, try again, and so on until it works or everything has been done
 function Repair-Failures([string]$Mode, [string[]]$Skip) {
@@ -1102,6 +1104,7 @@ function Invoke-Main([string]$Mode) {
     }
     foreach ($problem in $problems) { Add-Warning $problem }
     if ($problems.Count -or $real.Count) { Set-State 'health' 'bad' }
+    if ($real.Count -and -not $problems.Count -and $script:ImageOk -and -not $script:SfcParts.Count) { Set-State 'only' 1 }     # Windows itself runs fine
     if ($real.Count) { Write-Advice $real[0].Code }
     else {
         if ($script:Past.Count -and $script:Installed -and -not $script:Healed) {
@@ -1124,6 +1127,7 @@ function Start-Agent([string[]]$Rest) {
     [void](New-Item -ItemType Directory -Force -Path $WorkDir)
     Write-Shared $LogFile '' $false
     Write-Shared $StatusFile "state=start`neof=1`n" $false     # if this fails, report it now already
+    foreach ($word in $Rest) { if ($word -like 'id=*') { Set-State 'id' $word.Substring(3) } }
     Set-State 'state' 'start'
     # Scheduled task: goes on when the guest agent stops or contact is lost
     $command = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}" main {1}' -f $PSCommandPath, ($Rest -join ' ')
@@ -1201,6 +1205,7 @@ switch ($verb) {
         $OnlySecurity = $AgentArgs -contains 'sec=1'
         $TrimDisk = $AgentArgs -contains 'trim=1'
         foreach ($word in $AgentArgs) {
+            if ($word -like 'id=*') { $State['id'] = $word.Substring(3) }     # this is another process than the one that started it
             if ($word -like 'off=*') { $OffList = @($word.Substring(4).Split(',') | Where-Object { $_ }) }
             if ($word -like 'hold=*') { $HoldList = @(ConvertFrom-Packed $word.Substring(5)) }
             if ($word -like 'drop=*') {

@@ -290,3 +290,5 @@ nog maar {} MB vrij, de overige Docker-images volgen als er weer ruimte is|only 
 nog maar {} MB vrij, gekeken met de pakketlijsten die er al stonden|only {} MB free, checked with the package lists that were already there
 kon niet vastzetten: {}, daarom is er niets bijgewerkt|could not hold: {}, so nothing was updated
 te weinig ruimte: deze updates vragen ongeveer {} MB en er is {} MB vrij, niets bijgewerkt|not enough room: these updates need about {} MB and {} MB is free, nothing updated
+wacht op een vastgezet pakket: {}|waiting for a pinned package: {}
+Docker-project '{}': werkte voor de update al niet goed: {}|Docker project '{}': already did not work properly before the update: {}

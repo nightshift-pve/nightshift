@@ -281,7 +281,7 @@ HELP_EN = {
   - an old pve-update moves over completely, the old command keeps working
   - a check every day at 06:00; a schedule of your own stays
   - the web interface, and Checkmk if its agent is on this node
- Newer version? Same command with the new file
+ Newer version? nightshift self-update, or this command with the new file
   --time HH:MM             another time for the daily check
   --no-timer               do not set up a daily check
   --no-web                 no web interface
@@ -306,7 +306,8 @@ HELP_EN = {
     nightshift-admin       also hosts, schedule, settings, restore
   - who did what is in the log, under Access
   - you also see the address when signing in on this node
-  - install a new version: Access, only as root@pam
+  - new version: Settings, Version and update. Uploading a file is only
+    possible as root@pam
   - shows runs that were started on this node
 
 CHECKMK (through piggyback)
