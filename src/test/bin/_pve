@@ -47,6 +47,7 @@ if me=="systemctl":
         n1=str(hb()+1); open(HB,"w").write(n1); open(f"{F}/hosts/{node}/weg","w").write(str(C.get("wegblijven",{}).get(node,3))); os.path.exists(F+"/cephziek") or "ceph" in C and open(F+"/cephziek","w").write("3")
         if node=="pve1": import signal; os.kill(os.getppid(),signal.SIGKILL)
     sys.exit()
+if me=="sh" and "/.ssh/id_" in a[-1]: print(f"ssh-ed25519 {node.upper()}{'A'*60} root@{node}") if node not in C.get("zondersleutel",[]) else die("cat: no such file"); sys.exit()
 if me=="sh" and "Setup/Debian.pm" in a[-1]: print(C.get("debianpm","")); sys.exit()
 if me=="sh": sys.exit(inroot(f"{F}/hosts/{node}",["sh"]+a).returncode)
 if me=="ssh":
@@ -55,6 +56,23 @@ if me=="ssh":
             import shlex; x=shlex.split(a[-1]); x=x[2:] if x[:2]==["sudo","-n"] else x
             if to[:5]!="root@" and shlex.split(a[-1])[0]!="sudo": die("no sudo")
             if w.startswith("!"): die(w[1:])
+            r=F+"/"+w; door=r+"/usr/local/lib/nightshift/door"
+            if a[-1] in("sh -s","sudo -n sh -s"):       # a script for whoever may do everything there, with a few tools that only pretend
+                q=sys.stdin.read(); b=r+"/doen"; os.makedirs(b,exist_ok=True); os.makedirs(r+"/etc/sudoers.d",exist_ok=True)
+                for n,x in{"id":f'[ "$1" = -u ] && {{ echo 0; exit; }}; [ -e {r}/gebruiker ]',"useradd":f'echo "$*" >{r}/gebruiker',"chown":":","visudo":":","sudo":":"}.items():
+                    open(f"{b}/{n}","w").write("#!/bin/sh\n"+x+"\n"); os.chmod(f"{b}/{n}",0o755)
+                if C.get("zondersudo"):     # on many systems /bin is /usr/bin, so everything except sudo gets a place of its own
+                    os.remove(b+"/sudo")
+                    for x in os.listdir("/usr/bin")+os.listdir("/bin"):
+                        w="/usr/bin/"+x if os.path.exists("/usr/bin/"+x) else "/bin/"+x
+                        if x!="sudo" and not os.path.lexists(b+"/"+x): os.symlink(w,b+"/"+x)
+                for x in("/usr/local/lib/nightshift","/home/nightshift","/var/lib/pve-update","/etc/sudoers.d"): q=q.replace("="+x,"="+r+x).replace(" "+x,"\0"+x).replace("\0"+x+"/*.pub"," "+r+x+"/*.pub").replace("\0"," ")
+                sys.exit(subprocess.run(["/bin/dash","-s"],input=q,text=True,env={"PATH":b+("" if C.get("zondersudo") else ":/bin:/usr/bin"),"HOME":r+"/thuis"}).returncode)
+            if to.startswith("nightshift@"):
+                if not os.path.exists(door): die(to+": Permission denied (publickey).")
+                if a[-1].endswith(" bootid"): sys.exit(inroot(r,["x","bootid"]).returncode)
+                if a[-1].endswith(" reboot"): sys.exit(inroot(r,["sh","-c","systemctl reboot"]).returncode)
+                sys.exit(subprocess.run(["/bin/dash",door,a[-1]],env=genv(r)).returncode)
             sys.exit(inroot(F+"/"+w,x).returncode)
     if "beheer@10.9.9.9" in a:
         import shlex; w=shlex.split(a[-1])

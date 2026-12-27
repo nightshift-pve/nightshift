@@ -64,7 +64,7 @@ import zlib
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait as wait_for
 from pathlib import Path
 
-VERSION = "5.35.0"
+VERSION = "5.36.0"
 OURS = r"nightshift|pve-update"         # the name up to and including 5.17
 ETC_PVE = Path(os.environ.get("PVU_ETC_PVE", "/etc/pve"))
 ETC = Path(os.environ.get("PVU_ETC", "/etc"))
@@ -93,7 +93,7 @@ SWITCHES = ("autoremove", *OFFS, *ONS, "ensure_install", "firewalls")
 SOFT_LISTS = ("remove", "hold", "ensure")
 CONTAINERS = "leftover-containers"   # also a task: containers that are no longer in any compose file
 LEFTOVERS = "old-libraries"         # not a program but a task: old libraries that nothing uses any more
-OWN = (*SWITCHES, *SOFT_LISTS, "extras", "before", "after", "wait_users")      # may differ per machine, under [machines.NUMBER]
+OWN = (*SWITCHES, *SOFT_LISTS, "extras", "before", "after", "wait_users", "external_backup")      # may differ per machine, under [machines.NUMBER]
 NOT_YET = ("sles", "opensuse-leap", "opensuse-tumbleweed", "gentoo", "nixos", "void", "slackware")
 FAMILIES = ("debian", "alpine", "rpm", "arch", "bsd", "firewall")      # what the agent can handle
 SNAP_RE = re.compile(r"^pveupd-(\d{8}-\d{6})$")
@@ -124,6 +124,7 @@ HELP = {
   timer                    run op vaste dagen instellen
   round                    patchronde: elke maand één weekend, in golven
   config                   actieve instellingen
+  external                 machines buiten Proxmox: backup en toegang
   mail                     mailserver instellen en een testbericht sturen
   install                  installeren of bijwerken op deze node
   self-update              nieuwste versie plaatsen (--check: alleen kijken)
@@ -355,9 +356,22 @@ HELP = {
   - deze node moet er met een sleutel in kunnen: ssh-copy-id root@203.0.113.5
   - een andere gebruiker dan root heeft sudo zonder wachtwoord nodig
   - alleen Linux en FreeBSD
-  - er is geen snapshot of backup mogelijk; met --with-backup worden ze
-    overgeslagen
   - kiezen met: vps, ext:vps of external; ze horen ook bij all en linux
+ Eerst een backup
+  - Nightshift kan er zelf geen maken, daarom werkt hij pas bij als jij
+    zegt dat er een is: nightshift external confirm vps
+  - dat geldt 7 dagen, instellen met: external_backup = "14d", of "off"
+  - of laat je eigen backupscript dit doen als het klaar is:
+      touch /var/lib/nightshift-backup
+ Een account dat alleen Nightshift mag starten
+    nightshift external setup vps
+  - maakt daar de gebruiker nightshift, die alleen kan controleren,
+    bijwerken, repareren en herstarten; op de machine moet sudo staan
+  - geen eigen commando's, geen software verwijderen of toevoegen
+  - een nieuwe versie neemt de machine alleen aan met onze handtekening
+  --via GEBRUIKER@ADRES    langs deze weg naar binnen om het te maken
+  --close-old              daarna de sleutels van dit cluster daar weghalen
+  --print                  alleen het script tonen, om daar zelf te draaien
 """,
     "hoofdversie": """NIEUWE HOOFDVERSIE (upgrade MACHINE...)
   Debian 11 naar 12, en 12 naar 13
@@ -634,6 +648,7 @@ SETTINGS = {
     "mail": "versturen, zie: help mail",
     "pause": "rust: planning doet dan alleen controles",
     "external": "machines buiten Proxmox, via SSH",
+    "external_backup": "hoe oud jouw backup daarvan mag zijn, of off",
     "ssh": "SSH-adres voor Linux-VM's zonder guest agent",
     "wait_users": "niet herstarten zolang er iemand werkt",
     "wait_users_max": "zo lang wachten, dan een volgende keer",
@@ -697,6 +712,7 @@ DEFAULTS = {
     "mail": {},                   # how mail goes out, see MAIL
     "pause": "",                  # 2026-12-24..2027-01-02: the schedule then only checks
     "external": {},               # machines that are not in Proxmox: web1 = "root@10.0.0.9", with a port and tags if you like
+    "external_backup": "7d",      # only updated when you confirmed a backup no older than this, see external.py; "off" = without asking
     "ssh": {},                    # VMs without a guest agent: "120" = "root@10.0.0.5"
     "proxmox_roles": True,        # rights from Proxmox also apply in the web interface
     "look_for_new": True,         # once a day, at GitHub; placing it is up to you
@@ -709,7 +725,7 @@ DEFAULTS = {
 
 
 # Skipped although someone may expect it to happen: belongs in the message, or it stays that way for months
-STUCK = re.compile(r"geen vangnet|niet bereikbaar via SSH|geen verse backup|guest agent (reageert|staat)|(Windows )?moet eerst herstarten|node .*is offline|vergrendeld door|"
+STUCK = re.compile(r"geen vangnet|geen backup bevestigd|het beperkte account|niet bereikbaar via SSH|geen verse backup|guest agent (reageert|staat)|(Windows )?moet eerst herstarten|node .*is offline|vergrendeld door|"
                    r"cluster heeft geen quorum|de guest agent in deze VM|status is|wacht op de testgroep: |teruggezet op ")
 
 
@@ -733,6 +749,10 @@ def no_answer(e, r=None):
 
 class Usage(Exception):
     pass
+
+
+class BadConfig(Usage):
+    """The settings are not right. The text may hold an address or a password, so not everybody gets to see it."""
 
 
 class Busy(Usage):
@@ -760,9 +780,14 @@ def clock(sec):
 
 
 def write_atomic(path, text):
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(text)
-    os.replace(tmp, path)
+    tmp = path.with_name(f"{path.name}.{os.getpid()}-{threading.get_ident() % 100000}.tmp")       # two at the same time each have their own
+    try:
+        tmp.write_text(text)
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            tmp.unlink()
+        raise
 
 
 def config_files():
@@ -787,6 +812,8 @@ def toml(text):
     text = re.sub(rf"({part})|=\s*\[(?:{part}|[^\]\"'])*\]", lambda m: m[1] or m[0].replace("\n", " "), text)     # list over several lines
 
     def value(v):
+        if v[:3] in ("'''", '"""'):
+            raise ValueError(v)
         if v[:1] == "'" and v[-1:] == "'":
             return v[1:-1]
         if v[:1] == "[":
@@ -834,6 +861,15 @@ def new_run():
 
 def load_config(instead=None):
     """instead: {file: text}, to check a change before it is saved."""
+    try:
+        return read_config(instead)
+    except BadConfig:
+        raise
+    except Usage as e:
+        raise BadConfig(str(e)) from None
+
+
+def read_config(instead):
     cfg = dict(DEFAULTS)
     for path in config_files():
         try:
@@ -895,6 +931,8 @@ def check_config(cfg):
         for k, v in c.items():
             if where and (k not in OWN or type(v) is not type(DEFAULTS[k])):
                 raise Usage(f"{where}'{k}' {'heeft het verkeerde type' if k in OWN else 'kan niet per machine'}")
+        if c.get("external_backup", "off") != "off":
+            duration(c["external_backup"])
         wrong = [str(x) for x in c.get("extras", []) if x not in (*EXTRAS, APPS)]
         if wrong:
             raise Usage(f"{where}onbekende extra '{wrong[0]}', kies uit: {', '.join((*EXTRAS, APPS))} of all")
@@ -1252,6 +1290,9 @@ def noted(name):
         return {}
 
 
+ORIGIN = "backup-van.json"      # {backup: the lines of its configuration that tell whose it is}
+
+
 def app_notes():
     """{number: {app: {"v": version, "t": time, "why": what went wrong}}}"""
     return noted("apps.json")
@@ -1299,6 +1340,7 @@ class Target:
     win = False         # True as soon as it is certain that Windows runs on it
     win_file = ""
     fw = False          # pfSense or OPNsense: never without a safety net
+    door = None         # which version of the restricted account we came in through, see external.py
 
     def agent(self, *args, timeout=None):
         if self.ha:         # no agent runs there
@@ -1309,9 +1351,12 @@ class Target:
             return self.exec(argv, timeout=timeout or 120)
         return self.exec(["sh", AGENT, *args], timeout=timeout or 60)
 
+    def restart(self):
+        return self.exec(["sh", "-c", "(sleep 2; systemctl reboot || { [ \"$(uname)\" = FreeBSD ] && shutdown -r now; } || reboot) >/dev/null 2>&1 </dev/null &"])
+
     def install_agent(self):
         if not self.win:
-            r = self.exec(["sh", "-c", f"mkdir -p /var/lib/pve-update && cat > {AGENT}"], agent_source())
+            r = self.exec(["sh", "-c", f"mkdir -p /var/lib/pve-update && cat > {AGENT}.new && mv -f {AGENT}.new {AGENT}"], agent_source())
             if r.rc != 0:
                 self.exec_blocked(r)
                 raise no_answer(Fail(f"kan geen commando's uitvoeren: {r.error}"), r)
@@ -1436,7 +1481,7 @@ class Guest(Target):
             sudo = [] if self.ssh.startswith("root@") or "@" not in self.ssh else ["sudo", "-n"]
             return self.cluster.local.run(
                 ["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
-                 "-o", "StrictHostKeyChecking=accept-new", self.ssh, shlex.join([*sudo, *argv])],
+                 "-o", "StrictHostKeyChecking=accept-new", self.ssh.replace("[", "").replace("]", ""), shlex.join([*sudo, *argv])],
                 data, timeout)
         extra = ["--pass-stdin", "1"] if data is not None else []
         r = self.node.run(["qm", "guest", "exec", self.key, "--timeout", str(int(timeout)),
@@ -1473,9 +1518,30 @@ class Outside(Guest):
         return self.node.run(["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "StrictHostKeyChecking=accept-new",
                               *(["-p", self.port] if self.port else []), self.to, shlex.join([*sudo, *argv])], data, timeout)
 
+    def install_agent(self):
+        """The restricted account only takes a new agent that was signed; it checks that itself."""
+        if not self.door:
+            return super().install_agent()
+        if version_key(self.door) >= version_key(VERSION):
+            return None
+        try:
+            raw, sig = own_release()
+            r = self.exec(["renew"], base64.b64encode(sig).decode() + "\n" + raw.decode(), timeout=600)
+            m = re.search(rf"^nightshift-door=({VERSION_RE})$", r.out, re.M)
+            if r.rc or not m:
+                raise Fail(r.error)
+            self.door = m[1]
+        except Fail as e:
+            raise Skip(f"het beperkte account heeft nog versie {self.door} en dat bijwerken lukt niet: {e}. Doe het met de hand: nightshift external setup {self.name}") from None
+
+    def restart(self):
+        return self.exec(["reboot"]) if self.door else super().restart()
+
     def refresh_status(self):
-        r = self.exec(["sh", "-c", "exit 0"], timeout=30)
+        r = self.exec(["true"], timeout=30)
         if r.rc == 0:
+            m = re.search(rf"^nightshift-door=({VERSION_RE})$", r.out, re.M)
+            self.door = m and m[1]
             return self.status
         if "Permission denied" in r.err + r.out:
             raise Skip("niet bereikbaar via SSH: de sleutel wordt niet geaccepteerd. Zet hem erop met ssh-copy-id, zie: nightshift help external")
@@ -1637,11 +1703,20 @@ class Cluster:
 
     def belongs(self, g, b):
         """Does this backup really belong to this guest? Clusters that share a storage often use the same numbers.
-        True, False, or None when there is no way to tell."""
+        True, False, or None when there is no way to tell. What is in a backup never changes, so it is read only once."""
         vol = b["volid"]
         if vol not in self.origin:
-            r = g.node.run(["pvesm", "extractconfig", vol], timeout=60)
-            self.origin[vol] = parse_conf(r.out)[0] if r.rc == 0 else {}
+            kept = noted(ORIGIN).get(vol)
+            if kept is None:
+                r = g.node.run(["pvesm", "extractconfig", vol], timeout=60)
+                self.origin[vol] = conf = parse_conf(r.out)[0] if r.rc == 0 else {}
+                if conf:
+                    keep = {k: v for k, v in conf.items() if re.fullmatch(r"net\d+|smbios1|hostname|name", k)}
+                    with self._idx, contextlib.suppress(OSError):
+                        there = {x["volid"] for found in self.backups.values() for x in (found if isinstance(found, list) else ()) if "volid" in x}
+                        write_atomic(LOGDIR / ORIGIN, json.dumps({**{k: v for k, v in noted(ORIGIN).items() if k in there}, vol: keep}, separators=(",", ":")))
+            else:
+                self.origin[vol] = kept
         conf = self.origin[vol]
 
         def marks(c):
@@ -1848,9 +1923,10 @@ class Job:
     def __init__(self, target):
         self.t = target
         self.lock = threading.Lock()
-        self.seen = time.time()     # last sign of progress
+        self.seen = time.monotonic()     # last sign of progress; not the clock on the wall, that can jump
         self.idle = False           # waits until nobody is working there: does not hold a slot
         self.gone = False           # given up: the machine hangs, the result is already fixed
+        self.fresh = False          # restarted in this run
         self.adrift = False         # an update may still be running in the guest
         self.medium = None          # CD drive that temporarily holds a Windows ISO: (name, what was in it)
         self.touched = False        # something has already changed: do not start all over again
@@ -1861,6 +1937,7 @@ class Job:
         self.beat = None            # CPU time of Windows Update: shows that it is still going, even without a log
         self.group = {t for t in target.tags if t.startswith("group-")} | series(target)
         self.extra_args = []
+        self.saved = 0              # last backup of a machine outside Proxmox, according to the machine itself
         self.d = {"key": target.key, "name": target.name, "node": target.node.name, "kind": target.kind,
                   "phase": "wacht", "pct": None, "result": None, "msg": "", "net": "", "btime": None, "backup": None, "warnings": [],
                   "updated": 0, "autoremoved": 0, "removed": [], "upremoved": [], "agents": [], "docker": None,
@@ -1908,7 +1985,7 @@ class Worker:
             if job.gone:
                 return
             if any(kw.get(k) is not None and kw[k] != job.d[k] for k in ("phase", "pct")):
-                job.seen = time.time()
+                job.seen = time.monotonic()
             if kw.get("phase") and kw["phase"] != job.d["phase"]:
                 kw.setdefault("pct", None)
                 job.patience = 0
@@ -1935,12 +2012,17 @@ class Worker:
                 "stop": self.stop_reason, "pid": os.getpid(), "jobs": jobs}
 
     def save_loop(self):
+        was = ""            # only write what changed: a quiet night would otherwise write the same thing ten thousand times
         while not self.done:
             self.dirty.wait(1)
             self.dirty.clear()
             self.check_stop()
+            text = json.dumps(self.state())
+            if text == was:
+                continue
             try:
-                write_atomic(self.dir / "state.json", json.dumps(self.state()))
+                write_atomic(self.dir / "state.json", text)
+                was = text
             except OSError as e:        # disk full: the run itself goes on
                 with contextlib.suppress(OSError):
                     print(f"status bewaren mislukt: {e}", file=sys.stderr, flush=True)
@@ -2010,9 +2092,10 @@ class Worker:
         if t.kind == "host":        # those are not in the software list: nothing is removed there
             return out
         with self.os_lock:
+            known = {g.key for g in self.cluster.guests}        # machines that are gone no longer count
             try:
                 write_atomic(LOGDIR / "software.json", json.dumps(
-                    {**soft_seen(), t.key: {"t": int(time.time()), "win": t.win, "p": keep}}, separators=(",", ":")))
+                    {**{k: v for k, v in soft_seen().items() if k in known}, t.key: {"t": int(time.time()), "win": t.win, "p": keep}}, separators=(",", ":")))
             except OSError:
                 pass
         return out
@@ -2190,6 +2273,11 @@ class Worker:
         if mode in ("update", "apps") and t.kind != "host" and not t.win and (cfg.get("before") or cfg.get("after")):
             args += [f"{k}={base64.b64encode(cfg[v].encode()).decode()}" for k, v in (("pre", "before"), ("post", "after")) if cfg.get(v)]
             args += [f"naam={re.sub(r'[^A-Za-z0-9._-]', '', t.name)}", f"nr={t.key}"]
+        if t.door:          # nothing of your own gets through there
+            left = [x for x in args if not re.match(r"(pre|post|naam|nr|rest)=|(drop|need)=.|needi=1", x)]
+            if any(x.startswith(("pre=", "post=", "drop=", "need=")) for x in set(args) - set(left)):
+                self.warn(job, "eigen commando's en software verwijderen of toevoegen gaan niet via het beperkte account")
+            args = left
         job.touched = job.touched or mode != "check"
         r = t.agent("start", mode, *args)
         if r.rc == 75:
@@ -2226,7 +2314,7 @@ class Worker:
             chunk = base64.b64decode(d["log"])
             off += len(chunk)
             if chunk or d.get("beat") != job.beat:
-                job.seen, job.beat = time.time(), d.get("beat")
+                job.seen, job.beat = time.monotonic(), d.get("beat")
             if chunk:
                 self.log(job, chunk.decode(errors="replace"))
             for w in warns:
@@ -2266,16 +2354,28 @@ class Worker:
     def wants_backup(self, g):
         return self.cfg["backup_first"] or "backup-first" in g.tags
 
+    def ext_backup(self, job):
+        """(when the last backup of a machine outside Proxmox was, how old it may be): what someone confirmed, or their own script."""
+        g = job.t
+        most = self.cfg["backup_max_age"] if self.cfg.get("with_backup") else ext_limit(self.cfg, g.key)
+        return max(ext_confirmed(g.name, self.cfg["external"].get(g.name, "")), job.saved), most
+
     def safety(self, job, dry=False):
         """Makes a backup or snapshot if asked. Returns the name of the snapshot, or None."""
         g, cl = job.t, self.cluster
         self.still(job)
+        job.patience = max(job.patience, 1800)      # reading a slow backup storage is not a machine that hangs
         if g.kind == "ext":
             if g.fw:
                 raise Skip("geen vangnet: een firewall buiten Proxmox werk je zelf bij")
-            if self.cfg.get("with_backup"):
-                raise Skip("geen verse backup, want deze machine staat buiten Proxmox")
-            if self.wants_net(g) or self.wants_backup(g):
+            at, most = self.ext_backup(job)
+            self.set(job, backup=job.saved, btime=at or None, net=f"backup {when(at)}" if at else "geen")
+            if ext_old(at, most):
+                if not dry:
+                    raise Skip(f"geen backup bevestigd. Is er een, geef dat dan door met: nightshift external confirm {g.name}" if not at else
+                               f"geen backup bevestigd sinds {when(at)}, dat mag hoogstens {most} geleden zijn. Is er een nieuwe: nightshift external confirm {g.name}")
+                self.warn(job, "geen backup bevestigd, daarom wordt hij niet bijgewerkt")
+            elif not at and (self.wants_net(g) or self.wants_backup(g)):
                 self.warn(job, "geen vangnet: deze machine staat buiten Proxmox")
             return None
         saved = self.wants_backup(g)
@@ -2567,7 +2667,7 @@ class Worker:
         job.patience = 4 * 3600     # vzdump of a container reports nothing on the way, and may be waiting for another
 
         def line(text):
-            job.seen = time.time()
+            job.seen = time.monotonic()
             self.log(job, text)
             m = re.search(r"\b(\d+)% \(", text)
             if m:
@@ -2614,7 +2714,7 @@ class Worker:
         # Looking only is fine during a backup
         while g.conf.get("lock") and not (self.mode == "check" and g.conf["lock"] == "backup"):
             self.still(job)
-            job.seen = time.time()
+            job.seen = time.monotonic()
             self.set(job, phase=f"wacht op {g.conf['lock']}")
             if time.time() > end or self.stop_reason:
                 raise Skip(f"vergrendeld door Proxmox ({g.conf['lock']})")
@@ -2635,7 +2735,9 @@ class Worker:
         g = job.t
         self.set(job, phase="wacht op zijn beurt")
         job.patience = 4 * 3600
+        job.idle = True             # waiting for a lamp: the slot is free for a machine that is on
         with self.lamps:
+            job.idle, job.seen = False, time.monotonic()
             self.still(job)
             if self.stop_reason:
                 raise Skip("staat uit")
@@ -2658,7 +2760,7 @@ class Worker:
             job.touched = True
             self.woken(g.key, True)
             r = g.node.run([g.tool, "start", g.key], timeout=300)
-            if r.rc != 0:
+            if r.rc != 0 and not self.is_on(g):       # no answer in time is not the same as not started
                 self.woken(g.key, False)
                 raise Fail(f"starten mislukt: {r.error}")
             booted = True
@@ -2668,8 +2770,7 @@ class Worker:
                 self.wait_ready(g, 900 if g.os == "windows" else 240)
             self.guest_running(job)
         finally:
-            if booted and (job.gone or job.adrift):
-                self.woken(g.key, False)
+            if booted and (job.gone or job.adrift):     # stays in the list: a next run turns it off once nothing is going on there
                 self.warn(job, "blijft aan staan, want er kan nog een update lopen")
             elif booted:
                 self.set(job, phase="weer uitzetten")
@@ -2682,32 +2783,45 @@ class Worker:
                 if r.rc != 0:
                     self.warn(job, f"kon niet weer worden uitgezet: {r.error}")
 
+    @staticmethod
+    def is_on(g):
+        with contextlib.suppress(Fail):
+            return g.refresh_status() == "running"
+        return False
+
     def woken(self, key, on):
         """Remembers which machines are on for this run only, so that a next run can turn them off when this one is broken off."""
-        with self.os_lock:
+        with self.os_lock, contextlib.suppress(*(() if on else (OSError,))):       # forgetting may fail: then the next run looks again
             d = {k: v for k, v in noted("gewekt.json").items() if k != key}
             write_atomic(LOGDIR / "gewekt.json", json.dumps({**d, key: {"at": time.time(), "run": self.dir.name}} if on else d))
 
     def back_to_sleep(self):
         """What an earlier run turned on only to look at it, and never turned off again. Not if somebody turned it on again since."""
         for key, d in noted("gewekt.json").items():
-            g = next((g for g in self.cluster.guests if g.key == key), None)
-            if d.get("run") == self.dir.name or (g and not g.node.online):
-                continue
-            if g and g.conf.get("lock"):
-                continue        # a next time
-            if not g or g.refresh_status() != "running":
-                self.woken(key, False)
-                continue
-            up = (g.node.api(f"/nodes/{g.node.name}/{'lxc' if g.kind == 'lxc' else 'qemu'}/{g.id}/status/current") or {}).get("uptime", 0)
-            if abs(time.time() - float(up) - float(d.get("at") or 0)) > 180:
-                self.woken(key, False)
-                continue
-            if "state=running" in g.agent("poll", "0").out:     # an update goes on in there: a next time
-                continue
-            r = g.node.run([g.tool, "shutdown", g.key, "--timeout", "180"], timeout=240)
+            with contextlib.suppress(Fail, Skip, OSError, ValueError):      # one that does not answer does not keep the others on
+                self.sleep_again(key, d)
+
+    def sleep_again(self, key, d):
+        g = next((g for g in self.cluster.guests if g.key == key), None)
+        if d.get("run") == self.dir.name or (g and not g.node.online):
+            return
+        if g and g.conf.get("lock"):
+            return        # a next time
+        if not g or g.refresh_status() != "running":
             self.woken(key, False)
-            self.log(None, f"{g.name}: weer uitgezet, stond nog aan van een run die is afgebroken" if r.rc == 0 else f"{g.name}: uitzetten mislukt: {r.error}")
+            return
+        up = (g.node.api(f"/nodes/{g.node.name}/{'lxc' if g.kind == 'lxc' else 'qemu'}/{g.id}/status/current") or {}).get("uptime", 0)
+        if abs(time.time() - float(up) - float(d.get("at") or 0)) > 180:
+            self.woken(key, False)
+            return
+        if g.kind == "vm" and g.os == "windows":
+            g.win = True
+            g.install_agent()
+        if self.parse(g.agent("poll", "0").out)[0].get("state") == "running":     # an update goes on in there: a next time
+            return
+        r = g.node.run([g.tool, "shutdown", g.key, "--timeout", "180"], timeout=240)
+        self.woken(key, False)
+        self.log(None, f"{g.name}: weer uitgezet, stond nog aan van een run die is afgebroken" if r.rc == 0 else f"{g.name}: uitzetten mislukt: {r.error}")
 
     def arrange_agent(self, job):
         """Gets the guest agent of a VM working and then looks right away at what is ready in that machine."""
@@ -2802,7 +2916,7 @@ class Worker:
                 info = json.loads(r.out)
             except ValueError:
                 info = {}
-            info = info.get("result", info)
+            info = {k: printable(str(v)) for k, v in info.get("result", info).items()}
             self.return_cd(job)
             osid = info.get("id", "")
             self.set(job, sys=short_os(info.get("pretty-name")))
@@ -2829,6 +2943,8 @@ class Worker:
             raise no_answer(Fail(f"kan niet zien welk systeem dit is: {r.error}"), r)
         self.recognise(g, "linux")
         job.old = end_of_life(d)
+        if d.get("saved", "").isdigit():        # how long ago your own backup script said it was done
+            job.saved = int(time.time()) - int(d["saved"])
         self.set(job, sys=short_os(d.get("appliance") or d.get("pretty")) or job.d["sys"])
         if d.get("appliance"):
             raise Skip(f"{d['appliance']} werk je bij via de eigen interface")
@@ -2838,6 +2954,8 @@ class Worker:
                 raise Skip(f"{d.get('pretty')} werkt zichzelf bij via de eigen interface, of zet de instelling firewalls aan")
             if self.mode == "remove":
                 raise Skip("niet aangeraakt, want dit is een firewall")
+        if g.door and self.mode == "remove":
+            raise Skip("het beperkte account mag geen software verwijderen")
         if d.get("family") not in FAMILIES:
             raise Skip(f"{d.get('pretty') or d.get('os') or 'dit systeem'} wordt nog niet ondersteund")
 
@@ -2855,7 +2973,7 @@ class Worker:
             self.safety(job, dry=True)
             self.finish_check(job, self.agent_run(job, "check"))
             return
-        if self.mode == "run" and (self.wants_net(g) or self.wants_backup(g)):
+        if self.mode == "run" and (self.wants_net(g) or self.wants_backup(g) or g.kind == "ext" and ext_old(*self.ext_backup(job))):
             # First see whether there is anything to do: saves a needless snapshot or backup
             c = self.agent_run(job, "check")
             only = str(int(c.get("extra", 0)) - int(c.get("apn", 0)))       # apps have a safety net of their own
@@ -2924,7 +3042,8 @@ class Worker:
         # An update that Windows refuses does not hold up the restart for the ones that did work
         only = d.get("only") == "1" and not self.cfg["auto_rollback"]
         must = d.get("mustboot") == "1"      # a firewall is only half updated until then
-        if (res in ("ok", "uptodate") or only) and job.d["reboot"] and (must or self.may_reboot(job)):
+        idle = res == "uptodate" and job.fresh      # nothing done since the last restart: another one will not clear it either
+        if (res in ("ok", "uptodate") or only) and not idle and job.d["reboot"] and (must or self.may_reboot(job)):
             if must:
                 return self.reboot(job) or self.firewall_done(job) or res, d.get("msg", ""), True
             if self.in_use(job):
@@ -3138,10 +3257,10 @@ class Worker:
             self.set(job, phase="wacht met herstarten, er werkt nog iemand")
             job.idle = True             # the slot is free for another
         while n and time.time() < end and not self.stop_reason and not job.gone:
-            job.seen = time.time()      # waiting is not silence
+            job.seen = time.monotonic()      # waiting is not silence
             time.sleep(30 * min(POLL, 1))
             n = self.users(job)
-        job.idle, job.seen = False, time.time()
+        job.idle, job.seen = False, time.monotonic()
         if n:
             self.set(job, hold="herstart nodig, er werkt nog iemand" if n == 1 else f"herstart nodig, er werken nog {n} mensen")
         return bool(n)
@@ -3165,7 +3284,7 @@ class Worker:
         def ask():
             if t.win:
                 return t.agent("reboot")
-            return t.exec(["sh", "-c", "(sleep 2; systemctl reboot || { [ \"$(uname)\" = FreeBSD ] && shutdown -r now; } || reboot) >/dev/null 2>&1 </dev/null &"])
+            return t.restart()
         if t.ha:
             t.ha.reboot()
         else:
@@ -3201,6 +3320,7 @@ class Worker:
             self.warn(job, f"na de herstart {limit // 60} minuten niet teruggekomen")
             return "unhealthy"
         self.set(job, reboot=False)
+        job.fresh = True
         if first:
             return None     # no baseline to compare with yet
         # Services with a delayed start only come up after a few minutes in Windows
@@ -3284,6 +3404,7 @@ class Worker:
             return []
         try:
             old = json.loads((LOGDIR / "testgroep.json").read_text())
+            old = old if isinstance(old, dict) else {}
         except (OSError, ValueError):
             old = {}
         now, fresh, late = time.time(), 20 * 3600, []
@@ -3347,7 +3468,8 @@ class Worker:
             self.log(job, traceback.format_exc())
             self.set(job, result="failed", msg=f"interne fout: {e}")
         if self.mode == "run" and job.d["result"] in ("ok", "uptodate") and job.t.key in held():    # someone chose this by hand and it went well
-            hold_back(lambda d: d.pop(job.t.key, None))
+            with contextlib.suppress(OSError):
+                hold_back(lambda d: d.pop(job.t.key, None))
         self.set(job, end=time.time(), phase="klaar", stalled=False)
         self.log(job, f"resultaat: {job.d['result']} {job.d['msg']}")
         return False
@@ -3363,7 +3485,7 @@ class Worker:
             """No progress for too long already?"""
             limit = duration(self.cfg["stall"])
             limit = (min(limit, 300) if self.mode == "check" else limit) * (2 if j.t.win else 1)
-            return time.time() - j.seen > max(times * limit, j.patience)
+            return time.monotonic() - j.seen > max(times * limit, j.patience)
 
         def judge(job):
             bad = [j for j in self.jobs if j.d["result"] in ("failed", "unhealthy", "rolledback")]
@@ -3422,12 +3544,12 @@ class Worker:
                     if total_ok and same < max(parallel, 1) and not any(groups(a) & groups(j) for a in active):
                         waiting.remove(j)
                         active.append(j)
-                        j.seen = time.time()    # waiting time does not count as silence
+                        j.seen = time.monotonic()    # waiting time does not count as silence
                         threading.Thread(target=wrap, args=(j,), daemon=True).start()
                 if active and all(silent(a, 2) for a in active):
                     # Nothing can start any more and nothing is moving: do not keep waiting for hours
                     for a in list(active):
-                        idle = round(time.time() - a.seen)
+                        idle = round(time.monotonic() - a.seen)
                         idle = f"{idle} seconden" if idle < 120 else f"{round(idle / 60)} minuten"
                         self.set(a, result="failed", end=time.time(), stalled=False,
                                  msg=f"hangt: al {idle} geen voortgang bij '{a.d['phase']}'. "
@@ -3466,6 +3588,12 @@ class Worker:
                 self.phase(hosts, 0)     # own node last
                 if self.mode == "run":
                     prune_snapshots(self.cluster, duration(self.cfg["snapshot_keep"]), lambda s: self.log(None, s))
+        except Exception as e:      # say so, never look like a run in which all went well
+            self.log(None, traceback.format_exc())
+            self.stop_reason = self.stop_reason or f"interne fout: {e}"
+            for j in self.jobs:
+                if not j.d["result"]:
+                    self.set(j, phase="klaar", end=j.d["start"] and time.time(), **({"result": "failed", "msg": f"interne fout: {e}"} if j.d["start"] else {"result": "skipped", "msg": f"run gestopt: {self.stop_reason}"}))
         finally:
             self.done = True
             self.dirty.set()
@@ -3480,7 +3608,7 @@ class Worker:
                 write_atomic(self.dir / "state.json", json.dumps(st))
             except OSError as e:        # the message still has to go out
                 self.log(None, f"status bewaren mislukt: {e}")
-        bad = any(j["result"] in ("failed", "unhealthy", "rolledback") or self.mode != "check" and stuck(j) for j in st["jobs"])
+        bad = str(st["stop"] or "").startswith("interne fout") or any(j["result"] in ("failed", "unhealthy", "rolledback") or self.mode != "check" and stuck(j) for j in st["jobs"])
         if not self.plan.get("round") and {"run": self.mode in ("run", "reboot", "remove", "upgrade"), "problems": bad, "all": True}[self.cfg.get("notify_when", "run")]:
             try:
                 notify(self.cfg["notify"], st)
@@ -3490,8 +3618,9 @@ class Worker:
 
 def prune_logs(keep, current=None):
     for d in LOGDIR.glob("20*-*"):
-        if d.is_dir() and d != current and time.time() - d.stat().st_mtime > keep:
-            shutil.rmtree(d, ignore_errors=True)
+        with contextlib.suppress(OSError):      # another clean-up may be going on
+            if d.is_dir() and d != current and time.time() - d.stat().st_mtime > keep:
+                shutil.rmtree(d, ignore_errors=True)
 
 
 def notify(dest, st, text=None, head="Geplande run is niet begonnen"):
@@ -3555,6 +3684,8 @@ NOTES = [(re.compile(p), short, title, detail) for p, short, title, detail in (
     (r"^app (\S+): de updater is niet op te halen", "{1}: geen updater", "Updater van de app is niet op te halen", "{1}"),
     (r"^apps niet bijgewerkt, want[^:]*: (.*)", "apps zonder vangnet", "Apps niet bijgewerkt, want er is geen vangnet", "{1}"),
     (r"^app (\S+) niet bijgewerkt: (.*)", "{1} niet bijgewerkt", "App niet bijgewerkt", "{1}: {2}"),
+    (r"^geen backup bevestigd", "geen backup bevestigd", "Backup nog niet bevestigd, daarom niet bijgewerkt", ""),
+    (r"^eigen commando's en software", "beperkt account", "Eigen commando's en software verwijderen of toevoegen gaan niet via het beperkte account", ""),
     (r"^geen vangnet: deze machine staat buiten", "zonder vangnet", "Zonder vangnet bijgewerkt, want buiten Proxmox", ""),
     (r"^op hold gezet: (.*)", "pakketten op hold", "Pakketten op hold, worden niet bijgewerkt", "{1}"),
     (r"^(\d+) pakket\(ten\) nog niet bijgewerkt[^:]*: (.*)", "{1} pakketten wachten",
@@ -3597,6 +3728,8 @@ SKIPS = [(re.compile(p), short, title, detail) for p, short, title, detail in (
     (r"^Home Assistant kent geen aparte", "alleen beveiliging", "Home Assistant gaat niet mee met alleen beveiliging", ""),
     (r"^Home Assistant kun je alleen", "kan hier niet", "Home Assistant: alleen controleren, bijwerken en herstarten", ""),
     (r"^Proxmox kent geen aparte", "alleen beveiliging", "Hosts gaan niet mee met alleen beveiliging", ""),
+    (r"^geen backup bevestigd", "geen backup bevestigd", "Backup nog niet bevestigd", ""),
+    (r"^het beperkte account (.*)", "beperkt account", "Beperkt account", "{0}"),
     (r"^geen verse backup", "geen verse backup", "Geen verse backup (--with-backup)", ""),
     (r"^niet aangeraakt, want", "{0}", "Niet aangeraakt", "{0}"),
     (r"^run ge(?:stopt|forceerd)", "run gestopt", "Niet aan de beurt gekomen, run gestopt", ""))]
@@ -4137,7 +4270,7 @@ def view(d, plain=False, pid=None, order=(None, False)):
             try:
                 st = read_state(d) or st
                 if not st:
-                    if (pid and not pid_alive(pid)) or time.time() - begin > 120:
+                    if not pid_alive(pid) if pid else time.time() - begin > 120:
                         print(f"Fout: de run is niet gestart, zie {d}/worker.log", file=sys.stderr)
                         return 1
                     time.sleep(0.3)
@@ -4481,7 +4614,7 @@ def cmd_worker(argv):
     try:
         w = Worker(argv[0])
     except BaseException:
-        ClusterLock.release()
+        ClusterLock.release(Path(argv[0]).name)
         raise
     signal.signal(signal.SIGTERM, lambda *_: (Path(argv[0]) / "stop").touch())
     w.main()
@@ -4512,7 +4645,7 @@ def cmd_watch(argv, stop=False):
     cluster = Cluster(load_config())
     there = cluster.nodes.get(own["node"])
     if stop and argv and own["node"] != cluster.local.name and cluster.quorate and not (there and there.online):
-        ClusterLock.release()
+        ClusterLock.release(own["run"])
         print(f"Node {own['node']} is offline, de lock van run {own['run']} is vrijgegeven.\n"
               "Kijk de machines na waar die node mee bezig was.")
         return 0
@@ -4537,6 +4670,8 @@ def cmd_watch(argv, stop=False):
 
 def force_stop(cluster, own, d):
     """Stops only the script. The agent in a guest runs on its own and finishes its update."""
+    if ClusterLock.owner() != own:      # ended by itself just now; the lock may already belong to another run
+        raise Usage(f"run {own['run']} is al klaar, er is niets gestopt")
     if ClusterLock.busy(cluster):       # still alive, and really nightshift
         try:
             os.kill(own["pid"], signal.SIGKILL)
@@ -4560,7 +4695,7 @@ def force_stop(cluster, own, d):
         st.update(done=True, end=time.time(), stop=st["stop"] or "geforceerd gestopt")
         write_atomic(d / "report.txt", report(st, color=False) + "\n")
         write_atomic(d / "state.json", json.dumps(st))
-    ClusterLock.release()
+    ClusterLock.release(own["run"])
     print("Het script is gestopt.")
     on = [j for j in left if j.get("booted")] if st and st["mode"] == "check" else []
     if on:
@@ -4675,6 +4810,7 @@ def cmd_rollback(argv):
         print(f"{g.name} doet weer mee met de planning.")
         return 0
     ClusterLock.acquire(cl, run=f"rollback {g.id}")
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)        # a closed terminal must not leave the machine off and half restored
     try:
         if g.conf.get("lock"):
             raise Fail(f"guest is vergrendeld ({g.conf['lock']})")
@@ -4738,7 +4874,7 @@ def cmd_rollback(argv):
         print("Klaar.")
         return 0
     finally:
-        ClusterLock.release()
+        ClusterLock.release(f"rollback {g.id}")
 
 
 def cmd_cleanup(argv):
@@ -4752,7 +4888,7 @@ def cmd_cleanup(argv):
         prune_snapshots(cl, 0 if a.all else duration(cfg["snapshot_keep"]), print)
         prune_logs(duration(cfg["log_keep"]))
     finally:
-        ClusterLock.release()
+        ClusterLock.release("cleanup")
     print("Opgeruimd.")
     return 0
 
@@ -4890,6 +5026,9 @@ def show_help(topic=None, short=False):
 
 @@NEWER@@
 
+
+@@EXTERNAL@@
+
 @@HOSTS@@
 
 
@@ -4919,7 +5058,7 @@ def main():
         "cleanup": lambda: cmd_cleanup(rest), "timer": lambda: cmd_timer(rest),
         "config": lambda: cmd_config(rest), "web": lambda: cmd_web(rest),
         "install": lambda: cmd_install(rest), "uninstall": lambda: cmd_uninstall(rest), "self-update": lambda: cmd_self_update(rest),
-        "checkmk": lambda: cmd_checkmk(rest), "api": lambda: cmd_api(rest), "round": lambda: cmd_round(rest), "_round": lambda: cmd_round_tick(rest), "hosts": lambda: cmd_hosts(rest), "mail": lambda: cmd_mail(rest), "changes": lambda: cmd_changes(rest), "power": lambda: cmd_switch(rest), "_look": lambda: cmd_look(rest), "_ahead": lambda: cmd_ahead(rest), "_hosts": lambda: cmd_roll(rest), "_worker": lambda: cmd_worker(rest), "_backups": lambda: cmd_backups(rest), "_power": lambda: cmd_power(rest)}
+        "checkmk": lambda: cmd_checkmk(rest), "api": lambda: cmd_api(rest), "round": lambda: cmd_round(rest), "_round": lambda: cmd_round_tick(rest), "hosts": lambda: cmd_hosts(rest), "mail": lambda: cmd_mail(rest), "external": lambda: cmd_external(rest), "changes": lambda: cmd_changes(rest), "power": lambda: cmd_switch(rest), "_look": lambda: cmd_look(rest), "_ahead": lambda: cmd_ahead(rest), "_hosts": lambda: cmd_roll(rest), "_worker": lambda: cmd_worker(rest), "_backups": lambda: cmd_backups(rest), "_power": lambda: cmd_power(rest)}
 
     def missed(e):
         """A planned schedule that could not start must not go unnoticed."""
@@ -4949,7 +5088,7 @@ def main():
         return 1
     except BrokenPipeError:
         raise
-    except OSError as e:        # a full disk for example
+    except (OSError, subprocess.SubprocessError) as e:        # a full disk for example
         print(f"Mislukt: {e}", file=sys.stderr)
         missed(e)
         return 1
@@ -4959,6 +5098,9 @@ def main():
 
 AGENT_SH = r'''
 @@AGENT@@'''
+
+DOOR_SH = r'''
+@@DOOR@@'''
 
 AGENT_PS1 = r'''
 @@AGENTPS1@@'''

@@ -1,5 +1,44 @@
 # Changes
 
+## 5.36.0
+
+Machines outside Proxmox are safer, and everything was read through once more from start to finish. Every repair has its own test.
+
+**Do you use `[external]`? Then those machines now wait for you.** Nightshift cannot see a backup there, so it only updates such a machine after you confirmed one in the past 7 days. With the button on the page of the machine, with `nightshift external confirm NAME`, or let your own backup script run `touch /var/lib/nightshift-backup` there. Longer or without asking: the setting `external_backup`.
+
+New
+
+- **A restricted account** for machines outside Proxmox: `nightshift external setup NAME`. Nightshift then comes in as `nightshift` instead of root. That account can only check, update and restart. A shell, other commands, removing software and your own commands are refused, and it only accepts a new version of itself with the signature of a release
+- `nightshift external` shows all machines outside Proxmox, their backup and their account
+
+Updating
+
+- An error inside Nightshift itself is now reported as a failed run. Before, the rest could be left undone while the run looked fine
+- A power cut or a stopped container halfway is picked up better: the sources of a Debian upgrade are put back, the encrypted disk is still taken care of, a Proxmox host keeps its repository, and your own "after" command still runs
+- Slow backup storage no longer makes machines look stuck
+- Closing the terminal while restoring a backup no longer leaves the machine off
+- A snap or Flatpak that failed is no longer counted as updated, and a Docker version that would not start no longer counts as new
+- Windows that keeps asking for a restart gets one, not two, and an error while downloading shows its real cause
+- Home Assistant is no longer rolled back because of a problem it already had
+
+Restarting hosts and the patch round
+
+- The next host waits until all Ceph monitors are back
+- If something goes wrong or Nightshift is stopped halfway, machines that were turned off or moved are put back in more cases, also when they shut down very late
+- A hibernated machine no longer blocks its host
+- A patch round that was cut off always ends with a message
+
+Web interface and messages
+
+- A mistake in the settings no longer shows an address or password to people who may not see it
+- Two people saving at the same moment no longer lose a change
+- Schedules on the settings page can be read on a phone again, and following a run survives a short loss of connection
+- Discord, Slack and Google Chat: text from a machine can no longer call everybody
+- Mail looks right in Outlook, and a mail about a check no longer says what was "updated"
+- If a new version does not start, the previous one comes back in more cases
+
+Faster: checks read a backup only once, and a run writes its status only when something changed.
+
 ## 5.35.0
 
 Much more joins in. Everything new is off until you choose it, so your schedules do what they did.

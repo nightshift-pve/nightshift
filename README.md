@@ -1,9 +1,9 @@
-<p align="center"><a href="https://nightshift-pve.github.io/nightshift/"><img src="docs/night.webp" width="100%" alt="Nightshift. One quiet night, every machine up to date. Three hosts as towers by the water: every window is a machine that gets its updates between 21:58 and sunrise."></a></p>
+<p align="center"><a href="https://nightshift-pve.app/"><img src="docs/night.webp" width="100%" alt="Nightshift. One quiet night, every machine up to date. Three hosts as towers by the water: every window is a machine that gets its updates between 21:58 and sunrise."></a></p>
 
 <p align="center"><b>Updates the containers, Linux and Windows VMs and hosts of a whole Proxmox VE cluster.</b><br>
 One Python file. No dependencies, no agents to manage, no database.</p>
 
-<p align="center"><a href="https://nightshift-pve.github.io/nightshift/"><b>See it live</b></a> &nbsp;·&nbsp; <a href="#install">Install</a> &nbsp;·&nbsp; <a href="#what-it-does">What it does</a> &nbsp;·&nbsp; <a href="#careful-by-design">Careful by design</a> &nbsp;·&nbsp; <a href="CHANGELOG.md">Changes</a></p>
+<p align="center"><a href="https://nightshift-pve.app/"><b>See it live</b></a> &nbsp;·&nbsp; <a href="#install">Install</a> &nbsp;·&nbsp; <a href="#what-it-does">What it does</a> &nbsp;·&nbsp; <a href="#careful-by-design">Careful by design</a> &nbsp;·&nbsp; <a href="CHANGELOG.md">Changes</a></p>
 
 <p align="center"><a href="https://github.com/nightshift-pve/nightshift/actions/workflows/test.yml"><img src="https://github.com/nightshift-pve/nightshift/actions/workflows/test.yml/badge.svg?branch=main" alt="Tests"></a> <a href="https://github.com/nightshift-pve/nightshift/actions/workflows/lint.yml"><img src="https://github.com/nightshift-pve/nightshift/actions/workflows/lint.yml/badge.svg?branch=main" alt="Lint"></a></p>
 
@@ -40,7 +40,7 @@ It looks once a day whether a new version was released and tells you in the menu
 
 ![Clean up everywhere at once. See what is installed on which machine. Remove a program, pin its version, or require it everywhere.](docs/software.png)
 
-<p align="center">These are pictures. <a href="https://nightshift-pve.github.io/nightshift/#show"><b>Try the real interface</b></a> with a made-up cluster, right in your browser.</p>
+<p align="center">These are pictures. <a href="https://nightshift-pve.app/#show"><b>Try the real interface</b></a> with a made-up cluster, right in your browser.</p>
 
 ## What it does
 
@@ -53,7 +53,7 @@ It looks once a day whether a new version was released and tells you in the menu
 <tr><td><b>Home Assistant OS</b></td><td>Core, OS and add-ons, from the same screen.</td></tr>
 <tr><td><b>Proxmox hosts</b></td><td>Updates them, and restarts them one by one after moving the guests away. Checks quorum, storage and Ceph in between.</td></tr>
 <tr><td><b>Firewalls</b></td><td>Checks pfSense and OPNsense. Updates them only if you allow it, and never without a snapshot or backup.</td></tr>
-<tr><td><b>Outside Proxmox</b></td><td>A VPS or a Raspberry Pi joins in over SSH.</td></tr>
+<tr><td><b>Outside Proxmox</b></td><td>A VPS or a Raspberry Pi joins in over SSH, with an account that can only do updates. It waits until you confirmed a backup.</td></tr>
 <tr><td><b>Schedules</b></td><td>Every week, on the second Tuesday or on the last day of the month. Powered-off machines can be turned on for a moment and off again.</td></tr>
 <tr><td><b>Safety net</b></td><td>Snapshot or backup first if you want it, rollback when services or ports do not come back.</td></tr>
 <tr><td><b>Patch round</b></td><td>One weekend a month, in waves: test group first, then the rest, then what matters most, then the hosts.</td></tr>

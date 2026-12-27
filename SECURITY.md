@@ -17,3 +17,7 @@ openssl dgst -sha256 -verify release.pub -signature nightshift.sig nightshift
 ```
 
 An administrator who is signed in as `root@pam` can still upload a file without a signature, such as one you built yourself.
+
+## Machines outside Proxmox
+
+`nightshift external setup NAME` makes an account `nightshift` there that comes in with the SSH key of your nodes. It may start one program as root, [`door.sh`](src/door.sh), and that only accepts looking, updating, repairing and restarting. No shell, no other commands, no tunnels, no removing of software. A new version of that program has to carry the signature of a release, so somebody who takes over a Proxmox node does not get root on those machines through Nightshift.

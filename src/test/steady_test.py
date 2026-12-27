@@ -57,11 +57,12 @@ def z_hosts():
             return next(x for x in r.L if x.key==k)
         def power(r,k,up): r.guest(k).status="running" if up else "stopped"
         def check(r,h): pass
-        def boot_id(r,x): return "x"
+        def boot_id(r,x): return "" if r.end=="away" else "x"
         def reboot(r,h): raise M.Fail("deze host is na een half uur nog niet terug")
     H=lambda st: dict(name="pve1",st=st,n=0,of=0,moved=[["201","pve3"]],off=["101"],notes=[],boot="old",asked=1,again=False)
     L=[G("101","dns","pve1","stopped"),G("201","web","pve3","running")]; h=H("check"); R(L).one(h); s.out=str(h); s.t("a machine that cannot be reached does not keep the others off",L[0].status=="running" and h["off"]==[] and any("niet teruggezet" in x for x in h["notes"]))
-    L=[G("101","dns","pve1","stopped"),G("201","web","pve3","running")]; h=H("boot"); R(L).one(h); s.out=str(h); s.t("host takes too long: says what is still off",h["msg"].endswith("Nog uit: dns"))
+    L=[G("101","dns","pve1","stopped"),G("201","web","pve3","running")]; h=H("boot"); R(L,"away").one(h); s.out=str(h); s.t("host takes too long: says what is still off",h["msg"].endswith("Nog uit: dns. Staat nog op een andere host: web") and L[0].status=="stopped")
+    L=[G("101","dns","pve1","stopped"),G("201","web","pve3","running")]; h=H("boot"); R(L).one(h); s.out=str(h); s.t("host is back but late: nothing stays off needlessly",h["off"]==[] and L[0].status=="running")
     w=lambda **k: json.dump({"start":1,"end":2,"by":"CLI","terug":True,"noout":False,"hosts":[{**H("done"),"self":False,"notes":[]}],**k},open(s.d+"/log/hosts-herstart.json","w")); w(); s.t("all went well: off the screen",M.show_roll() is None)
     w(hosts=[{**H("done"),"self":False,"notes":["mislukte diensten op deze host: zfs"]}]); s.t("something to look at: stays on the screen",M.show_roll()["hosts"][0]["notes"]); s.pu("hosts"); s.t("and in the command","mislukte diensten" in s.out)
     w(noout=True); M.roll_unit=lambda x: None; M.roll_begin(["pve2"]); s.t("noout of the previous time is not forgotten",M.read_roll()["noout"] is True)

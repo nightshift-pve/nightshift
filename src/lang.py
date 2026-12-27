@@ -86,9 +86,10 @@ class Words:
 
     def some(self, text):
         """Translates a line; if that does not work in one go, then piece by piece."""
-        if text not in self.known:
-            self.known[text] = text if text.strip() in self.names else self.work(text)
-        return self.known[text]
+        got = self.known.get(text)
+        if got is None:         # another thread may empty the memory at any moment
+            got = self.known[text] = text if text.strip() in self.names else self.work(text)
+        return got
 
     def keep(self, names):
         """Names of machines: inside a sentence they stay as they are, even if one is called "planning"."""
@@ -136,12 +137,13 @@ class Words:
         return text[:at] + out + text[at + len(core):]
 
     def __call__(self, text):
-        if text not in self.lines:
+        got = self.lines.get(text)
+        if got is None:
             if len(self.known) + len(self.lines) > 40000:
                 self.known.clear()
                 self.lines.clear()
-            self.lines[text] = "\n".join(self.work(x) if x.strip() in self.names else self.some(x) for x in text.split("\n"))      # a text on its own is ours
-        return self.lines[text]
+            got = self.lines[text] = "\n".join(self.work(x) if x.strip() in self.names else self.some(x) for x in text.split("\n"))      # a text on its own is ours
+        return got
 
 
 class Lang:

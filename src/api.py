@@ -545,6 +545,8 @@ class Api:
             return {"code": a[0], "body": a[1]} if isinstance(a, tuple) else {"code": 200, "body": a}
         except Deny as e:
             code, text = e.code, str(e)
+        except BadConfig:
+            code, text = 409, HUSH
         except (Usage, Fail) as e:
             code, text = 409 if isinstance(e, Usage) else 503, str(e)
         except Exception:

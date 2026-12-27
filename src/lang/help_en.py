@@ -23,6 +23,7 @@ HELP_EN = {
   timer                    set up a run on fixed days
   round                    patch round: one weekend a month, in waves
   config                   active settings
+  external                 machines outside Proxmox: backup and access
   mail                     set up a mail server and send a test message
   install                  install or update on this node
   self-update              place the latest version (--check: only look)
@@ -254,9 +255,22 @@ HELP_EN = {
   - this node needs to get in with a key: ssh-copy-id root@203.0.113.5
   - a user other than root needs sudo without a password
   - only Linux and FreeBSD
-  - a snapshot or backup is not possible; with --with-backup they are
-    skipped
   - pick them with: vps, ext:vps or external; they also belong to all and linux
+ A backup first
+  - Nightshift cannot make one there, so it only updates after you say there
+    is one: nightshift external confirm vps
+  - that counts for 7 days, change it with: external_backup = "14d", or "off"
+  - or let your own backup script do this when it is done:
+      touch /var/lib/nightshift-backup
+ An account that may only start Nightshift
+    nightshift external setup vps
+  - makes the user nightshift there, who can only check, update, repair and
+    restart; the machine needs sudo
+  - no commands of your own, no removing or adding software
+  - the machine only accepts a new version with our signature
+  --via USER@ADDRESS       the way in to set this up
+  --close-old              then remove the keys of this cluster there
+  --print                  only show the script, to run it there yourself
 """,
     "hoofdversie": """NEW MAJOR VERSION (upgrade MACHINE...)
   Debian 11 to 12, and 12 to 13

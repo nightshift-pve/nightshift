@@ -139,7 +139,7 @@ def mail_html(m, image="cid:nacht"):
                f'<tr>{cell(e(m["cluster"]), "padding:20px 32px 0;font-size:14px;line-height:20px;color:#b9adbc")}</tr>'
                f'<tr>{cell(e(m["title"]) + (", " + e(m["when"]) if m.get("when") else ""), "padding:1px 32px 0;font-size:14px;line-height:20px;color:#f0cda9")}</tr>'
                f'<tr>{cell(e(m["head"]), "padding:5px 32px 0;font-size:31px;line-height:37px;font-weight:600;letter-spacing:-.025em;color:#ffffff")}</tr>'
-               + (f'<tr>{cell(e(m["lead"]), "padding:9px 32px 0;font-size:16px;line-height:24px;color:#cfc4d1")}</tr>' if m.get("lead") else "")
+               + (f'<tr>{cell(e(m["lead"]).replace(chr(10), "<br>"), "padding:9px 32px 0;font-size:16px;line-height:24px;color:#cfc4d1")}</tr>' if m.get("lead") else "")
                + '<tr><td style="padding:22px 26px 26px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'
                + "".join(cell(f'<span style="font-size:29px;line-height:33px;font-weight:600;letter-spacing:-.03em;color:{tint[c]}">{e(n)}</span><br>'
                               f'<span style="font-size:13px;line-height:18px;color:#b9adbc">{e(t)}</span>',
@@ -198,9 +198,10 @@ def mail_html(m, image="cid:nacht"):
             + e(m["head"]) + '</title></head><body style="margin:0;padding:0;background:#efe9ee" bgcolor="#efe9ee">'
             f'<div style="display:none;max-height:0;overflow:hidden">{e(m.get("lead") or m["title"])}</div>'
             '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#efe9ee" style="background:#efe9ee"><tr><td align="center" style="padding:24px 10px">'
+            '<!--[if mso]><table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0"><tr><td><![endif]-->'         # Outlook does not know max-width
             '<table role="presentation" width="600" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="width:100%;max-width:600px;background:#ffffff;border-radius:14px;overflow:hidden">'
             + "".join(out) + f'</table><p style="{FONT};margin:16px 0 0;font-size:12px;line-height:18px;color:#8a7f8d">' + T("In het plaatje is elk gebouw een host en elk raam een machine.") + "<br>"
-            + T("Fel verlicht is bijgewerkt, rood vraagt aandacht.") + '</p></td></tr></table></body></html>')
+            + T("Fel verlicht is bijgewerkt, rood vraagt aandacht.") + '</p><!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>')
 
 
 def count(n, one, many):
@@ -287,6 +288,10 @@ def run_mail(st):
         up = sum(pending(j, "check") for j in st["jobs"]) if mode == "check" else 0
         away = n - did - bad - (len(f["same"]) if mode not in ("check", "repair") else 0)
         f["stats"][0:2] = [(did, word, "gold"), (up, "met updates", "") if mode == "check" else (away, "overgeslagen", "")]
+        if mode == "reboot":
+            del f["stats"][2]           # is the first one already
+        elif mode == "check":
+            f["changes"] = []           # what is ready, nothing was installed
         lead = "Er is niets dat je hoeft te doen." if not f["need"] else lead
     elif st["stop"]:
         lead = f"De run is eerder gestopt: {st['stop']}."
@@ -600,10 +605,10 @@ def hook_body(url, subject, text, m, extra):
     """Every chat service wants the message in its own form; everything else gets all data."""
     u = urllib.parse.urlsplit(url)
     host = u.hostname or ""
-    if host == "hooks.slack.com" or host == "chat.googleapis.com":
-        return {"text": f"*{subject}*\n{text}"[:3900]}
+    if host == "hooks.slack.com" or host == "chat.googleapis.com":       # escaped: otherwise a text from a machine can call everybody
+        return {"text": html.escape(f"*{subject}*\n{text}"[:3500], quote=False)}
     if host in ("discord.com", "discordapp.com"):
-        return {"content": f"**{subject}**\n{text}"[:1990]}
+        return {"content": f"**{subject}**\n{text}"[:1990], "allowed_mentions": {"parse": []}}
     if host.endswith((".webhook.office.com", ".logic.azure.com", ".powerplatform.com")):
         block = lambda t, **k: {"type": "TextBlock", "text": t, "wrap": True, **k}
         card = {"$schema": "http://adaptivecards.io/schemas/adaptive-card.json", "type": "AdaptiveCard", "version": "1.4",
@@ -704,7 +709,7 @@ def send_once(dest, m, extra=None):
         return host_send(msg, to)
     if kind == "ntfy":
         head = {"Title": subject.encode("ascii", "replace").decode(), **({"Priority": "high", "Tags": "warning"} if m.get("bad") else {})}
-        web_send(addr, text.encode()[:3900], head)
+        web_send(addr, text.encode()[:3900].decode(errors="ignore").encode(), head)
     else:
         web_send(addr, json.dumps(hook_body(addr, subject, text, m, extra)).encode(), {"Content-Type": "application/json"})
     return f"aangenomen door {place_of(dest)}", True

@@ -103,7 +103,7 @@ ALWAYS = [("'dag','dagen'", "'day','days'"), ("'aan':'uit'", "'on':'off'"), ("'a
           (",'geen',m.u", ",'none',m.u"), ("||'onbekend'}", "||'unknown'}"),
           (":'geen'}</i>", ":'none'}</i>"), (":'geen',m.u", ":'none',m.u"), ("'opdracht'}\" spell", "'command'}\" spell"), ("list(m.agents.map(cap))+' weg'", "'Remove '+list(m.agents.map(cap))")]
 LETTER = re.compile(r"[A-Za-zà-ÿ]")
-NL = set("de het een van is niet geen er bij om dat dit deze wordt worden naar nog met voor als aan uit door ook dan maar eerst alleen alle meer na kan zonder weg hier wie wat waar mee zijn jij jouw "
+NL = set("de het een buiten van is niet geen er bij om dat dit deze wordt worden naar nog met voor als aan uit door ook dan maar eerst alleen alle meer na kan zonder weg hier wie wat waar mee zijn jij jouw "
          "wijziging wijzigingen opdracht opdrachten dag dagen uur minuut minuten herstart herstarten herstarts mislukt klaar bezig nodig geleden sinds onbekend vandaag morgen gisteren zojuist "
          "machinenaam regel regels kijken uitvoeren beheer verwijderen vastzetten opslaan annuleren tot en op om gaat gaan past passen zelf nieuwe versie controle controleren bijwerken "
          "maandag dinsdag woensdag donderdag vrijdag zaterdag zondag eerste tweede derde vierde laatste kwam ging nu standaard aandacht weghalen ingesteld kopiëren restcontainers restcontainer adres terugzetten half".split())

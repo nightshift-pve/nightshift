@@ -12,7 +12,7 @@ nl=lambda x: [w for w in re.findall(r"[a-zà-ÿ]+",re.sub(r"'[^']*'|nightshift[-
 m.Lang.fixed="en"; V=m.T
 # Every Dutch sentence from the source code, with something filled in
 over=[]; n=0
-for f in ("main.py","web.py","mail.py","round.py","haos.py","hosts.py","follow.py","api.py"):
+for f in ("main.py","web.py","mail.py","round.py","haos.py","hosts.py","follow.py","api.py","newer.py","external.py"):
     tree=ast.parse(re.sub(r"@@(\w+)@@",r"M_\1",open(B+"/"+f).read())); weg=set()
     for x in ast.walk(tree):
         if isinstance(x,(ast.FunctionDef,ast.ClassDef,ast.Module)) and x.body and isinstance(x.body[0],ast.Expr) and isinstance(x.body[0].value,ast.Constant): weg.add(id(x.body[0].value))
@@ -24,13 +24,13 @@ for f in ("main.py","web.py","mail.py","round.py","haos.py","hosts.py","follow.p
         elif isinstance(x,ast.Constant) and isinstance(x.value,str): z=x.value
         else: continue
         # patterns, HTML, names of files and groups, and lines in configuration are no text for the user
-        if len(z)>1500 or re.search(r"^\^|\\[sdwbS(]|\|.*\||</?\w+|^[\w.-]+$|kort commando|\{1\}|\[Unit\]|^#!|^maandag dinsdag|^gestopt door$",z) or not re.search(r"[a-z]{2,} [a-z]{2,}",z): continue
+        if len(z)>1500 or re.search(r"^\^|\\[sdwbS(]|\|.*\||</?\w+|^[\w.-]+$|kort commando|\{1\}|\[Unit\]|^#!|^maandag dinsdag|^gestopt door$|SSH_ORIGINAL",z) or not re.search(r"[a-z]{2,} [a-z]{2,}",z): continue
         for r in z.split("\n"):
             n+=1
             if nl(V(r)): over.append((f,x.lineno,r.strip(),V(r).strip()))
 t("all texts of the command in English",n>500 and not over,"\n".join(map(str,over[:90])))
 mis=[]
-for f in ("agent.sh","agent.ps1"):
+for f in ("agent.sh","agent.ps1","door.sh"):
     for x in re.findall(r'(?:warn|note|die|step|klaar|Write-Warn|Add-Warning|Write-Log|Set-Phase|return|Complete-Agent .\w+.)\s+"((?:[^"\\$`]|\\.|\$\w+|\$\{\w+\})*)"|UPWHY="([^"]+)"',open(B+"/"+f).read()):
         x=x[0] or re.sub(r"\$\([^\n]*|\$\{p#","X7",x[1])
         z=re.sub(r"\$\{?\w+\}?","X7",x)

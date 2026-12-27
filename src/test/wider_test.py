@@ -12,19 +12,20 @@ def buiten(s):
     for n in("web","db"): s.root("buiten/"+n,{"up":["a"]})
     s.c["buiten"]={"root@10.9.8.7":"buiten/web","ik@10.9.8.8":"buiten/db","root@10.9.8.9":"!root@10.9.8.9: Permission denied (publickey).","root@10.9.8.10":"!ssh: connect to host 10.9.8.10 port 22: No route to host"}; s.save()
 B=lambda s,n: json.load(open(f"{s.d}/buiten/{n}/state.json"))
+OFF='external_backup = "off"\n'
 def w_ext():
-    s=C("buiten"); s.g(101,"a",state={"up":["a"]}); buiten(s); cfg(s,'[external]\nweb = "root@10.9.8.7 thuis"\ndb = "ik@10.9.8.8:2222"\n')
+    s=C("buiten"); s.g(101,"a",state={"up":["a"]}); buiten(s); cfg(s,OFF+'[external]\nweb = "root@10.9.8.7 thuis"\ndb = "ik@10.9.8.8:2222"\n')
     s.pu("check","all"); s.t("they simply come along",s.j["ext:web"]["updated"]==1 and s.r("ext:db")=="ok" and s.r(101)=="ok" and B(s,"web")["up"]==["a"] and any("-p 2222" in x for x in s.calls("ssh ")) )
     s.pu("run","external","--snapshot"); s.t("updated, and honest about the safety net",set(s.j)=={"ext:web","ext:db"} and s.r("ext:web")==s.r("ext:db")=="ok" and B(s,"web")["up"]==[] and "geen vangnet" in W(s,"ext:web") and "Zonder vangnet bijgewerkt" in s.out)
-    s.pu("run","ext:web","--with-backup"); s.t("only with a backup: then not",s.r("ext:web")=="skipped" and "buiten Proxmox" in s.j["ext:web"]["msg"])
+    s.pu("run","ext:web","--with-backup"); s.t("only with a backup, and nothing to do",s.r("ext:web")=="uptodate")
     s.pu("check","web"); s.t("by name",set(s.j)=={"ext:web"} and s.r("ext:web")=="uptodate"); s.pu("check","tag:thuis"); s.t("by tag",set(s.j)=={"ext:web"})
     s.pu("run","all","--not","external"); s.t("and can be left out",set(s.j)=={"101"})
     f=s.d+"/buiten/web"; os.makedirs(f+"/var/run",exist_ok=True); open(f+"/var/run/reboot-required","w").close(); s.pu("run","web","--reboot"); s.t("restart",B(s,"web").get("reboots")==1 and not s.j["ext:web"]["reboot"])
     s.pu("rollback","web"); s.t("nothing to go back to",s.rc==2); s.pu("list"); s.t("list",re.search(r"ext +web .*ja",s.out) and s.rc==0); s.pu("cleanup"); s.t("cleaning up passes it by",s.rc==0)
-    cfg(s,'[external]\nweb = "root@10.9.8.9"\nweg = "root@10.9.8.10"\n[machines."ext:web"]\nextras = ["docker"]\n'); s.pu("check","external"); s.t("no key: says what to do",s.r("ext:web")=="skipped" and "ssh-copy-id" in s.j["ext:web"]["msg"] and "No route" in s.j["ext:weg"]["msg"]); s.t("the address is not in what everybody may read",not any("10.9.8" in x["msg"] for x in s.j.values()))
+    cfg(s,OFF+'[external]\nweb = "root@10.9.8.9"\nweg = "root@10.9.8.10"\n[machines."ext:web"]\nextras = ["docker"]\n'); s.pu("check","external"); s.t("no key: says what to do",s.r("ext:web")=="skipped" and "ssh-copy-id" in s.j["ext:web"]["msg"] and "No route" in s.j["ext:weg"]["msg"]); s.t("the address is not in what everybody may read",not any("10.9.8" in x["msg"] for x in s.j.values()))
     for x in('web = "root@10.0.0.2"','web = "-oProxyCommand=x"','web = "root@h; reboot"','101 = "root@h"','web = 5','web = "root@127.0.0.1"'):
-        cfg(s,f"[external]\n{x}\n"); s.pu("check","all"); s.t("refused: "+x,s.rc==2)
-    cfg(s,'[external]\nweb = "root@10.9.8.7 canary"\n'); s.pu("check","all"); M=mod(s); inv=M.inventory()[1]; e=next(g for g in inv if g["key"]=="ext:web"); s.t("in the web interface",e["kind"]=="ext" and e["tags"]==["canary"] and inv[-1]["kind"]=="host")
+        cfg(s,OFF+f"[external]\n{x}\n"); s.pu("check","all"); s.t("refused: "+x,s.rc==2)
+    cfg(s,OFF+'[external]\nweb = "root@10.9.8.7 canary"\n'); s.pu("check","all"); M=mod(s); inv=M.inventory()[1]; e=next(g for g in inv if g["key"]=="ext:web"); s.t("in the web interface",e["kind"]=="ext" and e["tags"]==["canary"] and inv[-1]["kind"]=="host")
     D=M.Doer(); a=D.do_tag({"keys":["ext:web"],"tag":"noupdate","on":True},"root@pam",inv); s.out=open(s.d+"/pve/nightshift.toml").read(); s.t("tags are kept with the address",'root@10.9.8.7 canary noupdate' in s.out); s.pu("check","all"); s.t("and count",s.r("ext:web") in(None,"skipped"))
     s.t("no power button and no way back",all("bestaa" in deny(lambda f=f,q=q: f(q,"root@pam",M.inventory()[1])) for f,q in((D.do_power,{"keys":["ext:web"],"doe":"uit"}),(D.do_rollback,{"key":"ext:web","backup":True}))))
 def w_ext2():
@@ -37,6 +38,55 @@ def w_ext2():
     s.root("buiten/muur",{"kind":"opn","up":["unbound"],"pkgs":[]}); s.c["buiten"]["root@10.9.8.11"]="buiten/muur"; s.save(); cfg(s,'firewalls = true\n[external]\nmuur = "root@10.9.8.11"\n'); s.pu("run","ext:muur"); s.t("a firewall outside is never updated",s.r("ext:muur")=="skipped" and B(s,"muur")["up"]==["unbound"])
     n=len(s.calls("ssh ")); s.pu("power","off","external"); s.t("no power button from the command line either",s.rc==2)
     M=mod(s); s.t("a key for the API cannot add machines","external" in M.API_NEVER)
+def w_own():
+    s=C("eigen"); s.g(101,"a",state={"up":["a"]}); buiten(s); cfg(s,'[external]\nweb = "root@10.9.8.7"\ndb = "ik@10.9.8.8"\n'); E=s.d+"/pve/nightshift-external.json"
+    s.pu("check","all"); s.t("looking is always possible, and says what is missing",s.r("ext:web")=="ok" and "geen backup bevestigd" in W(s,"ext:web") and "geen backup" not in W(s,"101"))
+    s.pu("run","all"); s.t("without a confirmed backup nothing happens there",s.r("ext:web")==s.r("ext:db")=="skipped" and s.r(101)=="ok" and B(s,"web")["up"]==["a"] and "nightshift external confirm web" in s.j["ext:web"]["msg"] and s.rc==0)
+    s.pu("repair","web"); s.t("nor when repairing",s.r("ext:web")=="skipped"); s.pu("reboot","web","--always"); s.t("restarting changes nothing on it",s.r("ext:web")=="ok")
+    s.pu("external","confirm","weg"); s.t("confirming what does not exist",s.rc==2); s.pu("external","confirm"); s.t("confirming nothing",s.rc==2)
+    s.pu("external","confirm","web"); s.t("confirmed",s.rc==0 and list(json.load(open(E)))==["web"]); s.pu("external"); s.t("overview",re.search(r"web +volledige toegang +backup: \d\d:\d\d",s.out) and re.search(r"db .*niet bevestigd",s.out))
+    s.pu("run","external"); s.t("then it goes, only there",s.r("ext:web")=="ok" and B(s,"web")["up"]==[] and s.r("ext:db")=="skipped" and s.j["ext:web"]["net"].startswith("backup"))
+    d=json.load(open(E)); d["web"]["at"]-=8*86400; json.dump(d,open(E,"w")); s.root("buiten/x",{}); st=B(s,"web"); st["up"]=["b"]; json.dump(st,open(s.d+"/buiten/web/state.json","w"))
+    s.pu("run","web"); s.t("after a week it no longer counts",s.r("ext:web")=="skipped" and "sinds" in s.j["ext:web"]["msg"]); st["up"]=[]; json.dump(st,open(s.d+"/buiten/web/state.json","w")); s.pu("run","web"); s.t("nothing to do: then no remark either",s.r("ext:web")=="uptodate")
+    st["up"]=["b"]; json.dump(st,open(s.d+"/buiten/web/state.json","w")); f=s.d+"/buiten/web/var/lib/nightshift-backup"; open(f,"w").close(); s.pu("run","web"); s.t("the own backup script says it is done",s.r("ext:web")=="ok" and B(s,"web")["up"]==[])
+    os.utime(f,(time.time()+9e5,)*2); st["up"]=["c"]; json.dump(st,open(s.d+"/buiten/web/state.json","w")); s.pu("run","web"); s.t("a date in the future is no backup",s.r("ext:web")=="skipped"); os.remove(f)
+    s.pu("external","confirm","all"); s.pu("external","confirm","web","--undo"); s.pu("run","external"); s.t("taken back",s.r("ext:web")=="skipped" and s.r("ext:db")=="ok")
+    s.pu("external","confirm","web"); s.c["buiten"]["root@10.9.8.77"]="buiten/web"; s.save(); cfg(s,'[external]\nweb = "root@10.9.8.77"\n'); s.pu("run","web"); s.t("another machine under the same name needs its own",s.r("ext:web")=="skipped")
+    cfg(s,'[external]\nweb = "root@10.9.8.77"\n[machines."ext:web"]\nexternal_backup = "off"\n'); s.pu("run","web"); s.t("not asked for this machine",s.r("ext:web")=="ok")
+    st["up"]=["e"]; json.dump(st,open(s.d+"/buiten/web/state.json","w")); s.pu("run","web","--with-backup"); s.t("asked for in the command: then it does count",s.r("ext:web")=="skipped"); cfg(s,'external_backup = "soon"\n'); s.pu("check","all"); s.t("a wrong value is reported",s.rc==2)
+    cfg(s,'[external]\nweb = "root@10.9.8.7"\n'); M=mod(s); inv=M.inventory()[1]; D=M.Doer(); row=lambda: next(m for m in M.machines(M.Runs().all())[2] if m["key"]=="ext:web")
+    a=D.do_extbackup({"key":"ext:web","on":True},"jan@pve",inv); s.t("the page knows",row()["unsafe"] is False and row()["backup"]>time.time()-60); s.t("from the web interface",json.load(open(E))["web"]["by"]=="jan@pve" and "web" in a["audit"]); s.t("only outside Proxmox","ongeldig" in deny(lambda: D.do_extbackup({"key":"101","on":True},"jan@pve",inv)))
+    s.t("operating is enough for it",M.role_for("extbackup",{})==2); open(E,"w").write("{kapot"); s.t("the page asks again",row()["unsafe"] is True); st["up"]=["d"]; json.dump(st,open(s.d+"/buiten/web/state.json","w")); s.pu("run","web"); s.t("a damaged file is no confirmation",s.r("ext:web")=="skipped")
+def w_door():
+    s=C("deur"); s.g(101,"a",state={"up":["a"]}); buiten(s); s.c["buiten"]["nightshift@10.9.8.7"]="buiten/web"; s.save(); T1=s.d+"/pve/nightshift.toml"; r=s.d+"/buiten/web"
+    cfg(s,OFF+'[external]\nweb = "root@10.9.8.7 canary"\ndb = "ik@10.9.8.8"\n'); os.makedirs(r+"/thuis/.ssh"); K=r+"/thuis/.ssh/authorized_keys"; open(K,"w").write("ssh-ed25519 EIGENSLEUTEL jan\nssh-ed25519 PVE1"+"A"*60+" root@pve1\n")
+    s.c["zondersudo"]=1; s.save(); s.pu("external","setup","web"); s.t("no sudo there: says so, changes nothing",s.rc==1 and "sudo ontbreekt" in s.out and "root@10.9.8.7" in open(T1).read()); del s.c["zondersudo"]; s.save()
+    s.pu("external","setup","web","--print"); s.t("only the script",s.rc==0 and s.out.startswith("set -e") and subprocess.run(["/bin/dash","-n"],input=s.out,text=True).returncode==0 and "root@10.9.8.7" in open(T1).read())
+    s.pu("external","setup","web"); L=r+"/usr/local/lib/nightshift"; k=open(r+"/home/nightshift/.ssh/authorized_keys").read(); s.t("set up",s.rc==0 and '"nightshift@10.9.8.7 canary"' in open(T1).read() and "bestaat nog" in s.out)
+    s.t("every key may only open the door",len(k.splitlines())==len(s.c["nodes"]) and all(x.startswith('restrict,command="exec sudo -n /usr/local/lib/nightshift/door \\"$SSH_ORIGINAL_COMMAND\\"" ssh-ed25519 ') for x in k.splitlines())); s.t("root may only be that",open(r+"/etc/sudoers.d/nightshift").read().endswith("/usr/local/lib/nightshift/door\n") and "NOPASSWD" in open(r+"/etc/sudoers.d/nightshift").read())
+    s.pu("external"); s.t("shown in the overview","beperkt account" in s.out and s.rc==0); s.pu("check","web"); s.t("checking",s.r("ext:web")=="ok" and s.j["ext:web"]["updated"]==1)
+    s.pu("run","web"); s.t("updating",s.r("ext:web")=="ok" and B(s,"web")["up"]==[]); f=r+"/var/run"; os.makedirs(f,exist_ok=True); open(f+"/reboot-required","w").close(); s.pu("reboot","web"); s.t("restarting",s.r("ext:web")=="ok" and B(s,"web").get("reboots")==1)
+    s.pu("remove","old-libraries","web"); s.t("removing is not for this account",s.r("ext:web")=="skipped" and "mag geen software" in s.j["ext:web"]["msg"]); s.pu("list","ext:web"); s.t("in the list",re.search(r"ext +web .*ja",s.out))
+    st=B(s,"web"); st["up"]=["b"]; json.dump(st,open(r+"/state.json","w")); cfg(s,OFF+'before = "touch /tmp/x"\nremove = ["salt-minion"]\n'+open(T1).read().replace(OFF,"")); s.pu("run","web"); s.t("own commands stay out, updating goes on",s.r("ext:web")=="ok" and "eigen commando" in W(s,"ext:web") and B(s,"web")["up"]==[])
+    s.pu("external","setup","web","--via","root@10.9.8.7","--close-old"); s.t("the old way in is closed, other keys stay",open(K).read()=="ssh-ed25519 EIGENSLEUTEL jan\n" and "is weg" in s.out and os.path.exists(K+".nightshift"))
+    # what the door lets through; the harness starts it just like sudo would
+    env=dict(os.environ,PVU_ROOT=r,PVU_PATH=H+"/gbin:/usr/bin:/bin:/usr/sbin:/sbin",PVU_SETTLE="0"); D=lambda *a,i=None: subprocess.run(["/bin/dash",L+"/door",*a],env=env,input=i,capture_output=True,text=isinstance(i,str) or i is None); A="sh /var/lib/pve-update/agent.sh "
+    s.t("it says who it is",D("true").stdout.startswith("nightshift-door=") and D("sudo -n true").returncode==0)
+    for x in("","sh","id","sh -c id","true; id","true && id","$(id)","`id`","true\nid","cat /etc/shadow",A+"main update",A+"start remove drop=bash",A+"start update pre=aWQ=",A+"start update post=aWQ=",A+"start update drop=a:b",A+"start update need=nmap",A+"start update rest=*",A+"start apps",A+"start upgrade",A+"start update role=host",A+"start update hold=-oDir::Etc=/tmp/x",A+"start update hold=a,-oX=/tmp/x",A+"poll 1;id",A+"poll x",A+"answer ja",A+"probe x",A,"sudo -n sudo -n id","sh /tmp/agent.sh probe","sh /var/lib/pve-update/../../../tmp/x probe","reboot now","renew x"):
+        o=D(x); s.t("refused: "+repr(x)[:60],o.returncode==77 and not o.stdout)
+    s.t("two arguments are refused too",D("true","id").returncode==77 and D().returncode==77)
+    # a new agent only with our signature, and never an older one
+    key=s.d+"/k.pem"; subprocess.run(["openssl","genrsa","-out",key,"3072"],check=True,capture_output=True); pub=subprocess.run(["openssl","rsa","-in",key,"-pubout"],check=True,capture_output=True,text=True).stdout; [os.remove(x) for x in glob.glob(L+"/*.pub")]; open(L+"/0.pub","w").write(pub)
+    whole=open(PU).read(); NU=re.search(r'^VERSION = "(.*?)"',whole,re.M)[1]; V=lambda v,x="": whole.replace(f'VERSION = "{NU}"',f'VERSION = "{v}"',1).replace("AGENT_SH = r\'\'\'\n#!/bin/sh\n","AGENT_SH = r\'\'\'\n#!/bin/sh\n"+x,1); import base64
+    def stuur(text,k=key,over=None): b=text.encode(); g=subprocess.run(["openssl","dgst","-sha256","-sign",k],input=b,check=True,capture_output=True).stdout; return D("renew",i=base64.b64encode(g)+b"\n"+(over or b))
+    agent=lambda: open(r+"/var/lib/pve-update/agent.sh").read(); voor=agent()
+    s.t("changed after signing: refused",stuur(V("99.0"),over=V("99.0","id\n").encode()).returncode==1 and agent()==voor); s.t("no signature: refused",D("renew",i=b"\n"+V("99.0").encode()).returncode==1 and agent()==voor)
+    s.t("an older version: refused",stuur(V("5.1.0","# oud\n")).returncode==1 and agent()==voor); s.t("not whole: refused",stuur(V("99.0").replace("DOOR_SH = r","DEUR = r")).returncode==1 and agent()==voor)
+    o=stuur(V("99.10","# nieuw\n")); s.t("a newer one is taken",o.returncode==0 and o.stdout==b"nightshift-door=99.10\n" and "# nieuw" in agent() and open(L+"/version").read()=="99.10\n" and not glob.glob(r+"/var/lib/pve-update/new.*")); s.t("99.9 is older than 99.10",stuur(V("99.9")).returncode==1)
+    # the node does this by itself when it is newer; without a signature it says what to do
+    open(L+"/version","w").write("5.30.0\n"); hub=s.d+"/leeg"; os.environ["PVU_RELEASES"]="http://127.0.0.1:1/r"; s.pu("check","web"); s.t("an old agent there and no signature here",s.r("ext:web")=="skipped" and "nightshift external setup web" in s.j["ext:web"]["msg"])
+    der="".join(pub.split("\n")[1:-2]); os.environ["PVU_SIGNER"]=der; open(s.d+"/log/nightshift.sig","wb").write(subprocess.run(["openssl","dgst","-sha256","-sign",key],input=open(PU,"rb").read(),check=True,capture_output=True).stdout)
+    s.pu("check","web"); s.t("with a signature it brings itself up to date",s.r("ext:web") in("ok","uptodate") and open(L+"/version").read().strip()==NU); del os.environ["PVU_RELEASES"],os.environ["PVU_SIGNER"]
 def w_fw():
     s=C("muur"); 
     for i,k in((201,"opn"),(202,"pf")): s.g(i,k+"muur",kind="vm",state={"kind":k,"up":["unbound"] if k=="opn" else [],"pkgs":[],"basis":"26.1.3" if k=="opn" else "2.8.1","naboot":{"basis":None}}); os.makedirs(f"{s.d}/guests/{i}/etc",exist_ok=True); open(f"{s.d}/guests/{i}/etc/version","w").write("2.8.0\n"); os.makedirs(f"{s.d}/guests/{i}/cf",exist_ok=True)

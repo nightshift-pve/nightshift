@@ -183,8 +183,8 @@ class Follow:
             tag = f"{t['month']}:{kind}:{time.strftime('%m-%d', day)}"         # moved to another date: then again the day before that
             at = time.mktime((day.tm_year, day.tm_mon, day.tm_mday - 1, AHEAD_AT, 0, 0, 0, 0, -1))
             if at <= now < begin - 1800 and tag not in st["ahead"]:
-                round_state(lambda s: s.update(ahead=[*s["ahead"], tag][-8:]))
                 self.unit = self.doer.launch(["_ahead", kind], FOLLOW_BY, "controle voor de patchronde")
+                round_state(lambda s: s.update(ahead=[*s["ahead"], tag][-8:]))      # only now: if starting fails, the next minute tries again
                 return True
         return False
 
@@ -239,13 +239,16 @@ def obstacles(rows, rd, free, late, now):
             add("bad", r, r["why"] or r["t"])
         if k in free and free[k] < ROOM["windows" if r["os"] == "windows" else "linux"] and r["s"] != "no":
             add("room", r, f"nog {free[k]:.1f} GB vrij")
-        if not (rd.r["snapshot"] or rd.r["backup"]) and r["kind"] != "host" and r["backup"] is not None and r["s"] != "no" and (not r["backup"] or now - r["backup"] > 8 * 86400):
+        if r.get("unsafe") and r["s"] != "no":
+            add("own", r)
+        if not (rd.r["snapshot"] or rd.r["backup"]) and r["kind"] not in ("host", "ext") and r["backup"] is not None and r["s"] != "no" and (not r["backup"] or now - r["backup"] > 8 * 86400):
             add("backup", r, f"laatste backup is {ago(now - r['backup'])} oud" if r["backup"] else "geen backup gevonden")
         if r["name"] in late:
             add("late", r)
     heads = {"bad": ("heeft nu al een probleem", "hebben nu al een probleem", True, ""), "room": ("heeft weinig ruimte", "hebben weinig ruimte", True, "Een update kan daardoor mislukken."),
              "agent": ("is niet bereikbaar", "zijn niet bereikbaar", True, "De guest agent antwoordt niet, dan wordt de machine overgeslagen."),
              "no": ("wordt nu overgeslagen", "worden nu overgeslagen", True, ""), "late": ("past niet in het venster", "passen niet in het venster", True, "Begin eerder, eindig later of zet Tegelijk bijwerken hoger."),
+             "own": ("wacht op jouw backup", "wachten op jouw backup", True, "Buiten Proxmox werkt Nightshift pas bij als jij een recente backup bevestigt."),
              "backup": ("heeft geen recente backup", "hebben geen recente backup", False, "Ze worden wel bijgewerkt."), "held": ("wacht tot jij hem vrijgeeft", "wachten tot jij ze vrijgeeft", False, "Teruggezet, daarom slaat de planning ze over."),
              "off": ("staat uit", "staan uit", False, "Wat uit staat wordt overgeslagen.")}
     need = []

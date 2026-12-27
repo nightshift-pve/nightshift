@@ -125,12 +125,12 @@ function Get-AgentPid {
 }
 function Test-AgentAlive {
     $agentPid = Get-AgentPid
-    if (-not $agentPid) { return $false }
+    if (-not $agentPid -or $agentPid -eq $PID) { return $false }     # Windows hands out old numbers again
     $running = Get-Process -Id $agentPid -ErrorAction SilentlyContinue
     if (-not $running) { return $false }
     try {
         $process = Get-CimInstance Win32_Process -Filter "ProcessId=$agentPid" -ErrorAction Stop
-        return [bool]($process -and "$($process.CommandLine)" -like '*agent.ps1*')
+        return [bool]($process -and "$($process.CommandLine)" -like '*agent.ps1* main*')
     } catch { return "$($running.ProcessName)" -match '^(powershell|pwsh)' }     # WMI falters: then the name counts
 }
 
@@ -307,12 +307,12 @@ function Get-CacheFolder { return @((Join-Path $env:SystemRoot 'SoftwareDistribu
 # The old cache may be gigabytes in size and is no longer needed for anything
 function Remove-OldCache {
     foreach ($target in (Get-CacheFolder)) {
-        $old = "$target.pve-update"
-        if (-not (Test-Path -LiteralPath $old)) { continue }
-        try {
-            Remove-Item -LiteralPath $old -Recurse -Force
-            Write-Log "$old opgeruimd"
-        } catch { Write-Log "$old niet op te ruimen: $($_.Exception.Message)" }
+        foreach ($old in @(Get-Item -Path "$target.pve-update*" -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })) {
+            try {
+                Remove-Item -LiteralPath $old -Recurse -Force
+                Write-Log "$old opgeruimd"
+            } catch { Write-Log "$old niet op te ruimen: $($_.Exception.Message)" }
+        }
     }
 }
 # Returns whether the cache really starts afresh
@@ -327,7 +327,10 @@ function Reset-WindowsUpdate {
         foreach ($name in 'bits', 'wuauserv', 'cryptsvc') { Stop-Bounded $name }
         foreach ($target in (Get-CacheFolder)) {
             try {
-                if (Test-Path -LiteralPath $target) { Rename-Item -LiteralPath $target -NewName ((Split-Path $target -Leaf) + '.pve-update') }
+                $name = (Split-Path $target -Leaf) + '.pve-update'
+                # A virus scanner may hold on to the previous one: that must not stop this one from making way
+                if (Test-Path -LiteralPath "$target.pve-update") { $name += '-' + (Get-Date -Format 'yyyyMMddHHmmss') }
+                if (Test-Path -LiteralPath $target) { Rename-Item -LiteralPath $target -NewName $name }
             } catch {
                 Write-Log "$target niet hernoemd: $($_.Exception.Message)"
                 if ($target -like '*SoftwareDistribution') { $fresh = $false }
@@ -542,7 +545,7 @@ function Repair-Image {
     $code = Invoke-RestoreHealth ''
     $hex = Get-DismCode $code
     # Files to repair with are missing or cannot be fetched: then from a Windows ISO
-    if ($hex -match '^0x(800F081F|800F0906|800F0907|800F0950|800F0954|80073712|80073701)$' -or (Test-NetworkError $hex)) {
+    if ($hex -match '^0x(800F081F|800F0906|800F0907|800F0950|800F0954|80073712|80073701)$' -or (Test-NetworkError $hex) -or (Test-PolicyError $hex)) {
         $script:ImageSource = Find-ImageSource
         if (-not $script:ImageSource) { $script:ImageSource = Wait-ImageSource }
         if ($script:ImageSource) {
@@ -755,7 +758,10 @@ function Install-Updates($List) {
                 $downloader = $script:Session.CreateUpdateDownloader()
                 $downloader.Updates = $single
                 $answer = $downloader.Download()
-                if (@(2, 3) -notcontains [int]$answer.ResultCode) { $code = '0x{0:X8}' -f $answer.HResult }
+                if (@(2, 3) -notcontains [int]$answer.ResultCode) {
+                    $code = '0x{0:X8}' -f $answer.HResult       # often only 'all updates failed'; the update itself says why
+                    try { if ($answer.GetUpdateResult(0).HResult) { $code = '0x{0:X8}' -f $answer.GetUpdateResult(0).HResult } } catch { Write-Verbose 'geen uitleg' }
+                }
             }
             if (-not $code) {
                 $installer = $script:Session.CreateUpdateInstaller()
@@ -1111,7 +1117,10 @@ function Invoke-Main([string]$Mode) {
             $codes = @($script:Past | ForEach-Object { $_.Code } | Select-Object -Unique -First 3) -join ', '
             Add-Warning "Windows Update hersteld na fout ${codes}, $($script:Installed) alsnog bijgewerkt: $(Get-DoneText)"
         }
-        if (-not $script:ImageOk) { Write-Advice '0x80073712' }
+        if (-not $script:ImageOk) {
+            Write-Advice '0x80073712'
+            if ($Mode -eq 'repair') { Set-State 'health' 'bad' }
+        }
         elseif ($script:SfcParts.Count) {
             Write-Damage
             Set-State 'health' 'bad'

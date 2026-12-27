@@ -57,10 +57,10 @@ def main():
     diff = changes(page, page_en)
     words = "".join(r + "\n" for n in ("cli_en.txt", "agent_en.txt") for r in read("lang/" + n).split("\n") if r and not r.startswith("##"))
     packed = json.dumps(diff, ensure_ascii=False, separators=(",", ":"))
-    assert "\x27\x27\x27" not in shell + power and power.isascii()
+    assert "\x27\x27\x27" not in shell + power + read("door.sh") + read("external.py") and power.isascii()
     text = read("main.py")
-    for mark, part in (("LANG", read("lang.py").rstrip("\n") + "\n\n"), ("HELP_EN", read("lang/help_en.py").rstrip("\n")), ("MAIL", read("mail.py").rstrip()), ("ROUND", read("round.py").rstrip()), ("HAOS", read("haos.py").rstrip()), ("HOSTS", read("hosts.py").rstrip()), ("WEB", read("web.py")), ("FOLLOW", read("follow.py").rstrip()), ("API", read("api.py").rstrip()), ("NEWER", read("newer.py").rstrip()),
-                       ("CATALOG", pack(words)), ("PAGE_EN", pack(packed)), ("PAGE", pack(page)), ("AGENT", shell), ("AGENTPS1", power)):
+    for mark, part in (("LANG", read("lang.py").rstrip("\n") + "\n\n"), ("HELP_EN", read("lang/help_en.py").rstrip("\n")), ("MAIL", read("mail.py").rstrip()), ("ROUND", read("round.py").rstrip()), ("HAOS", read("haos.py").rstrip()), ("HOSTS", read("hosts.py").rstrip()), ("WEB", read("web.py")), ("FOLLOW", read("follow.py").rstrip()), ("API", read("api.py").rstrip()), ("NEWER", read("newer.py").rstrip()), ("EXTERNAL", read("external.py").rstrip()),
+                       ("CATALOG", pack(words)), ("PAGE_EN", pack(packed)), ("PAGE", pack(page)), ("AGENT", shell), ("DOOR", read("door.sh")), ("AGENTPS1", power)):
         assert f"@@{mark}@@" in text, mark
         text = text.replace(f"@@{mark}@@", part)
     size = len(text.encode())

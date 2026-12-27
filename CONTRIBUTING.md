@@ -24,6 +24,7 @@ On GitHub every change also runs on real systems: `src/test/real_linux.sh` updat
 | `src/web.py`, `src/web/` | web interface |
 | `src/api.py`, `src/follow.py`, `src/mail.py` | API, follow-up checks, reports |
 | `src/newer.py` | looking for a new version and installing it |
+| `src/external.py`, `src/door.sh` | machines outside Proxmox: confirming a backup, and the restricted account |
 | `src/lang.py`, `src/lang/` | languages: every text with its translation |
 
 `build.py` joins everything into one file.
