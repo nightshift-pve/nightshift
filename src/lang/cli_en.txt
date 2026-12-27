@@ -1433,3 +1433,13 @@ Naar verwachting klaar om {}|Expected to finish at {}
 {} niet aan de beurt|{} did not get a turn
 start niet meer|does not start any more
 mail:adres,adres of ntfy:URL of webhook:URL|mail:address,address or ntfy:URL or webhook:URL
+API: geweigerd, {} heeft geen rechten meer|API: refused, {} has no rights any more
+de maker van deze sleutel heeft geen rechten meer, een beheerder kan de sleutel overnemen|the person who created this key has no rights any more, an administrator can take the key over
+{}: mag nu alleen nog {}, net als {}|{}: can now only {}, like {}
+{}: gestopt, {} heeft geen rechten meer|{}: stopped, {} has no rights any more
+mag nu alleen nog {}, net als {}|can now only {}, like {}
+gestopt: {} heeft geen rechten meer. Overnemen: nightshift api take {}|stopped: {} has no rights any more. Take over: nightshift api take {}
+API-sleutel mag minder|API key may do less
+API-sleutel overgenomen: {}|API key taken over: {}
+de maker|the person who created it
+versie {} heeft geen geldige handtekening van Nightshift, er is niets veranderd|version {} has no valid signature from Nightshift, nothing was changed

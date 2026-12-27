@@ -1,5 +1,16 @@
 # Changes
 
+## 5.34.0
+
+Two steps that make Nightshift safer.
+
+**Look at your API keys after this update.** A key now stops when the person who created it no longer has rights in Proxmox. Another administrator takes it over with one click under API, or with `nightshift api take NAME`. The key itself stays the same.
+
+- An API key may never do more than the person who created it or took it over may do at that moment. If that person may do less, or their account is turned off, so does the key. Nightshift sends a message about it, and the page and the log show why
+- Renewing a key makes it yours
+- Released versions are signed. Nightshift only installs a version by itself if the signature is right, so getting into the GitHub page is not enough to get something onto your hosts
+- Uploading a file as `root@pam` still works without a signature
+
 ## 5.33.1
 
 A thorough review of all parts. Every repair has its own test.

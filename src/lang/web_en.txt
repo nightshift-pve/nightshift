@@ -1202,3 +1202,13 @@ Je instellingen, planning en geschiedenis blijven staan. De webinterface start o
 Nightshift kijkt elke dag|Nightshift checks every day
 Nightshift kijkt niet meer vanzelf|Nightshift no longer checks by itself
 klaar, kijk nog even mee|done, please take a look
+heeft geen rechten meer|has no rights any more
+Niet bekend wie hem maakte|Not known who created it
+Mag nu alleen|Can now only
+, net als|, like
+de sleutel stopt als deze persoon geen rechten meer heeft|the key stops when this person has no rights any more
+hoort dan bij jou en werkt zolang jij de rechten hebt.|then belongs to you and works as long as you have the rights.
+Van wie|Owner
+Zelf overnemen|Take over
+Sleutel overnemen?|Take over key?
+Sleutel overgenomen|Key taken over

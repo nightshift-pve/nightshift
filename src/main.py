@@ -64,7 +64,7 @@ import zlib
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait as wait_for
 from pathlib import Path
 
-VERSION = "5.33.1"
+VERSION = "5.34.0"
 OURS = r"nightshift|pve-update"         # the name up to and including 5.17
 ETC_PVE = Path(os.environ.get("PVU_ETC_PVE", "/etc/pve"))
 ETC = Path(os.environ.get("PVU_ETC", "/etc"))
@@ -445,10 +445,12 @@ CHECKMK (via piggyback)
     --hook ADRES           hierheen melden wat klaar of mislukt is
     --no-check             daar ook een eigen certificaat goedvinden
   api renew NAAM           nieuwe sleutel, de oude werkt meteen niet meer
+  api take NAAM            overnemen van wie hem maakte
   api remove NAAM          intrekken
   api test NAAM            proefbericht naar het adres voor terugmelden
   api docs                 alle adressen; ook op /api/v1/openapi.json
   - sleutels maken en een nieuwe versie plaatsen kan nooit via de API
+  - een sleutel mag nooit meer dan wie hem maakte of overnam
   - wat een sleutel laat doen staat met zijn naam in het logboek
   - in een rustperiode doet de API alleen controles
 """,

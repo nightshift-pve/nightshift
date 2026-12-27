@@ -26,7 +26,7 @@ nightshift watch                # follow along; closing it does not stop the run
 
 ### Staying current
 
-It looks once a day whether a new version was released and tells you in the menu. One click installs it, or run `nightshift self-update`. The install line above works over an existing version too. Settings, schedules, history and keys stay, and if the new version does not start on your node, the previous one is put back.
+It looks once a day whether a new version was released and tells you in the menu. One click installs it, or run `nightshift self-update`. The install line above works over an existing version too. Settings, schedules, history and keys stay, and if the new version does not start on your node, the previous one is put back. Every version is [signed](SECURITY.md#signed-versions), and Nightshift checks that before it installs one.
 
 ## Highlights
 

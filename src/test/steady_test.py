@@ -73,6 +73,12 @@ def z_follow():
     try: f.step()
     finally: M.subprocess.run=run; [setattr(M,k,v) for k,v in keep.items()]
     s.t("a setting turned off while the background service looks counts right away",order==["machines","settings"])
+def z_keys():
+    s=cl("sleutels"); M=mod(s); new={"on":True,"keys":{i:{"name":n,"role":r,"by":b,"hash":"x","only":None,"from":[],"until":None} for i,n,r,b in(("a","scanner",3,"jan@pve"),("b","kijker",1,"jan@pve"),("c","ongebruikt",3,"jan@pve"),("d","van-root",3,"root@pam"))}}
+    M.api_conf=lambda: new; M.LOGDIR.mkdir(parents=True,exist_ok=True); M.API_USED.write_text('{"a":{},"b":{},"d":{}}'); who={"jan@pve":3,"root@pam":3}; M.access_list=lambda: who; sent=[]; M.notify=lambda d,st,text,head: sent.append((head,text)); n=M.News(None)
+    def look(**k): who.clear(); who.update({"root@pam":3},**{a+"@pve":b for a,b in k.items()}); n.looked=0; sent.clear(); n.rights(); return list(sent)
+    s.t("rights as they were: no message",look(jan=3)==[]); z=look(jan=2); s.t("maker may do less: one message, only about what changes",len(z)==1 and "scanner: mag nu alleen nog uitvoeren" in z[0][1] and "kijker" not in z[0][1])
+    z=look(); s.t("maker without rights: names the keys in use",len(z)==1 and "scanner: gestopt" in z[0][1] and "kijker: gestopt" in z[0][1] and "ongebruikt" not in z[0][1] and "van-root" not in z[0][1]); s.t("not again and again",look()==[] and look(jan=3)==[] and len(look())==1)
 def z_mail():
     s=cl("afscheid"); M=mod(s); S=socket.create_server(("127.0.0.1",0)); got=[]
     def server():

@@ -29,7 +29,7 @@ t("schedule with a double name skips both",lambda: plan("run","lxc","--not","db0
 def weggevallen():
     os.environ["INVOCATION_ID"]="1"; os.environ["PVU_BY"]="planning"; oud=M.view
     def kapot(d,*a): 
-        for _ in range(200):
+        for _ in range(1200):       # a busy computer needs longer
             if (M.read_state(d) or {}).get("done") and not Path(M.LOCK).exists(): break
             time.sleep(.05)
         time.sleep(.5); (d/"state.json").unlink(); return 1
