@@ -74,6 +74,13 @@ jobs:
         env:
           IMAGE: ${{ matrix.image }}
         run: docker run --rm -v "$PWD/src:/src:ro" "$IMAGE" sh /src/test/real_linux.sh
+      - name: The restricted account, through a real SSH server
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          python3 src/build.py && mkdir door && ssh-keygen -q -t ed25519 -N '' -f door/key && python3 src/test/door_script.py door/key.pub >door/setup.sh
+          for f in nightshift nightshift.sig; do curl -sfL --retry 3 -o "door/$f" "https://github.com/nightshift-pve/nightshift/releases/latest/download/$f"; done
+          docker run --rm -v "$PWD/src:/src:ro" -v "$PWD/door:/door:ro" "$IMAGE" sh /src/test/real_door.sh
 
   freebsd:
     name: Real FreeBSD ${{ matrix.version }}

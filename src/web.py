@@ -618,12 +618,16 @@ def machines(runs):
     for k, (ts, _, _, at) in known_backups().items():
         if at >= seen.get(k, {}).get("bat", 0):
             seen.setdefault(k, {})["backup"] = ts
-    rows = []
+    rows, away, cfg = [], outsiders(), calm_config()
+    notes = ext_notes() if away else {}
     for g in inv:
         try:
             m = seen.get(g["key"], {})
             old = "look" in m and (m["look"][0]["end"] or m["look"][1]["start"]) < back.get(g["key"], 0)
             rows.append(standing(g, {k: m.get(k) for k in ("backup", "sys")} if old else m))
+            if g["kind"] == "ext":      # what the machine said last, or what someone confirmed since
+                at = max(m.get("backup") or 0, ext_confirmed(g["name"], away.get(g["name"], ""), notes))
+                rows[-1].update(backup=at, unsafe=ext_old(at, ext_limit(cfg, g["key"])))
             if "look" in m and not old and m["look"][1]["mode"] == "check" and m["look"][0].get("booted"):
                 rows[-1]["peek"] = True         # was only on for the check: being off again says nothing new
             if old and rows[-1]["s"] == "new":
@@ -645,7 +649,7 @@ CMK_TEXT = {"name": "vaste regel voor de naam; {name} en {number} mogen erin", "
             "unreadable": "machines die niet uit te lezen zijn als UNKNOWN", "stopped": "uitgezette machines ook"}
 CMK_SEEN, CMK_OFF = LOGDIR / "checkmk.gezien", LOGDIR / "checkmk.uit"
 HUSH = "de instellingen kloppen niet, beheer kan zien wat er mis is"        # the error itself may contain an address or a password
-SLOW_OPS = {"tag": 900, "waves": 900}         # one call to Proxmox per machine
+SLOW_OPS = {"tag": 900, "waves": 900, "api": 900}         # one call to Proxmox per machine
 PLAN_OFF = LOGDIR / "planning.uit"         # the last schedule was removed on purpose
 CMK_STATE = ("OK", "WARN", "CRIT", "UNKNOWN")
 
@@ -656,6 +660,8 @@ def cmk_check(d):
             raise Usage(f"[checkmk]: '{k}' bestaat niet of heeft het verkeerde type")
     for k in ("max_age", "backup"):
         duration(d.get(k, CMK[k]))
+    if any(len(str(x)) > 200 for x in (d.get("name", ""), *d.get("names", {}).values())):
+        raise Usage("[checkmk]: een naam is hoogstens 200 tekens")
     if not all(isinstance(v, str) for v in d.get("names", {}).values()):
         raise Usage("[checkmk.names]: zet namen tussen aanhalingstekens, bijvoorbeeld \"112\" = \"web02.klant.nl\"")
 
@@ -1032,6 +1038,8 @@ class Gate:
         if not re.fullmatch(r"[^\s:/@]{1,60}(@[^\s:/@]{1,60})?@[A-Za-z][A-Za-z0-9.\-_]{1,31}", user) or not isinstance(
                 password, str) or not 0 < len(password) <= 256:
             raise Deny("vul een gebruiker en wachtwoord in", 400)
+        if re.search(r"[\ud800-\udfff]", user + password):
+            raise Deny("onleesbare vraag", 400)
         wait = self.wait_left(user)
         if wait > 0:
             raise Deny(f"te veel foute pogingen, probeer het over {wait + 1:.0f} seconden opnieuw", 429)
@@ -1162,7 +1170,7 @@ class Gate:
             out["wrong"] = str(e) if role == 3 else HUSH
         out["roll"] = show_roll()
         sent = last_message() if role >= 2 else None
-        out["unsent"] = {"at": sent["at"], "msg": sent["msg"]} if sent and not sent["ok"] and not sent["seen"] and time.time() - sent["at"] < 14 * 86400 else None
+        out["unsent"] = {"at": sent["at"], "msg": sent["msg"] if role == 3 else "beheer kan zien wat er misging"} if sent and not sent["ok"] and not sent["seen"] and time.time() - sent["at"] < 14 * 86400 else None
         with contextlib.suppress(OSError, ValueError):
             out["bkp"] = {"off": json.loads((LOGDIR / "opslag-weg.json").read_text())}
         own = None if live else lock_held(me)
@@ -1208,7 +1216,8 @@ class Gate:
     def op_machine(self, q, s, role):
         key = str(q.get("key", ""))
         runs = self.runs.all()
-        row = next((r for r in machines(runs)[2] if r["key"] == key), None)
+        _, inv, rows = machines(runs)
+        row = next((r for r in rows if r["key"] == key), None)
         if not row:
             raise Deny("deze machine bestaat niet meer", 404)
         past = [(st, j) for st in runs for j in st["jobs"] if j["key"] == key]
@@ -1228,9 +1237,9 @@ class Gate:
             except OSError:
                 pass
         hint = next((HINTS[t] for t in HINTS if row["why"] and explain(row["why"], SKIPS)[2] == t), [])
-        return {**changes(key, [a["run"] for a, _ in past]), "soft": soft and sum(1 for x in soft["p"] if x[2]), "win": bool(soft and soft.get("win")), "row": row, "snaps": next((g["snaps"] for g in inventory()[1] if g["key"] == key and "snaps" in g), []),
-                "ownsnaps": next((sorted(([k, t] for k, t in g["times"].items() if not snapshot_time(k)), key=lambda x: -x[1])[:10]
-                                  for g in inventory()[1] if g["key"] == key and "times" in g), []), "notes": notes, "log": re.sub(r"[^\n\t\x20-\x7e\xa0-\uffff]", "", log), "hint": hint,
+        mine = next((g for g in inv if g["key"] == key), {})
+        return {**changes(key, [a["run"] for a, _ in past]), "soft": soft and sum(1 for x in soft["p"] if x[2]), "win": bool(soft and soft.get("win")), "row": row, "snaps": mine.get("snaps", []),
+                "ownsnaps": sorted(([k, t] for k, t in mine.get("times", {}).items() if not snapshot_time(k)), key=lambda x: -x[1])[:10], "notes": notes, "log": re.sub(r"[^\n\t\x20-\x7e\xa0-\uffff]", "", log), "hint": hint,
                 "removed": {k: j[k] for k in ("removed", "upremoved")} if j else {},
                 "live": bool(st and running(st) and not j["result"]), "last": st and {"run": st["run"], "mode": st["mode"], "start": st["start"]},
                 "cmk": {"name": cmk_name(c, row)[0], "services": [[x[0], x[1], x[3]] for x in services(c, row, time.time())]},
@@ -1414,6 +1423,8 @@ class Gate:
             return {"code": 200, **self.CLOSED[op](self, q, *self.who(q))}
         except Deny as e:
             return {"code": e.code, "error": str(e)}
+        except BadConfig:
+            return {"code": 500, "error": HUSH}
         except Usage as e:
             return {"code": 500, "error": str(e)}
         except Fail as e:
@@ -1749,7 +1760,7 @@ def spec_label(spec, inv):
 
 # Who may do what: 1 view, 2 operate, 3 manage. What is not listed here nobody may do.
 NEEDS = {"agentplan": 3, "hostplan": 3, "hostgo": 3, "hoststop": 3, "start": 2, "stop": 2, "queue": 2, "task": 2, "rollback": 3, "cleanup": 3, "configset": 3, "plan": 3, "plandel": 3,
-         "tag": 3, "release": 3, "waves": 3, "roundact": 3, "checkmkset": 3, "notifytest": 3, "mailset": 3, "mailseen": 2, "upload": 3, "newer": 3, "renew": 3, "power": 2, "apiset": 3}
+         "tag": 3, "release": 3, "waves": 3, "roundact": 3, "checkmkset": 3, "notifytest": 3, "mailset": 3, "mailseen": 2, "upload": 3, "newer": 3, "renew": 3, "power": 2, "extbackup": 2, "apiset": 3}
 
 
 def role_for(op, q):
@@ -1873,19 +1884,11 @@ def set_tags(g, tags):
     """Sets the tags of a machine in Proxmox. Returns the error message, or nothing if it went well."""
     if g["kind"] == "ext":      # there they are behind the address, in the settings
         with EXT_TAGS:
-            for path in reversed(config_files()):
-                try:
-                    old = path.read_text()
-                    d = toml(old).get("external") or {}
-                    if g["name"] in d:
-                        text = d[g["name"]].split()[0]
-                        write_atomic(path, toml_edit(old, {"external": {**d, g["name"]: " ".join([text, *tags])}}))
-                        return ""
-                except FileNotFoundError:
-                    continue
-                except (OSError, ValueError) as e:
-                    return str(e)
-        return "onbekende fout"
+            try:
+                ext_address(g["name"], " ".join([outsiders()[g["name"]].split()[0], *tags]))
+                return ""
+            except (OSError, ValueError, KeyError, Fail) as e:
+                return str(e) if not isinstance(e, KeyError) else "onbekende fout"
     r = subprocess.run(["pvesh", "set", f"/nodes/{g['node']}/{'lxc' if g['kind'] == 'lxc' else 'qemu'}/{g['key']}/config",
                         *(["--tags", ";".join(tags)] if tags else ["--delete", "tags"])], capture_output=True, text=True, timeout=60)
     return r.stderr.strip()[:200] or "onbekende fout" if r.returncode else ""
@@ -1925,17 +1928,17 @@ class Doer:
         self.dead = own if dead else None
 
     def follow_loop(self):
-        follow = Follow(self)
+        follow, was = Follow(self), {}
         while True:
             time.sleep(60 * min(1, POLL))
-            try:
-                self.unlock()
-            except Exception:       # settings or Proxmox cannot be read now; again next minute
-                traceback.print_exc()
-            try:
-                follow.step()
-            except Exception:       # Proxmox does not answer for a moment; again next minute
-                traceback.print_exc()
+            for step in (self.unlock, follow.step):     # settings or Proxmox cannot be read now: again next minute
+                try:
+                    step()
+                    was.pop(step.__name__, None)
+                except Exception as e:
+                    if was.get(step.__name__) != repr(e):       # the same thing every minute would fill the journal
+                        traceback.print_exc()
+                    was[step.__name__] = repr(e)
 
     def backup_loop(self):
         """Last night's backup must be visible without a new check too."""
@@ -2059,8 +2062,9 @@ class Doer:
 
     def launch(self, argv, user, label, script=None, ends=None, env=None, n=None):
         """Starts nightshift as a systemd task of its own; it carries on when the web interface stops."""
-        for old in sorted(DO_RUN.glob("*.txt"), key=lambda p: p.stat().st_mtime)[:-30]:
-            old.unlink(missing_ok=True)
+        with contextlib.suppress(OSError):          # two at the same time clean up the same ones
+            for old in sorted(DO_RUN.glob("*.txt"), key=lambda p: p.stat().st_mtime)[:-30]:
+                old.unlink(missing_ok=True)
         n = n or secrets.token_hex(6)
         out, unit = DO_RUN / f"{n}.txt", f"nightshift-task-{n}"
         out.touch(0o600)
@@ -2118,6 +2122,10 @@ class Doer:
 
     def begin(self, spec, user, inv, ends=None, order=None):
         argv, label = spec_argv(spec), spec_label(spec, inv)
+        try:
+            load_config()       # otherwise the run reports it, with the address or password that is in it
+        except BadConfig:
+            raise Deny(HUSH, 409) from None
         with self.lock:
             n = self.launch([*argv, "--plain"], user, label, ends=ends, n=order, env={"PVU_GROUP": "1"} if spec.get("group") else None)
             end = time.time() + 45
@@ -2249,7 +2257,7 @@ class Doer:
         for k, v in values.items():
             if v is not None and type(v) is not type(DEFAULTS[k]):
                 raise Deny(f"{k}: verkeerd soort waarde", 400)
-        with self.lock:
+        with self.lock, EXT_TAGS:       # tags of machines outside Proxmox are in the same file
             if user != "root@pam" and touches_commands(values, self.stored(path)):
                 raise Deny("een eigen opdracht voor of na een update kan alleen root@pam aanpassen", 403)
             if "proxmox_roles" in values and q.get("scope") == "node":
@@ -2341,6 +2349,19 @@ class Doer:
         if bad:
             raise Deny(f"Proxmox weigert de tag{' bij ' + ', '.join(g['name'] for g, _ in bad[:5]) if len(todo) > 1 else ''}: {bad[0][1]}", 409)
         return {"audit": f"tag {tag} {'aan' if q.get('on') is True else 'uit'} op " + ", ".join(f"{g['name']} ({g['id']})" for g in todo)}
+
+    def do_extbackup(self, q, user, inv):
+        """Someone says there is a backup of a machine outside Proxmox, or takes that back."""
+        g = next((g for g in inv if g["kind"] == "ext" and g["key"] == q.get("key")), None)
+        if not g:
+            raise Deny("ongeldige keuze", 400)
+        on = q.get("on") is True
+        try:
+            with EXT_TAGS:
+                ext_confirm([g["name"]], user, on)
+        except Fail as e:
+            raise Deny(str(e), 409) from None
+        return {"audit": f"backup {'bevestigd' if on else 'niet meer bevestigd'} van {g['name']}"}
 
     def do_apiset(self, q, user, inv):
         with self.lock:
@@ -2471,6 +2492,8 @@ class Doer:
             return {"code": 200, **getattr(self, f"do_{op}")(q, user, inv)}
         except Deny as e:
             return {"code": e.code, "error": str(e)}
+        except BadConfig:
+            return {"code": 409, "error": HUSH}
         except Usage as e:
             return {"code": 409, "error": str(e)}
         except Fail as e:
@@ -2496,10 +2519,10 @@ def serve_unix(path, answer, uids=None, gid=None, size=65536, loops=()):
             try:
                 raw = self.rfile.readline(size + 1)
                 q = json.loads(raw) if len(raw) <= size else None
-            except (OSError, ValueError):
+            except (OSError, ValueError, RecursionError):
                 q = None
             try:
-                self.wfile.write(json.dumps(answer(q)).encode() + b"\n")
+                self.wfile.write(json.dumps(answer(q), default=str).encode() + b"\n")       # a date in the settings is no JSON
             except OSError:
                 pass
 
@@ -2658,6 +2681,8 @@ class Web(http.server.BaseHTTPRequestHandler):
             return
         if re.match(r"/api/v1(?![a-z0-9])", self.path):
             return self.outside()
+        if self.headers.get("Content-Length", "0") != "0" or self.headers.get("Transfer-Encoding"):
+            self.close_connection = True        # what comes along with it is not read, and must not count as the next question
         if self.path != "/":
             return self.reply(404, {"code": 404, "error": "niet gevonden"})
         nonce = secrets.token_urlsafe(18)
@@ -2697,7 +2722,7 @@ class Web(http.server.BaseHTTPRequestHandler):
                 q = json.loads(self.rfile.read(int(size)))
                 if not isinstance(q, dict):
                     raise ValueError
-            except ValueError:
+            except (ValueError, RecursionError):
                 return self.refuse(400, "onleesbare vraag")
             self.clock.cancel()
             a = self.gate({**q, "op": self.path[5:], **who})
@@ -2744,7 +2769,12 @@ class WebServer(http.server.ThreadingHTTPServer):
         if not self.slots.acquire(timeout=1):
             self.leave(address)
             return self.shutdown_request(request)
-        super().process_request(request, address)
+        try:
+            super().process_request(request, address)
+        except RuntimeError:        # no room for another thread now: the place has to be free again later
+            self.slots.release()
+            self.leave(address)
+            self.shutdown_request(request)
 
     def leave(self, address):
         place = self.place(address)
@@ -3011,6 +3041,7 @@ def cmd_web(argv):
             u.unlink(missing_ok=True)
         subprocess.run(["systemctl", "daemon-reload"])
         print("Webinterface uitgezet, iedereen is afgemeld.")
+        print("Zonder webinterface is er ook geen nacontrole, inhalen, wachtrij of bericht voor de patchronde. De planning blijft.")
         return 0
     if argv[:1] == ["on"] and len(argv) < 3:
         if argv[1:] and not (argv[1].isdigit() and 1024 <= int(argv[1]) <= 65535):
@@ -3168,12 +3199,16 @@ def cmd_install(argv):
         tmp.unlink(missing_ok=True)
         with open(tmp, "xb", opener=lambda f, flags: os.open(f, flags, 0o600)) as f:
             f.write(source)
+            f.flush()
+            os.fsync(f.fileno())        # a power cut right now must not leave an empty program
         if os.geteuid() == 0:
             os.chown(tmp, 0, 0)
         os.chmod(tmp, 0o755)
         if was and PLACE.read_bytes() != source:
-            shutil.copyfile(PLACE, PREV)
-            os.chmod(PREV, 0o755)
+            half = PREV.with_name(PREV.name + ".new")       # on a full disk a half copy must not be the one to go back to
+            shutil.copyfile(PLACE, half)
+            os.chmod(half, 0o755)
+            os.replace(half, PREV)
         os.replace(tmp, PLACE)
         print(paint(f"Nightshift {VERSION}", "bold", colors()) + (f" (was {was[1]})" if was and was[1] != VERSION else "") + "\n", flush=True)
         os.execv(sys.executable, [sys.executable, "-I", str(PLACE), "install", *argv])
@@ -3188,6 +3223,8 @@ def cmd_install(argv):
     try:
         return install_rest(a, argv, row, moved)
     except (Exception, KeyboardInterrupt) as e:
+        if not moved and PREV.exists() and "PVU_BACK" not in os.environ and not isinstance(e, Usage):
+            put_back(argv, e)
         if not moved or moved.settled:
             raise
         good = moved.back()
@@ -3229,17 +3266,13 @@ def install_rest(a, argv, row, moved):
     else:
         row("Checkmk", "geen agent op deze node", False)
     if a.no_web:
-        row("Webinterface", "overgeslagen", False)
+        PREV.unlink(missing_ok=True)
+        row("Webinterface", "overgeslagen, dus ook geen nacontrole, inhalen, wachtrij of bericht voor de patchronde", False)
         if moved:
             moved.settle(row)
         print(f"\nVerder: {'update' if short_ours() else 'nightshift'} help")
         return 0
-    try:
-        quietly(cmd_web, ["on", *([str(moved.port)] if moved and moved.port else [])])
-    except Fail as e:
-        if not moved and PREV.exists() and "PVU_BACK" not in os.environ:
-            put_back(argv, e)
-        raise
+    quietly(cmd_web, ["on", *([str(moved.port)] if moved and moved.port else [])])
     PREV.unlink(missing_ok=True)
     row("Webinterface", "draait")
     if moved:

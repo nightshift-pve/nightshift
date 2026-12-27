@@ -196,7 +196,9 @@ elif me=="docker":
         [c.setdefault(k,v) for k,v in dict(proj="",svc="",wd="",files="",env="",hash="h",swarm="",en="",wt="",mon="",one="",net="bridge",st="running",rc=0,he="").items()]
     def resolve(x): return x if x in im else loc.get(x)
     if a[0]=="--version": out("Docker version 29.1.3, build x")
-    elif a[0]=="images" and "dangling=true" in a: [out(f"oud{i}") for i in range(d.get("los",0))]
+    elif a[0]=="images" and "dangling=true" in a: [out(f"oud{i}") for i in range(d.get("los",0))]; [out(c["iid"]) for c in Cs if c.get("naamloos")]
+    elif a==["ps","-aq"]: [out(c["id"]) for c in Cs]
+    elif a[:3]==["inspect","-f","{{.Image}}"]: [out(c["iid"]) for c in Cs if c["id"] in a]
     elif a[:2]==["image","prune"]: d["los"]=0; save()
     elif a[0]=="info": 
         if d.get("down"): sys.exit(1)

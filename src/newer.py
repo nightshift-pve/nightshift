@@ -63,8 +63,10 @@ def look_newer():
             out["version"] = found[1]
         elif code >= 400:
             raise Fail(f"GitHub antwoordt met {code}")
-        else:
+        elif head.get("Location") in (None, RELEASES, RELEASES + "/"):
             out["version"] = None
+        else:           # a sign-in page or a proxy
+            raise Fail("GitHub is hier niet te bereiken, er komt een andere pagina terug")
     except Fail as e:
         out["error"] = str(e)
     write_atomic(NEWER, json.dumps(out))

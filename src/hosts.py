@@ -34,7 +34,7 @@ def storage_map():
         if m := re.match(r"(\w+):\s*(\S+)", line):
             name = m[2]
             out[name] = [m[1] in SHARED, None]
-        elif name and (m := re.match(r"\s+(shared|nodes|disable)(?:\s+(.*))?$", line)):
+        elif name and (m := re.match(r"\s+(shared|nodes)(?:\s+(.*))?$", line)):
             if m[1] == "nodes":
                 out[name][1] = set((m[2] or "").replace(" ", "").split(","))
             elif m[1] == "shared":
@@ -179,6 +179,9 @@ def ceph_state(node):
         good = sum(x["count"] for x in pg.get("pgs_by_state", []) if {"active", "clean"} <= set(x["state_name"].split("+")))
         if good < pg.get("num_pgs", 0):
             return f"{pg['num_pgs'] - good} van {pg['num_pgs']} groepen in Ceph zijn nog niet hersteld"
+        away = int((d.get("monmap") or {}).get("num_mons") or 0) - len(d.get("quorum") or [])
+        if "quorum" in d and away > 0:
+            return f"van de monitors van Ceph ontbreken er {away}"
         if osd["num_up_osds"] < osd["num_in_osds"]:
             return f"{osd['num_in_osds'] - osd['num_up_osds']} schijven van Ceph zijn weg"
         return ""
@@ -213,6 +216,11 @@ def has_ha():
         return False
 
 
+def busy_lock(g):
+    """A hibernated VM keeps its lock until someone wakes it up: nothing is running there."""
+    return g.conf.get("lock", "suspended") != "suspended"
+
+
 class Roll:
     """Carries out ROLL. Every step first looks at how things really are, so starting again is always possible."""
 
@@ -220,7 +228,7 @@ class Roll:
         self.d = read_roll()
         if not self.d:
             raise Usage("er is niets om uit te voeren")
-        self.cl = None
+        self.cl = self.cfg = None
 
     def save(self, h=None, **kw):
         """The stop button writes in a file of its own, so we never overwrite anything of someone else here."""
@@ -235,16 +243,21 @@ class Roll:
 
     def fresh(self, wait=0):
         """Reads the cluster again; after a restart it takes a while until everything answers."""
-        end = time.time() + quick(wait)
+        end = time.monotonic() + quick(wait)
         while True:
             try:
-                self.cl = Cluster(load_config())
+                try:
+                    self.cfg = load_config()
+                except Usage as x:      # someone is just changing the settings: go on with the ones we had, or wait for better ones
+                    if not self.cfg:
+                        raise Fail(str(x)) from None
+                self.cl = Cluster(self.cfg)
                 if self.cl.quorate:
                     return self.cl
                 e = Fail("het cluster heeft geen quorum")
             except (Fail, OSError, KeyError, ValueError, StopIteration) as x:
                 e = x
-            if time.time() > end:
+            if time.monotonic() > end:
                 raise Fail(f"het cluster geeft geen antwoord: {e}") from None
             time.sleep(quick(10))
 
@@ -273,9 +286,9 @@ class Roll:
             raise Fail("er is geen andere host")
         if has_ha() and not votes_left(cl.local, h["name"]):
             raise Fail("zonder deze host heeft het cluster geen quorum (of dat is niet te zien), en dan zet HA de andere hosts ook uit")
-        end = time.time() + quick(1800)
+        end = time.monotonic() + quick(1800)
         while why := ceph_state(cl.local):
-            if time.time() > end:
+            if time.monotonic() > end:
                 raise Fail(why)
             time.sleep(quick(20))
 
@@ -285,17 +298,21 @@ class Roll:
         argv = [g.tool, "migrate", g.key, to, *(["--online"] if g.kind == "vm" else ["--restart", "--timeout", "180"])]
         self.log(f"{g.name} ({g.key}) naar {to}")
         r = g.node.run(argv, timeout=4 * 3600, on_line=lambda x: None)
-        end = time.time() + quick(1200 if has_ha() else 180)
+        end, last = time.monotonic() + quick(1200 if has_ha() else 180), time.monotonic() + quick(4 * 3600)
         while r.rc == 0:
             now = self.guest(g.key)
             if now and now.node.name == to and now.status == "running" and not now.conf.get("lock"):
                 return
-            if time.time() > end:
+            if now and now.conf.get("lock") == "migrate":       # with HA this can take as long as it takes
+                end = max(end, min(last, time.monotonic() + quick(180)))
+            if time.monotonic() > end:
                 raise Fail(f"{g.name} is niet aangekomen op {to}")
             time.sleep(quick(3))
         now = self.guest(g.key)
         if now and now.node.name == to and now.status == "running":     # the connection dropped, the move did not
             return
+        with contextlib.suppress(Fail):     # a container is turned off for its move: never leave it like that
+            self.power(g.key, True)
         raise Fail(f"{g.name} kan niet verhuizen: {(r.error or 'onbekend').splitlines()[-1][:200]}")
 
     def power(self, key, on):
@@ -305,27 +322,39 @@ class Roll:
         want = "running" if on else "stopped"
         kind = "lxc" if g.kind == "lxc" else "qemu"
         path = f"/nodes/{g.node.name}/{kind}/{g.key}/status/" + ("start" if on else "shutdown")
-        tries, end = 0, time.time() + quick(420)
+        tries, end = 0, time.monotonic() + quick(420)
         while g.status != want:
-            if tries < 3 and time.time() > end - quick(420) + tries * quick(120):
+            if tries < 3 and time.monotonic() > end - quick(420) + tries * quick(120):
                 tries += 1
                 self.cl.local.run(["pvesh", "create", path, *([] if on else ["--timeout", "180"])], timeout=300)
                 if not on and tries == 1:
                     tries = 3           # asking nicely once is enough
-            if time.time() > end:
+            if time.monotonic() > end:
                 raise Fail(f"{g.name} start niet" if on else f"{g.name} sluit zelf niet af")
             time.sleep(quick(3))
             g = self.guest(key)
             if not g:
                 return
 
+    def late(self, key):
+        """Asked to shut down and too slow: if it does go off after all, then it has to come back on."""
+        end = time.monotonic() + quick(1800)
+        with contextlib.suppress(Fail):
+            while (g := self.guest(key)) and time.monotonic() < end:
+                if g.status != "running":
+                    return self.power(key, True)
+                time.sleep(quick(20))
+
     def empty(self, h):
         """Takes everything off the host. What is stuck is only turned off once the rest has gone."""
         for _ in range(3):
             cl = self.fresh(60)
-            if any(g.node.name == h["name"] and g.conf.get("lock") for g in cl.guests):
+            if any(g.node.name == h["name"] and busy_lock(g) for g in cl.guests):
                 self.unlocked(h)
                 cl = self.fresh(60)
+            for g in cl.guests:         # the list of Proxmox lags up to ten seconds behind, and longer with slow storage
+                if g.node.name == h["name"] and g.status != "stopped":
+                    g.refresh_status()
             move, stay = Room(cl).plan(h["name"])
             if not move and not stay:
                 return
@@ -342,18 +371,19 @@ class Roll:
             late = [g.key for g, _ in sorted(stay, key=order)]
             self.save(h, off=[k for k in late if k not in h["off"]] + h["off"])
             for k in reversed(late):
+                self.save(h, slow=k)
                 self.power(k, False)
-                self.save(h, n=h["n"] + 1)
+                self.save(h, slow="", n=h["n"] + 1)
         raise Fail("er blijven machines bijkomen op deze host")
 
     def unlocked(self, h):
         """A backup or move that was already running may finish first."""
-        end = time.time() + quick(4 * 3600)
+        end = time.monotonic() + quick(4 * 3600)
         while True:
-            busy = [g for g in self.fresh(60).guests if g.node.name == h["name"] and g.conf.get("lock")]
+            busy = [g for g in self.fresh(60).guests if g.node.name == h["name"] and busy_lock(g)]
             if not busy:
                 return
-            if time.time() > end:
+            if time.monotonic() > end:
                 raise Fail(f"{busy[0].name} is vergrendeld door Proxmox ({busy[0].conf['lock']})")
             time.sleep(quick(20))
 
@@ -419,7 +449,7 @@ class Roll:
                 h["stores"] = []
             self.noout(True)
             self.save(h, boot=now, asked=0)
-        end = time.time() + quick(1800)
+        end = time.monotonic() + quick(1800)
         while True:
             now = self.boot_id(node)
             if now and now != h["boot"]:
@@ -432,13 +462,13 @@ class Roll:
                 node.run(["systemctl", "reboot"], timeout=30)
                 if node.local:              # after this we are shut down ourselves; after starting up it continues here
                     time.sleep(quick(600))
-            if time.time() > end:
+            if time.monotonic() > end:
                 raise Fail("deze host is na een half uur nog niet terug")
             time.sleep(quick(10))
 
     def check(self, h):
         """Is the host completely fine again? Only then may the next one go."""
-        end, why = time.time() + quick(900), ""
+        end, why = time.monotonic() + quick(900), ""
         while True:
             try:
                 node = self.fresh(0).nodes[h["name"]]
@@ -454,13 +484,13 @@ class Roll:
                 why = str(e)
             if not why:
                 break
-            if time.time() > end:
+            if time.monotonic() > end:
                 raise Fail(why)
             time.sleep(quick(10))
         self.noout(False)
-        end = time.time() + quick(3600)
+        end = time.monotonic() + quick(3600)
         while why := ceph_state(self.cl.local):
-            if time.time() > end:
+            if time.monotonic() > end:
                 raise Fail(why)
             time.sleep(quick(20))
         r = self.cl.nodes[h["name"]].run(["systemctl", "list-units", "--state=failed", "--no-legend", "--plain"], timeout=30)
@@ -470,6 +500,8 @@ class Roll:
 
     def one(self, h):
         try:
+            if h.get("why"):            # broken off while putting things back: finish that first
+                raise Fail(h["why"])
             if h["st"] in ("wait", "move"):
                 if h["st"] == "wait":
                     self.log(f"{h['name']} is aan de beurt")
@@ -501,19 +533,26 @@ class Roll:
             text = str(e) or type(e).__name__
             self.log(f"{h['name']}: {text}")
             was = h["st"]
-            self.save(h, st="bad", at=was, msg=text, end=time.time())
+            self.save(h, why=text)
             if was == "move" or was == "boot" and not h["asked"]:       # the host is still on: put everything back as it was
                 try:
                     self.back(h, undo=True)
                 except (Fail, OSError) as x:
                     self.note(h, str(x))
-            elif was == "check" and h.get("off") and self.boot_id(self.cl.nodes[h["name"]]):      # it is back, so do not leave anything off needlessly
+                if h.get("slow"):
+                    self.late(h["slow"])
+            elif was in ("boot", "check") and h.get("off") and self.boot_id(self.cl.nodes[h["name"]]):      # it is back, so do not leave anything off needlessly
                 try:
                     self.back({**h, "moved": []})
                 except (Fail, OSError, KeyError) as x:
                     self.note(h, str(x))
             if h.get("off") and "start niet meer" not in text:
-                self.save(h, msg=f"{text}. Nog uit: {join_names([self.name_of(k) for k in h['off']])}")
+                text += f". Nog uit: {join_names([self.name_of(k) for k in h['off']])}"
+            with contextlib.suppress(Fail, OSError):
+                gone = {k for k, _ in h.get("moved") or []}
+                if gone := [g.name for g in self.fresh(60).guests if g.key in gone and g.node.name != h["name"]]:
+                    text += f". Staat nog op een andere host: {join_names(gone)}"
+            self.save(h, st="bad", at=was, msg=text, end=time.time())
             return False
 
     def run(self):

@@ -13,6 +13,7 @@ if k=="available-updates":
     L=[{"update_type":x,"panel_path":"/update-available/"+x,"version_latest":new[x]} for x in ("core","supervisor","os") if x in new and new[x] not in (h[x],h.get("wacht"))]
     uit({"available_updates":L+[{"update_type":"addon","name":n,"icon":None,"panel_path":"/update-available/"+sl,"version_latest":v} for sl,(n,v) in h.get("apps",{}).items()]})
 if k=="refresh-updates": uit(fout="Geen internet" if h.get("offline") else None)
+if k=="resolution info" and h.pop("slikfout",0): json.dump(s,open(p,"w")); print("Error: Can't connect to supervisor",file=sys.stderr); sys.exit(1)
 if k=="resolution info": uit({"unhealthy":h.get("ongezond",[]),"unsupported":[]})
 if k=="core stats": uit(fout="Container homeassistant is not running" if h.get("plat") else None)
 if k=="host reboot":

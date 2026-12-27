@@ -40,7 +40,7 @@ def h_gone():
     s=cl("weg",wegblijven={"pve2":9999}); g(s,201,"web","pve2"); g(s,301,"db","pve3"); rol(s,["pve2","pve3"])
     s.t("does not come back: machines keep running, next host not",s.h["pve2"]["st"]=="bad" and s.h["pve3"]["st"]=="skip" and len(s.b)==1 and plan(s)["201"]!="pve2" and st(s,201)=="running" and klaar(s))
 def h_service():
-    s=cl("dienst",dienststuk={"pve2":["pveproxy"]}); g(s,201,"web","pve2"); rol(s,["pve2","pve3"]); s.t("service does not start: stops",s.h["pve2"]["msg"]=="dienst pveproxy draait niet" and s.h["pve3"]["st"]=="skip" and len(s.b)==1)
+    s=cl("dienst",dienststuk={"pve2":["pveproxy"]}); g(s,201,"web","pve2"); rol(s,["pve2","pve3"]); s.t("service does not start: stops",s.h["pve2"]["msg"]=="dienst pveproxy draait niet. Staat nog op een andere host: web" and s.h["pve3"]["st"]=="skip" and len(s.b)==1)
     s=cl("koppig",koppig=["pve2"]); g(s,201,"web","pve2"); rol(s,["pve2"]); s.t("does not start again: asked twice, then stop",s.h["pve2"]["st"]=="bad" and len(s.b)==2)
 def h_ceph():
     s=cl("ceph",ceph=1); open(s.d+"/pve/ceph.conf","w").close(); open(s.d+"/cephziek","w").write("2"); g(s,201,"web","pve2"); rol(s,["pve2","pve1"])

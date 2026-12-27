@@ -18,7 +18,7 @@ elif v[0]=="start":
     elif v[1]=="check": st.update(todoids=" ".join(cur).lower(),inst=len(cur),defs=w.get("defs",0),msg="x"); st.update({"prereboot":1,"reboot":1} if w.get("pre") else {}); st.update({"reboot":1} if w.get("pend") else {})
     elif w.get("pre"): st.update(result="failed",msg="MAG NIET: eerst herstarten")
     elif v[1]=="update":
-        st.update(updated=len(cur)+w.get("defs",0),changed=1,msg="ok",reboot=1 if cur else 0); w["defs"]=0; w["pend"]=bool(cur); w["rounds"]=r if w.get("undo") else r[1:]; st["doneids"]=" ".join(cur).lower()
+        st.update(updated=len(cur)+w.get("defs",0),changed=1,msg="ok",reboot=1 if cur else 0); w["defs"]=0; w["pend"]=bool(cur) or w.get("altijd",0); st.update({"reboot":1} if w["pend"] else {}); st.update({} if cur else {"result":"uptodate"}); w["rounds"]=r if w.get("undo") else r[1:]; st["doneids"]=" ".join(cur).lower()
         if w.get("weigert"): st.update(health="bad",only=1,warn=["niet geinstalleerd (0x80070643): KB5034441","niet alles kon erbij: Windows moet eerst herstarten"])
         if w.get("bad"): st.update(health="bad",warn=["service draait niet meer: MSSQL"])
     A=[]
@@ -38,4 +38,4 @@ elif v[0]=="users": n=w.get("users",0); w["users"]=max(0,n-w.get("weg",0)); save
 elif v[0]=="health": out("health="+("bad\r\nwarn=service weg" if w.get("badboot") else "ok"))
 elif v[0]=="reboot" and w.get("kwijt"): w["kwijt"]-=1; save(); sys.exit(255)
 elif v[0]=="reboot":
-    B=root+"/bootid"; n=int(open(B).read()) if os.path.exists(B) else 0; open(B,"w").write(str(n+1)); w["pre"]=0; w["pend"]=0; save()
+    B=root+"/bootid"; n=int(open(B).read()) if os.path.exists(B) else 0; open(B,"w").write(str(n+1)); w["pre"]=0; w["pend"]=w.get("altijd",0); save()

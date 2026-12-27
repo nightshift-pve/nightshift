@@ -17,9 +17,10 @@ SPLIT = {
     "follow_test.py": "f_notice f_silent f_restored f_catchup f_round f_ahead",
     "appsrun_test.py": "p_good p_twice p_back p_backup p_rest p_lend p_ways",
     "apps_test.py": "a1 a2 a3 a4 a5 a6",
-    "wider_test.py": "w_ext w_fw w_sys w_off w_plan w_up",
+    "wider_test.py": "w_ext w_ext2 w_own w_door w_wake w_fw w_sys w_off w_plan w_up",
     "api_test.py": "keys maker look do limits notify leaks",
     "steady_test.py": "z_power z_reboot z_undo z_killed z_round z_hosts z_follow z_keys z_mail z_language z_secret",
+    "sturdy_test.py": "u_error u_force u_hangup u_start u_slow u_sleep u_screen u_view u_small u_agent u_web u_mail u_hosts u_monitor u_waves u_haos u_windows",
     "promises_test.py": "b_report b_at_once b_round b_wave b_end b_test b_cmk b_mail b_cli b_hold b_many",
 }
 
@@ -41,6 +42,11 @@ def share(todo, part):
 
 
 def groups():
+    for name, known in SPLIT.items():       # a group that is not in the list would never run, and nobody would notice
+        text = open(os.path.join(HERE, name)).read()
+        head = known.split()[0]
+        if re.fullmatch(r"[a-z]_\w+", head) and (gone := set(re.findall(rf"(?m)^def ({head[:2]}\w+)\(", text)) ^ set(known.split())):
+            sys.exit(f"{name}: these groups differ from the list in run.py: {' '.join(sorted(gone))}")
     for name in sorted(os.listdir(HERE)):
         if name in SPLIT:
             yield from (f"{name} {g}" for g in SPLIT[name].split())

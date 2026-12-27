@@ -89,9 +89,9 @@ class HomeAssistant:
     def there(self, item, was):
         """Is the new version really on it now?"""
         kind, slug, _, new = item
-        info = self.ask("info")
         if kind == "addon":
             return not any(i[1] == slug and i[3] == new for i in self.look()[0])
+        info = self.ask("info")
         if kind == "os" and self.ask("os", "info").get("version_pending") == new:
             return True
         return str(info.get(self.PARTS[kind][1])) == new and str(new) != was
@@ -126,7 +126,7 @@ class HomeAssistant:
             return {printable(str(x))[:60] for x in self.ask("resolution", "info").get("unhealthy") or []}
         except Fail as e:
             self.w.log(self.job, str(e))
-            return set()
+            return None
 
     def health(self):
         try:
@@ -197,7 +197,7 @@ class HomeAssistant:
         if waits and restart and not bad:
             res = w.reboot(job) or res
         w.set(job, phase="nacontrole")
-        for x in sorted(self.sick() - before):
+        for x in sorted((self.sick() or set()) - before) if before is not None else ():     # unknown before: then nothing can be called new
             w.warn(job, f"Home Assistant meldt sinds de update een probleem: {x}")
             res = "unhealthy" if res == "ok" else res
         if bad:                     # Home Assistant puts the previous version back by itself; if it does not run after that, more is wrong

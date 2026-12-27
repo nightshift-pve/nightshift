@@ -112,7 +112,7 @@ on_exit() {
 alive() {
   p=$(cat "$W/pid" 2>/dev/null)
   [ -n "$p" ] && kill -0 "$p" 2>/dev/null || return 1
-  [ -r "/proc/$p/cmdline" ] || return 0
+  [ -r "/proc/$p/cmdline" ] || { ps -p "$p" -o command= 2>/dev/null | grep -q 'agent\.sh'; return; }
   tr '\0' ' ' <"/proc/$p/cmdline" | grep -q 'agent\.sh'
 }
 
@@ -127,11 +127,12 @@ own_cmd() { # code in base64
     return 1
   fi
   [ -s "$W/eigen.sh" ] || return 0
-  if have timeout; then timeout 900 sh "$W/eigen.sh"; else sh "$W/eigen.sh"; fi
+  if have timeout; then limit 900 sh "$W/eigen.sh"; else sh "$W/eigen.sh"; fi
 }
 before_cmd() { # once, just before the first real change
   [ -z "$BEGUN" ] && [ -n "$PRE$POST" ] || return 0
   BEGUN=1
+  [ -z "$POST" ] || (umask 077; printf '%s' "$POST" >"$D/post.due")
   POSTDUE=1       # what was stopped beforehand has to be started again no matter what
   [ -n "$PRE" ] || return 0
   phase "eigen opdracht vooraf"
@@ -142,6 +143,7 @@ after_cmd() { # result so far
   [ -n "$POSTDUE" ] || return 0
   POSTDUE=""
   [ -n "$POST" ] || return 0
+  rm -f "$D/post.due"
   phase "eigen opdracht achteraf"
   own_cmd "$POST"; rc=$?
   [ $rc -eq 0 ] && return 0
@@ -382,12 +384,12 @@ fix_enterprise() {
       continue
     fi
     changed
+    add_nosub "$path" "$suite" "$key" "$fmt"      # first the new one: broken off in between, nobody would ever add it
     disable_repo "$file" "$fmt" "$path"
     if repo_list enterprise.proxmox.com | awk -F'|' -v P="$path" -v F="$file" '$1==P && $6==F {f=1} END{exit !f}'; then
       warn "enterprise-repo '$path' in $file kon niet automatisch worden uitgezet"
       continue
     fi
-    add_nosub "$path" "$suite" "$key" "$fmt"
     warn "enterprise-repo '$path' omgezet naar no-subscription (origineel in $BK)"
   done <"$W/ent"
 }
@@ -769,7 +771,7 @@ autoremove_rules() {
   for m in $(awk '$3 ~ /^(nfs4?|cifs|smb3|ceph|glusterfs|davfs|9p|virtiofs|fuse\..*)$/{print $2}' "$R/proc/mounts" 2>/dev/null); do
     set -- "$@" -path "$R$m" -prune -o
   done
-  timeout 60 find "$R/opt" "$R/srv" "$R/home" "$R/root" "$R/var/www" "$R/usr/local" -maxdepth 5 "$@" -name pyvenv.cfg -print >"$W/venv" 2>/dev/null
+  timeout 60 find "$R/opt" "$R/srv" "$R/home" "$R/root" "$R/var/www" "$R/usr/local" -maxdepth 5 "$@" -name pyvenv.cfg -type f -print >"$W/venv" 2>/dev/null
   if [ $? -ge 124 ]; then       # too slow, or there is no timeout
     ARKEEP="-o APT::NeverAutoRemove::=^python3 -o APT::NeverAutoRemove::=^libpython3"
     log "zoeken naar Python-apps duurde te lang: alle Python-versies blijven staan"
@@ -810,6 +812,7 @@ restore_dpkg_status() {
   return 1
 }
 repair() {
+  [ -z "$REPAIRED" ] && healthy_dpkg && return 0
   if uit pkgs; then
     healthy_dpkg && return 0
     warn "apt/dpkg is kapot, vanzelf repareren staat uit"
@@ -1046,7 +1049,7 @@ make_room() {
 }
 extra_report() {
   local_list
-  if [ "$OLD" != 1 ] && left_find; then     # cleaning up is off: then do show what it would look at
+  if [ "$OLD" != 1 ] && left_find again; then     # cleaning up is off: then do show what it would look at
     [ "$MODE" = check ] && set_s left "$(grep -c . "$W/left")"
     warn "$(grep -c . "$W/left") oude bibliotheken van een vorige versie, opruimen staat uit: $(head -n 8 "$W/left" | tr '\n' ' ')"
     awk -F/ 'FILENAME==ARGV[1]{k[$1]=1;next} !($1 in k)' "$W/left" "$W/local" >"$W/local.new" && cat "$W/local.new" >"$W/local"
@@ -1070,7 +1073,7 @@ LEFTNOT='^lib(ssl|crypto|nss|pam|sasl|c[0-9-]|gcc|stdc|systemd|udev|apt|dpkg|sel
 left_find() { # -> $W/left: old libraries without a repo, of which a newer version is installed already
   : >"$W/left"; : >"$W/left.so"
   [ "$ROLE" != host ] && [ -z "$PANEL" ] || return 1
-  local_list
+  [ "$1" = again ] || local_list
   [ -s "$W/local" ] && arch=$(dpkg --print-architecture 2>/dev/null) && [ -n "$arch" ] || return 1
   cut -d/ -f1 "$W/local" | sort -u >"$W/left.loc"
   installed | grep -vxFf "$W/left.loc" >"$W/left.repo"
@@ -1200,15 +1203,17 @@ loose_note() { # programs that were put there outside the package manager: only 
     for p in "$R"/opt/*/; do
       p=${p%/}; n=${p##*/}
       case $n in '*' | containerd | lost+found) continue ;; esac
-      dpkg -S "/opt/$n" >/dev/null 2>&1 && continue
-      [ -n "$(find "$p" -maxdepth 3 -type f -perm -100 2>/dev/null | head -n 1)" ] && echo "$n"
+      [ -n "$(find "$p" -maxdepth 3 -type f -perm -100 2>/dev/null | head -n 1)" ] && echo "/opt/$n"
     done
     for p in "$R"/usr/local/bin/* "$R"/usr/local/sbin/*; do
       [ -f "$p" ] && [ -x "$p" ] && [ ! -L "$p" ] || continue
       [ "$(head -c 4 "$p" 2>/dev/null | tail -c 3)" = ELF ] || continue
-      dpkg -S "${p#"$R"}" >/dev/null 2>&1 || echo "${p##*/}"
+      echo "${p#"$R"}"
     done
-  } | sort -u >"$W/loose"
+  } >"$W/loose.all"
+  # Every question goes through the whole list of packages, so all of them in one go
+  { [ -s "$W/loose.all" ] && tr '\n' '\0' <"$W/loose.all" | xargs -0 dpkg -S; } 2>/dev/null </dev/null | sed 's/^.*: //' >"$W/loose.own"
+  grep -vxFf "$W/loose.own" "$W/loose.all" | sed 's#.*/##' | sort -u >"$W/loose"
   if has_extra apps && [ -s "$W/apps" ]; then      # those go by themselves
     cut -d'|' -f1 "$W/apps" | tr 'A-Z' 'a-z' >"$W/apps.names"
     awk 'FILENAME==ARGV[1]{a[$1]=1;next} {x=tolower($0)} !(x in a) && !(x=="adguardhome" && ("adguard" in a))' "$W/apps.names" "$W/loose" >"$W/loose.new" && mv -f "$W/loose.new" "$W/loose"
@@ -1228,8 +1233,8 @@ snap_update() {
   before_cmd
   phase "snaps bijwerken"; changed
   log "snaps: $(echo "$p" | tr '\n' ' ')"
-  timeout 3600 snap refresh || log "snap refresh gaf een fout"
-  left=$(snap_pending)
+  bad=""; timeout 3600 snap refresh || { bad=1; log "snap refresh gaf een fout"; }
+  left=$(snap_pending); [ -z "$bad" ] || [ -n "$left" ] || left=$p
   N_SNAP=$(($(echo "$p" | grep -c .) - $(echo "$left" | grep -c .)))
   [ "$N_SNAP" -ge 0 ] || N_SNAP=0
   [ -n "$left" ] && warn "snap niet bijgewerkt (app in gebruik of fout, zie het log): $(echo "$left" | tr '\n' ' ')"
@@ -1255,8 +1260,8 @@ flatpak_update() {
     before_cmd
     phase "flatpaks bijwerken"; changed
     log "flatpaks ($s): $(echo "$p" | tr '\n' ' ')"
-    fp "$s" update --noninteractive -y || log "flatpak update gaf een fout"
-    left=$(fp_pending "$s")
+    bad=""; fp "$s" update --noninteractive -y || { bad=1; log "flatpak update gaf een fout"; }
+    left=$(fp_pending "$s"); [ -z "$bad" ] || [ -n "$left" ] || left=$p
     done_n=$(($(echo "$p" | grep -c .) - $(echo "$left" | grep -c .)))
     [ "$done_n" -gt 0 ] && N_FLATPAK=$((N_FLATPAK + done_n))
     [ -n "$left" ] && warn "flatpak niet bijgewerkt ($s): $(echo "$left" | tr '\n' ' ')"
@@ -1316,7 +1321,8 @@ dk_match() {
     dk_context "$row"
     dk_files_ok || continue
     # Also services behind a profile; old versions of compose do not know '*'
-    { dcomp config --services; dcomp --profile '*' config --services; } 2>/dev/null | sort -u >"$W/dk.svc"
+    dcomp --profile '*' config --services 2>/dev/null | sort -u >"$W/dk.svc"
+    [ -s "$W/dk.svc" ] || dcomp config --services 2>/dev/null | sort -u >"$W/dk.svc"
     printf '%s\n' "$row" >"$W/dk.row"
     awk -F'|' 'NR==FNR {p=$5; x=$7 FS $8 FS $9; next} NF {print p FS $1 FS x}' "$W/dk.row" "$W/dk.svc" >>"$W/dk.known"
   done <"$W/dk.ctx"
@@ -1396,6 +1402,7 @@ dk_newer() { # image image-id: 0 = newer version, 1 = equal, 2 = cannot tell
     printf '%s|%s\n' "$1" "${dig:-geen}" >>"$W/dk.dig"
   fi
   case $dig in sha256:*) ;; *) return 2 ;; esac
+  grep -qsxF "$1|$dig" "$D/docker-fout" && return 1      # did not start before: waits for a newer one
   docker image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$2" 2>/dev/null | grep -q "@$dig" && return 1
   return 0
 }
@@ -1620,6 +1627,7 @@ dk_project() { # line from dk.groups
   for s in $svcs; do dcomp logs --tail 15 --no-color "$s" 2>&1; done
   while IFS='|' read -r _ _ img iid _; do
     printf '%s|%s\n' "$img" "$(docker image inspect -f '{{.Id}}' "$img" 2>/dev/null)" >>"$D/docker-fout"
+    docker image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$img" 2>/dev/null </dev/null | awk -F@ -v I="$img" 'NF>1{print I "|" $NF}' >>"$D/docker-fout"
     docker tag "$iid" "$img"
   done <"$W/dk.rows"
   cat "$W/dk.rows" >>"$W/dk.gone"
@@ -1770,7 +1778,9 @@ extras_text() {
 # Images without a name, left behind when a newer version was pulled
 prune_images() {
   [ "$ROLE" != host ] && have docker && ! docker --version 2>/dev/null | grep -qi podman && dk_ready || return 0
-  n=$(docker images -q -f dangling=true 2>/dev/null </dev/null | sort -u | grep -c .)
+  # Docker leaves an image that a container still uses, so that one is not left behind
+  docker ps -aq 2>/dev/null </dev/null | xargs docker inspect -f '{{.Image}}' >"$W/dk.inuse" 2>/dev/null
+  n=$(docker images -q --no-trunc -f dangling=true 2>/dev/null </dev/null | sort -u | awk 'FILENAME==ARGV[1]{k[$0]=1;next} NF && !($0 in k){n++} END{print n+0}' "$W/dk.inuse" -)
   [ "$n" -gt 0 ] || return 0
   if [ "$PRUNE" != 1 ]; then warn "Docker: $n oude images kunnen weg, opruimen staat uit"
   elif [ "$MODE" = check ]; then set_s prune "$n"
@@ -1917,7 +1927,10 @@ pihole_find() {
 }
 pihole_run() { app_exec env TERM=dumb pihole -up; }
 
-tmo() { if have timeout; then timeout "${TMO:-300}" "$@"; else "$@"; fi; }      # looking never takes this long
+limit() { # SECONDS COMMAND: and not a minute longer, also when it does not listen
+  if timeout -k 1 5 true 2>/dev/null; then timeout -k 60 "$@"; else timeout "$@"; fi
+}
+tmo() { if have timeout; then limit "${TMO:-300}" "$@"; else "$@"; fi; }      # looking never takes this long
 ib() { if grep -qs 'allow-root' "$R/opt/iobroker/iobroker" "$R"/opt/iobroker/node_modules/iobroker.js-controller/build/*/lib/setup.js "$R/usr/bin/iobroker"; then tmo iobroker "$@" --allow-root; else tmo iobroker "$@"; fi; }
 iobroker_find() {
   have iobroker && [ -d "$R/opt/iobroker/iobroker-data" ] || return 1
@@ -1955,7 +1968,7 @@ octoprint_find() {
 }
 octo_busy() { # its log tells what the printer is doing
   for x in "$R"/root/.octoprint/logs "$R"/home/*/.octoprint/logs "$R"/opt/octoprint/.octoprint/logs; do
-    l=$(cat "$x"/octoprint.log.20* "$x/octoprint.log" 2>/dev/null | grep -a 'Changing monitoring state from' | tail -n 1)
+    l=$(for y in "$x"/octoprint.log.20* "$x/octoprint.log"; do [ -f "$y" ] && cat "$y"; done 2>/dev/null | grep -a 'Changing monitoring state from' | tail -n 1)
     printf '%s' "$l" | grep -qE "to ['\"](Printing|Starting|Paus|Resuming|Cancelling|Finishing|Transferring)" && return 0
   done
   return 1
@@ -2010,7 +2023,8 @@ unifi_run() {
 }
 
 # WordPress with its own command line tool; without that it updates itself, or on the page
-wp() { u=$(stat -c %U "$WPD/wp-config.php" 2>/dev/null); if [ "${u:-root}" != root ] && have runuser; then tmo runuser -u "$u" -- env HOME=/tmp wp --path="$WPD" "$@"; else tmo wp --allow-root --skip-plugins --skip-themes --path="$WPD" "$@"; fi; }
+wp() { u=$(stat -c %U "$WPD/wp-config.php" 2>/dev/null); [ "${u:-root}" != root ] || u=$(stat -c %U "$WPD/wp-includes/version.php" 2>/dev/null)
+  if [ "${u:-root}" != root ] && have runuser; then tmo runuser -u "$u" -- env HOME=/nonexistent wp --path="$WPD" "$@"; else tmo wp --allow-root --skip-plugins --skip-themes --path="$WPD" "$@"; fi; }
 wordpress_find() {
   have wp || return 1
   for x in /var/www/html/wordpress /var/www/html /var/www/wordpress; do [ -f "$R$x/wp-includes/version.php" ] && { WPD=$R$x; break; }; done
@@ -2028,7 +2042,7 @@ app_exec() { # runs a command; what it says goes into the log while it runs, wit
   pos=$(wc -c <"$W/log"); shown=0
   # Through a file and not a pipe: a program that an updater leaves running in the background would hold a pipe open forever
   {
-    case $1 in wp) "$@" ;; *) if have timeout; then timeout "$APPMAX" "$@"; else "$@"; fi ;; esac
+    case $1 in wp) "$@" ;; *) if have timeout; then limit "$APPMAX" "$@"; else "$@"; fi ;; esac
     echo $? >"$W/app.rc"
   } >"$W/app.raw" 2>&1 </dev/null &
   ap=$!
@@ -2138,7 +2152,7 @@ app_why() { # exit code -> WHY (what may help) and SAID (what it said itself)
   o=$W/out
   [ -s "$o" ] || : >"$o"
   if [ -z "$SAID" ]; then
-    SAID=$(find "$APPH" "$R/tmp" -maxdepth 1 -name '*.errinfo' -newer "$W/start" -exec sed -n 's/^MESSAGE=//p' {} + 2>/dev/null | tail -n 1 | tr -d '"')
+    SAID=$(find "$APPH" "$R/tmp" -maxdepth 1 -name '*.errinfo' -type f -newer "$W/start" -exec sed -n 's/^MESSAGE=//p' {} + 2>/dev/null | tail -n 1 | tr -d '"')
     [ -n "$SAID" ] || SAID=$(grep -iE 'error|fail|✘|✖|cannot|denied|refus' "$o" | grep -viE '^ *(at|in) ' | tail -n 1)
     [ -n "$SAID" ] || SAID=$(tail -n 1 "$o")
     SAID=$(printf '%s' "$SAID" | sed 's/^[^A-Za-z0-9]*//' | cut -c1-160)
@@ -2160,7 +2174,7 @@ app_cure() { # second attempt: first take away what went wrong
     room)
       if is_alpine; then apk cache clean; elif is_apt; then apt-get clean; fi >/dev/null 2>&1
       have journalctl && journalctl --vacuum-size=50M >/dev/null 2>&1
-      rm -rf "$APPH/.npm/_cacache" "$APPH/.cache" "$APPH/.cargo/registry" "$R/usr/local/share/.cache" ;;       # all of it is fetched again when needed
+      rm -rf "$APPH/.npm/_cacache" "$APPH/.cache/pip" "$APPH/.cache/uv" "$APPH/.cache/yarn" "$APPH/.cache/go-build" "$APPH/.cache/node-gyp" "$APPH/.cargo/registry" "$R/usr/local/share/.cache" ;;       # all of it is fetched again when needed
     net) log "even wachten, het netwerk of een server gaf geen antwoord"; sleep $((LOCKWAIT * 6)) ;;
     pkgs) if is_alpine; then apk_repair; elif is_rp; then rp_repair; else repair; refresh; fi ;;
     mem) ;;       # the host gave this container more meanwhile
@@ -2470,6 +2484,7 @@ apk_main() {
     [ "${b:-999}" -lt 50 ] && finish failed "te weinig ruimte op /boot ($b MB) voor een nieuwe kernel, niets bijgewerkt"
   fi
   touch "$W/start"
+  find "$R/etc" -name '*.apk-new' >"$W/apknew" 2>/dev/null
   if [ "$up" -gt 0 ]; then
     before_cmd
     phase "updaten"
@@ -2499,7 +2514,7 @@ apk_main() {
   apk_upgrade_sim
   pk_ready
   [ "$INST" -gt 0 ] && warn "$INST pakket(ten) nog niet bijgewerkt (tegengehouden of gefaseerd): $(awk '/^Inst /{print $2}' "$W/sim" | head -n 8 | tr '\n' ' ')"
-  cf=$(find "$R/etc" -name '*.apk-new' -newer "$W/start" 2>/dev/null | head -n 8 | tr '\n' ' ')
+  cf=$(find "$R/etc" -name '*.apk-new' 2>/dev/null | awk 'FILENAME==ARGV[1]{k[$0]=1;next} !($0 in k)' "$W/apknew" - | head -n 8 | tr '\n' ' ')       # apk gives them the date of the package
   [ -n "$cf" ] && warn "nieuwe standaardconfig om te vergelijken: $cf"
   apk_report
   has_extra apps && app_step
@@ -2814,7 +2829,7 @@ rp_go() {
 rp_mend() { # what an update most often trips over
   case $PM in
     dnf) dnf_ clean packages >/dev/null 2>&1; dnf_ -y makecache --refresh >/dev/null 2>&1 ;;
-    pacman) rm -f "$R/var/lib/pacman/db.lck"
+    pacman) rp_busy || rm -f "$R/var/lib/pacman/db.lck"
       if grep -qE 'signature|PGP|corrupted|keyring' "$W/out"; then
         log "sleutels van pacman opnieuw inlezen"
         pacman-key --init; pacman-key --populate
@@ -3196,6 +3211,7 @@ up_undo() {
   [ -n "$UPDUE" ] || return 0
   UPDUE=""
   up_orig "$R/etc/apt"
+  rm -f "$D/upgrade.undo"
 }
 up_open() { # is there one that was broken off? Sets UPBK
   UPBK=""
@@ -3203,9 +3219,22 @@ up_open() { # is there one that was broken off? Sets UPBK
   read -r x UPBK <"$D/upgrade.open"
   [ -d "$UPBK" ]
 }
+up_after() { # what the release notes warn about; x is the new version
+  if grep -qsE '^[^#[:space:]]' "$R/etc/crypttab" && [ "$x" = trixie ] && ! dpkg-query -W -f='${db:Status-Abbrev}' systemd-cryptsetup 2>/dev/null | grep -q '^ii'; then
+    apt_run install systemd-cryptsetup || return 1
+  fi
+  if [ "$x" = trixie ] && grep -qsE '^[^#;[:space:]]' "$R/etc/sysctl.conf" && [ ! -e "$R/etc/sysctl.d/99-sysctl.conf" ]; then
+    ln -sf ../sysctl.conf "$R/etc/sysctl.d/99-sysctl.conf"      # systemd no longer reads that file by itself
+  fi
+  return 0
+}
 up_wait() { # ordinary updates of a system that is still the old one, with the sources of the new one, would do the upgrade without its precautions
   up_open || return 0
-  if [ "$(sed -nE 's/^VERSION_CODENAME="?([a-z]+).*/\1/p' "$R/etc/os-release")" = "$x" ]; then rm -f "$D/upgrade.open"; return 0; fi
+  if [ "$(sed -nE 's/^VERSION_CODENAME="?([a-z]+).*/\1/p' "$R/etc/os-release")" = "$x" ]; then
+    [ "$MODE" = check ] && return 0
+    up_after && rm -f "$D/upgrade.open"
+    return 0
+  fi
   case $MODE in
     check) warn "de upgrade naar $x is halverwege gestopt, start hem opnieuw om hem af te maken" ;;
     repair) ;;
@@ -3260,25 +3289,21 @@ up_main() {
   phase "pakketlijsten"
   if [ -n "$open" ]; then up_orig "$R/etc/apt"; else UPBK=$BK-upgrade; rm -rf "$UPBK"; mkdir -p "$UPBK"; fi
   BK=$UPBK UPDUE=1
+  echo "$UPBK" >"$D/upgrade.undo"      # a power cut from here on: the next task puts the sources back
   up_sources "$R/etc/apt" || finish failed "$UPWHY"
   refresh || finish failed "geen enkele repo bereikbaar"
   phase "simuleren"
   up_plan || finish failed "$UPWHY"
   grep -E '^(Inst|Remv|Purg) ' "$W/sim"
   cp "$W/remv" "$W/up.remv"
-  echo "$UPNEW $UPBK" >"$D/upgrade.open"; UPDUE=""
+  echo "$UPNEW $UPBK" >"$D/upgrade.open"; UPDUE=""; rm -f "$D/upgrade.undo"
   up_run upgrade --without-new-pkgs || log "de eerste, kleine stap lukte niet helemaal: ${UPWHY:-}"
   up_run full-upgrade || finish failed "upgrade mislukt: ${UPWHY:-zie het log}"
   sim full-upgrade
   if [ "$INST" -gt 0 ] && up_guard; then up_run full-upgrade; fi
   healthy_dpkg || finish failed "apt/dpkg is na de upgrade niet in orde, zie het log"
   # 4. what the release notes warn about
-  if grep -qsE '^[^#[:space:]]' "$R/etc/crypttab" && [ "$UPNEW" = trixie ] && ! dpkg-query -W -f='${db:Status-Abbrev}' systemd-cryptsetup 2>/dev/null | grep -q '^ii'; then
-    apt_run install systemd-cryptsetup || finish failed "systemd-cryptsetup ontbreekt, zonder dat pakket gaat een versleutelde schijf niet open"
-  fi
-  if [ "$UPNEW" = trixie ] && grep -qsE '^[^#;[:space:]]' "$R/etc/sysctl.conf" && [ ! -e "$R/etc/sysctl.d/99-sysctl.conf" ]; then
-    ln -sf ../sysctl.conf "$R/etc/sysctl.d/99-sysctl.conf"      # systemd no longer reads that file by itself
-  fi
+  x=$UPNEW; up_after || finish failed "systemd-cryptsetup ontbreekt, zonder dat pakket gaat een versleutelde schijf niet open"
   VERSION_CODENAME=""
   # shellcheck disable=SC1091
   . "$R/etc/os-release"
@@ -3320,6 +3345,7 @@ main() {
       naam=*) PVU_NAAM=${a#*=}; export PVU_NAAM ;; nr=*) PVU_NUMMER=${a#*=}; export PVU_NUMMER ;;
     esac
   done
+  PRE=${PRE:-$(cat "$W/pre" 2>/dev/null)} POST=${POST:-$(cat "$W/post" 2>/dev/null)}
   [ "$MODE" = repair ] && OFF=""
   [ "$ROLE" = host ] && EXTRAS=""     # on a Proxmox host only apt
   trap '' HUP
@@ -3330,6 +3356,8 @@ main() {
   set_s state running
   oom_count >"$W/oom"
   hold_off            # from a previous time that was broken off halfway
+  if [ -s "$D/upgrade.undo" ]; then UPBK=$(cat "$D/upgrade.undo"); UPDUE=1; up_undo; fi
+  if [ -s "$D/post.due" ]; then p=$POST; POST=$(cat "$D/post.due"); POSTDUE=1; after_cmd ok; POST=$p; fi
   hold_list
   [ "$MODE" = remove ] && [ -n "$RESTC" ] && [ "$ROLE" != host ] && dk_drop
   [ "$MODE" = apps ] && app_main
@@ -3596,6 +3624,9 @@ case $1 in
           PRETTY_NAME=${PRETTY_NAME:-FreeBSD $(freebsd-version 2>/dev/null)} ;; esac
       fi
       printf 'os=%s\npretty=%s\nappliance=%s\nfamily=%s\nver=%s\nend=%s\n' "$ID" "$PRETTY_NAME" "$app" "$fam" "${VERSION_CODENAME:-$VERSION_ID}" "$SUPPORT_END"
+      m=$R/var/lib/nightshift-backup          # touched by the backup script of whoever owns the machine
+      [ -e "$m" ] && t=$(stat -c %Y "$m" 2>/dev/null || stat -f %m "$m" 2>/dev/null) && echo "saved=$(($(date +%s) - t))"
+      :
     )
     ;;
   software)       # +name: chosen by hand, -name: came along, !name: belongs to the system
@@ -3625,6 +3656,14 @@ case $1 in
     rm -rf "$W"; mkdir -p "$W"; chmod 700 "$W"
     : >"$W/log"
     set_s state start
+    for a; do       # what you run yourself may hold a password: not in the list of processes for as long as the update takes
+      shift
+      case $a in
+        pre=*) printf '%s' "${a#*=}" >"$W/pre" ;;
+        post=*) printf '%s' "${a#*=}" >"$W/post" ;;
+        *) set -- "$@" "$a" ;;
+      esac
+    done
     for a; do case $a in id=*) set_s id "${a#*=}" ;; esac; done
     if [ -d /run/systemd/system ] && have systemd-run &&
       systemd-run --quiet --collect -p KillMode=process --unit="pve-update-agent-$(date +%s)" /bin/sh "$0" main "$@" 2>/dev/null; then

@@ -1214,7 +1214,7 @@ Sleutel overnemen?|Take over key?
 Sleutel overgenomen|Key taken over
 Naar nieuwe Debian|To a newer Debian
 Buiten Proxmox|Outside Proxmox
-Buiten Proxmox, via SSH|Outside Proxmox, over SSH
+Buiten Proxmox, via SSH,|Outside Proxmox, over SSH,
 Via SSH, zonder vangnet|Over SSH, without a safety net
 Apps|Apps
 Apps ook|Apps too
@@ -1243,3 +1243,15 @@ Een maand zonder die dag wordt overgeslagen.|A month without that day is skipped
 Deze machine staat buiten Proxmox: er is geen snapshot of backup om naar terug te gaan.|This machine is outside Proxmox: there is no snapshot or backup to go back to.
 Eerst wordt nagerekend of het past, zonder iets te veranderen. Daarna komt er een snapshot, of een backup als dat niet kan. De machine herstart, en gaat het mis dan komt de snapshot vanzelf terug. Reken op een half uur.|First it is worked out whether it fits, without changing anything. Then a snapshot is made, or a backup if that is not possible. The machine restarts, and if it goes wrong the snapshot is put back by itself. Allow half an hour.
 Upgraden|Upgrade
+hoe lang jouw bevestiging geldt, daarna worden ze overgeslagen|how long your confirmation counts, after that they are skipped
+Niet vragen|Do not ask
+nog niet bevestigd|not confirmed yet
+Ik heb een backup|I have a backup
+Buiten Proxmox kan Nightshift zelf geen backup maken. Bijwerken kan zodra jij er een bevestigt.|Outside Proxmox, Nightshift cannot make a backup itself. Updating is possible as soon as you confirm one.
+Buiten Proxmox is er geen snapshot om naar terug te gaan, alleen je eigen backup.|Outside Proxmox there is no snapshot to go back to, only your own backup.
+Bevestiging ingetrokken|Confirmation withdrawn
+Backup bevestigd|Backup confirmed
+Eigen backup|Your own backup
+Toch niet|Undo
+Week|Week
+Maand|Month

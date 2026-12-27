@@ -241,32 +241,31 @@ class Round:
                 st, now = round_state(), time.time()
                 if not self.r["on"] or st["paused"]:
                     return 0
+                busy = next(((w, x) for w, x in st["waves"].items() if x.get("state") == "busy"), None)
+                if busy:        # the node restarted in between: first find out how it ended, even if the window is over
+                    self.judge(*busy, None)
+                    continue
                 t = self.current(st, now)
                 if t["month"] != st["month"]:
-                    if st["month"] and any(x.get("run") for x in st["waves"].values()) and st["finished"] != st["month"]:
+                    if st["month"] and st["waves"] and st["finished"] != st["month"]:
                         self.finish(st["month"])        # the node was off when the round ended
                     round_state(lambda s: s.update(month=t["month"], waves={}, held="", ok=False, early=0, told=""))
                     continue
                 who = self.members()
-                for w, x in st["waves"].items():
-                    if x.get("state") == "busy":        # the node restarted in between: first find out how it ended
-                        self.judge(w, x, None)
-                        break
+                if paused(self.cfg):
+                    return 0
+                act = self.step(st, who, now)
+                if act[0] == "run":
+                    self.wave(act[1], who[act[1]], act[2], st)
+                elif act[0] == "done":
+                    self.finish(t["month"])
+                elif act[0] == "hold":
+                    self.tell(st, act[1])
+                    return 0
+                elif act[1] - now > 180 * min(POLL, 1):
+                    return 0
                 else:
-                    if paused(self.cfg):
-                        return 0
-                    act = self.step(st, who, now)
-                    if act[0] == "run":
-                        self.wave(act[1], who[act[1]], act[2], st)
-                    elif act[0] == "done":
-                        self.finish(t["month"])
-                    elif act[0] == "hold":
-                        self.tell(st, act[1])
-                        return 0
-                    elif act[1] - now > 180 * min(POLL, 1):
-                        return 0
-                    else:
-                        time.sleep(max(0.05, act[1] - time.time()))
+                    time.sleep(max(0.05, act[1] - time.time()))
 
     def tell(self, st, why):
         """If the round has stopped, then one message, not again every evening."""
@@ -295,7 +294,7 @@ class Round:
             env = dict(os.environ, PVU_BY=ROUND_BY, PVU_LABEL=f"Patchronde: {WAVES[w]}", PVU_ROUND=tag, PVU_ENDS=str(end))
             r = subprocess.run([sys.executable, "-I", os.path.realpath(__file__), "run", *todo, "--plain", "--until", hhmm(end), *self.flags()],
                                env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
-            why = (r.stdout.strip().splitlines() or [""])[-1][:300]
+            why = (r.stdout.strip().splitlines() or [f"foutcode {r.returncode}"])[-1][:300]
         else:
             why = ""
         self.judge(w, {**x, "tag": tag, "since": begin}, why)
@@ -306,8 +305,8 @@ class Round:
         while True:
             for d in sorted(LOGDIR.glob("20*-*"), reverse=True)[:20]:
                 try:
-                    if json.loads((d / "plan.json").read_text()).get("round") == x.get("tag") and d.stat().st_mtime >= x.get("since", 0) - 5:
-                        st = filled({**read_state(d), "run": d.name})
+                    if json.loads((d / "plan.json").read_text()).get("round") == x.get("tag") and d.stat().st_mtime >= x.get("since", 0) - 5 and (got := read_state(d)):
+                        st = filled({**got, "run": d.name})
                         break
                 except (OSError, ValueError, AttributeError):
                     continue
@@ -358,7 +357,7 @@ class Round:
 
     def finish(self, month):
         st = round_state()
-        if any(x.get("runs") for x in st["waves"].values()):
+        if st["waves"]:
             m = round_mail(self, st, month)
             if st["held"]:
                 m.update(head="De patchronde is niet afgemaakt", lead=f"{cap(st['held'])}. De rest is niet bijgewerkt.", bad=1)

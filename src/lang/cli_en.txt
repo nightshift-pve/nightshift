@@ -1518,3 +1518,69 @@ twee snapshots: {} van voor de pakketten en {} van voor de apps. Helemaal terug:
 Alleen voor deze controle aangezet, de volgende run zet ze weer uit:|Turned on only for this check, the next run turns them off again:
 {}: weer uitgezet, stond nog aan van een run die is afgebroken|{}: turned off again, was still on from a run that was broken off
 {}: uitzetten mislukt: {}|{}: turning off failed: {}
+dat moet als root, of met een gebruiker die sudo mag zonder wachtwoord|that has to be done as root, or as a user with sudo without a password
+sudo ontbreekt op de machine, installeer dat eerst|sudo is missing on the machine, install that first
+er is op de machine al een andere gebruiker {}|there already is another user {} on the machine
+{} gebruikt nu het account {}, dat alleen Nightshift mag starten.|{} now uses the account {}, which may only start Nightshift.
+Nightshift is net zelf bijgewerkt|Nightshift itself was just updated
+versie {} op deze node heeft geen handtekening|version {} on this node has no signature
+deze node heeft geen SSH-sleutel, maak er een met: ssh-keygen|this node has no SSH key, make one with: ssh-keygen
+'{}' is geen adres, gebruik bijvoorbeeld root@{}|'{}' is not an address, use for example root@{}
+Nog zonder sleutel: {}. Geef dit commando nog eens als die er zijn.|Still without a key: {}. Give this command again when they are there.
+De oude toegang via {} bestaat nog. Weghalen: nightshift external setup {} --via {} --close-old|The old access through {} is still there. Remove it: nightshift external setup {} --via {} --close-old
+er zijn geen machines buiten Proxmox ingesteld, zie: nightshift help external|no machines outside Proxmox have been set, see: nightshift help external
+'{}' is geen machine buiten Proxmox, kies uit: {}|'{}' is not a machine outside Proxmox, choose from: {}
+noem de machine, bijvoorbeeld: nightshift external {} {}|name the machine, for example: nightshift external {} {}
+dat is niet te bewaren in {}: {}|that cannot be saved in {}: {}
+de machine antwoordt niet|the machine does not answer
+het account is niet gemaakt via {} (code {})|the account was not made through {} (code {})
+het account is gemaakt maar werkt nog niet, aan de instellingen is niets veranderd: {}|the account was made but does not work yet, nothing was changed in the settings: {}
+de machine laat Nightshift daar niet mee binnen|the machine does not let Nightshift in with it
+De oude toegang via {} is weg.|The old access through {} is gone.
+De oude toegang via {} is niet weggehaald (code {}).|The old access through {} was not removed (code {}).
+dat gaat met één machine tegelijk|that goes one machine at a time
+Backup bevestigd: {}|Backup confirmed: {}
+Bevestiging ingetrokken: {}|Confirmation withdrawn: {}
+beperkt account|restricted account
+volledige toegang|full access
+hoe oud jouw backup daarvan mag zijn, of off|how old your backup of those may be, or off
+het beperkte account mag geen software verwijderen|the restricted account may not remove software
+geen backup bevestigd|no backup confirmed
+Backup nog niet bevestigd, daarom niet bijgewerkt|Backup not confirmed yet, so not updated
+Backup nog niet bevestigd|Backup not confirmed yet
+Beperkt account|Restricted account
+Eigen commando's en software verwijderen of toevoegen gaan niet via het beperkte account|Commands of your own and removing or adding software do not work through the restricted account
+eigen commando's en software verwijderen of toevoegen gaan niet via het beperkte account|commands of your own and removing or adding software do not work through the restricted account
+het beperkte account heeft nog versie {} en dat bijwerken lukt niet: {}. Doe het met de hand: nightshift external setup {}|the restricted account still has version {} and updating that does not work: {}. Do it by hand: nightshift external setup {}
+geen backup bevestigd sinds {}, dat mag hoogstens {} geleden zijn. Is er een nieuwe: nightshift external confirm {}|no backup confirmed since {}, that may be at most {} ago. If there is a new one: nightshift external confirm {}
+geen backup bevestigd. Is er een, geef dat dan door met: nightshift external confirm {}|no backup confirmed. If there is one, say so with: nightshift external confirm {}
+geen backup bevestigd, daarom wordt hij niet bijgewerkt|no backup confirmed, so it will not be updated
+niet meer bevestigd|no longer confirmed
+wacht op jouw backup|is waiting for your backup
+wachten op jouw backup|are waiting for your backup
+Buiten Proxmox werkt Nightshift pas bij als jij een recente backup bevestigt.|Outside Proxmox, Nightshift only updates when you confirm a recent backup.
+niet bevestigd|not confirmed
+te lang geleden|too long ago
+backup bevestigd van {}|backup confirmed of {}
+backup niet meer bevestigd van {}|backup no longer confirmed of {}
+niet toegestaan met het beperkte account|not allowed with the restricted account
+geen geldige handtekening|no valid signature
+dat is een oudere versie|that is an older version
+openssl ontbreekt op de machine|openssl is missing on the machine
+{} van {} machines gingen mis|{} of {} machines went wrong
+{} van {} machines ging mis|{} of {} machines went wrong
+{} machine klaar|{} machine done
+{} machines klaar|{} machines done
+{} mislukkingen|{} failures
+eindtijd {} bereikt|end time {} reached
+{}, {} niet op tijd|{}, {} not in time
+{} stopte: {}|{} stopped: {}
+[checkmk]: een naam is hoogstens 200 tekens|[checkmk]: a name is at most 200 characters
+beheer kan zien wat er misging|management can see what went wrong
+overgeslagen, dus ook geen nacontrole, inhalen, wachtrij of bericht voor de patchronde|skipped, so no follow-up check, catching up, queue or message before the patch round either
+Zonder webinterface is er ook geen nacontrole, inhalen, wachtrij of bericht voor de patchronde. De planning blijft.|Without the web interface there is no follow-up check, catching up, queue or message before the patch round either. The schedule stays.
+GitHub is hier niet te bereiken, er komt een andere pagina terug|GitHub cannot be reached from here, another page comes back
+versie {} start hier niet ({}). Versie {} is teruggezet, maar die start ook niet. Zie: journalctl -u nightshift-gate -u nightshift-web|version {} does not start here ({}). Version {} was put back, but that does not start either. See: journalctl -u nightshift-gate -u nightshift-web
+run {} is al klaar, er is niets gestopt|run {} is already done, nothing was stopped
+van de monitors van Ceph ontbreken er {}|{} of the monitors of Ceph are missing
+{}. Staat nog op een andere host: {}|{}. Still on another host: {}
