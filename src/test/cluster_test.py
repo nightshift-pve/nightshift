@@ -197,7 +197,8 @@ def s_hang():
     s.pu("run","all","--max-failures","2"); s.t("too many hanging machines: nothing new",s.r(101)=="failed" and s.r(115)=="skipped" and "hangen" in s.j["115"]["msg"] and s.rc==1)
     s=Cl("traag"); open(s.d+"/pve/nightshift.toml","w").write('stall = "5s"\n'); s.g(101,"a",state={"up":["a"],"hang":7}); s.g(102,"b"); s.pu("run","all","--parallel","1")
     s.t("silent for a while but moving on: simply fine",s.r(101)=="ok" and s.r(102)=="ok" and s.j["102"]["start"]<s.j["101"]["end"] and not s.j["101"]["stalled"] and s.rc==0)
-    s=Cl("lang"); open(s.d+"/pve/nightshift.toml","w").write('stall = "1s"\n'); [s.g(101+i,n,state={"up":["a","b","c"],"slow":.25}) for i,n in enumerate("abcdef")]; s.pu("run","all","--parallel","1"); s.t("waiting for a turn does not count as hanging",all(s.r(101+i)=="ok" for i in range(6)) and s.st["end"]-s.st["start"]>5)
+    # Given up after 8 s: a slow computer stays under that, waiting for five others takes twice as long
+    s=Cl("lang"); open(s.d+"/pve/nightshift.toml","w").write('stall = "4s"\n'); [s.g(101+i,n,state={"up":["a","b","c"],"slow":1}) for i,n in enumerate("abcdef")]; s.pu("run","all","--parallel","1"); s.t("waiting for a turn does not count as hanging",all(s.r(101+i)=="ok" for i in range(6)) and s.st["end"]-s.st["start"]>16)
     s=Cl("hanghost"); open(s.d+"/pve/nightshift.toml","w").write('stall = "5s"\n'); json.dump({"up":["x"],"hang":60},open(s.d+"/hosts/pve2/state.json","w")); s.pu("run","host"); s.t("hanging host: next hosts not touched",s.r("host:pve2")=="failed" and s.r("host:pve3")=="skipped" and s.r("host:pve1")=="skipped")
 def s_scroll():
     import importlib.machinery,importlib.util,pty,fcntl,termios,struct
