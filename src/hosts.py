@@ -548,10 +548,12 @@ class Roll:
                     self.note(h, str(x))
             if h.get("off") and "start niet meer" not in text:
                 text += f". Nog uit: {join_names([self.name_of(k) for k in h['off']])}"
-            with contextlib.suppress(Fail, OSError):
-                gone = {k for k, _ in h.get("moved") or []}
-                if gone := [g.name for g in self.fresh(60).guests if g.key in gone and g.node.name != h["name"]]:
-                    text += f". Staat nog op een andere host: {join_names(gone)}"
+            if gone := [k for k, _ in h.get("moved") or []]:
+                with contextlib.suppress(Fail, OSError):        # without a fresh status: everything that was moved
+                    here = {g.key for g in self.fresh(60).guests if g.node.name == h["name"]}
+                    gone = [k for k in gone if k not in here]
+                if gone:
+                    text += f". Staat nog op een andere host: {join_names([self.name_of(k) for k in gone])}"
             self.save(h, st="bad", at=was, msg=text, end=time.time())
             return False
 
