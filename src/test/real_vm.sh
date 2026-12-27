@@ -50,6 +50,9 @@ if [ "$what" = upgrade ]; then
   echo "all good"; exit 0
 fi
 if [ "$what" = app ]; then
+  # Some GitHub runners send api.github.com to themselves (127.0.0.2). In here that address is this machine, so it asks a DNS server of its own
+  vm 'mkdir -p /etc/systemd/resolved.conf.d; printf "[Resolve]\nDNS=1.1.1.1 8.8.8.8\nDomains=~.\n" >/etc/systemd/resolved.conf.d/own.conf; systemctl restart systemd-resolved; sleep 2; getent ahostsv4 api.github.com | head -n 1'
+  case $(vm 'getent ahostsv4 api.github.com') in 127.* | '') echo "FAIL  no DNS of its own"; exit 1 ;; esac
   # Gotify 2 the way community-scripts leaves it behind: program, service, stamp with the version and the command 'update'
   vm 'set -e; apt-get update -q >/dev/null; DEBIAN_FRONTEND=noninteractive apt-get install -y -q curl unzip jq >/dev/null
     mkdir -p /opt/gotify; cd /opt/gotify; curl -fsSLo g.zip https://github.com/gotify/server/releases/download/v2.6.1/gotify-linux-amd64.zip; unzip -q g.zip; rm g.zip; chmod 755 gotify-linux-amd64
