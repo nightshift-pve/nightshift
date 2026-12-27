@@ -61,9 +61,13 @@ if me=="ssh":
                 q=sys.stdin.read(); b=r+"/doen"; os.makedirs(b,exist_ok=True); os.makedirs(r+"/etc/sudoers.d",exist_ok=True)
                 for n,x in{"id":f'[ "$1" = -u ] && {{ echo 0; exit; }}; [ -e {r}/gebruiker ]',"useradd":f'echo "$*" >{r}/gebruiker',"chown":":","visudo":":","sudo":":"}.items():
                     open(f"{b}/{n}","w").write("#!/bin/sh\n"+x+"\n"); os.chmod(f"{b}/{n}",0o755)
-                if C.get("zondersudo"): os.remove(b+"/sudo")
+                if C.get("zondersudo"):     # on many systems /bin is /usr/bin, so everything except sudo gets a place of its own
+                    os.remove(b+"/sudo")
+                    for x in os.listdir("/usr/bin")+os.listdir("/bin"):
+                        w="/usr/bin/"+x if os.path.exists("/usr/bin/"+x) else "/bin/"+x
+                        if x!="sudo" and not os.path.lexists(b+"/"+x): os.symlink(w,b+"/"+x)
                 for x in("/usr/local/lib/nightshift","/home/nightshift","/var/lib/pve-update","/etc/sudoers.d"): q=q.replace("="+x,"="+r+x).replace(" "+x,"\0"+x).replace("\0"+x+"/*.pub"," "+r+x+"/*.pub").replace("\0"," ")
-                sys.exit(subprocess.run(["/bin/dash","-s"],input=q,text=True,env={"PATH":b+":/bin:"+("" if C.get("zondersudo") else "/usr/bin"),"HOME":r+"/thuis"}).returncode)
+                sys.exit(subprocess.run(["/bin/dash","-s"],input=q,text=True,env={"PATH":b+("" if C.get("zondersudo") else ":/bin:/usr/bin"),"HOME":r+"/thuis"}).returncode)
             if to.startswith("nightshift@"):
                 if not os.path.exists(door): die(to+": Permission denied (publickey).")
                 if a[-1].endswith(" bootid"): sys.exit(inroot(r,["x","bootid"]).returncode)
