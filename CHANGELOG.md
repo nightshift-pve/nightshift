@@ -4,6 +4,7 @@
 
 - An app from community-scripts whose updater loses its connection halfway is no longer seen as "the updater skips this version". Nightshift tries once more, says there was no connection, and tries again at the next run instead of after a week
 - A new version of Nightshift is now also shown on the overview, until you click it away
+- A run is only shown as finished once the next one can start. Before, a command given right away could rarely be refused with "a run is already going on"
 
 ## 5.36.0
 

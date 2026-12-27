@@ -2018,6 +2018,8 @@ class Worker:
             self.dirty.clear()
             self.check_stop()
             text = json.dumps(self.state())
+            if self.done:       # that is only written once the lock has been given back: whoever sees it may start something new
+                return
             if text == was:
                 continue
             try:

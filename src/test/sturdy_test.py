@@ -36,6 +36,10 @@ def u_hangup():
 def u_start():
     s=cl("start"); s.g(101,"a",status="stopped"); wrap(s,pct='if [ "$1" = start ]; then "$REAL" "$@"; echo "Connection closed" >&2; exit 255; fi'); s.pu("run","101","--start-stopped"); s.t("no answer while starting, but it is on: goes on and turns it off again",s.r(101)=="ok" and on(s,101)=="stopped")
     s=cl("start2"); s.g(101,"a",status="stopped"); wrap(s,pct='if [ "$1" = start ]; then echo "no space" >&2; exit 1; fi'); s.pu("run","101","--start-stopped"); s.t("really does not start: failed, with the reason",s.r(101)=="failed" and "starten mislukt" in s.j["101"]["msg"])
+    global PU
+    s=cl("slot"); s.g(101,"a"); was=PU; PU=patched(s,"            ClusterLock.release(self.run)\n","            print('LOCK done='+str((read_state(self.dir) or {}).get('done')),flush=True); ClusterLock.release(self.run)\n")
+    x=open(PU).read(); y="            text = json.dumps(self.state())\n"; assert x.count(y)==1; open(PU,"w").write(x.replace(y,"            time.sleep(0.7)\n"+y)); s.pu("check","all"); PU=was
+    log="".join(open(q).read() for q in glob.glob(s.d+"/log/20*/worker.log")); s.t("a run is only called finished once its lock is back, so the next one can start",s.r(101)=="ok" and "LOCK done=False" in log)
 def u_slow():
     s=cl("traag"); open(s.d+"/pve/nightshift.toml","w").write('stall = "2s"\n'); [s.g(100+i,f"n{i}") for i in range(1,4)]
     for n in s.c["nodes"]: s.c["storages"][n]+=[{"storage":x,"type":"nfs","shared":1,"active":1,"content":"backup","avail":9e12} for x in("nas","nas2")]
