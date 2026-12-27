@@ -1891,8 +1891,17 @@ cs_run() {
   cs_entry && cs_fetch || { WHY=net; return 1; }
   mkdir -p "$W/bin"; printf '#!/bin/sh\nexit 0\n' >"$W/bin/clear"; chmod 755 "$W/bin/clear"
   # Nobody is there to answer: PHS_SILENT is how these scripts know. And they do not have to report anything about us.
-  app_exec env -u APT_LISTCHANGES_FRONTEND PATH="$W/bin:$PATH" TERM=dumb LC_ALL=C.UTF-8 PHS_SILENT=1 DIAGNOSTICS=no SCRIPT_SLUG="${CSS:-$CSN}" UPDATE_SCRIPT_NAME="$CSN" \
-    COMMUNITY_SCRIPTS_URL="$CSB" bash -c "$(cat "$W/app.sh")"
+  for try in 1 2 3; do
+    WHY="" SAID=""
+    app_exec env -u APT_LISTCHANGES_FRONTEND PATH="$W/bin:$PATH" TERM=dumb LC_ALL=C.UTF-8 PHS_SILENT=1 DIAGNOSTICS=no SCRIPT_SLUG="${CSS:-$CSN}" UPDATE_SCRIPT_NAME="$CSN" \
+      COMMUNITY_SCRIPTS_URL="$CSB" bash -c "$(cat "$W/app.sh")"; rc=$?
+    # The script fetches its own functions first. Without those it does nothing at all, and says that all went well
+    grep -qE ' (start|variables|catch_errors|color|header_info|msg_[a-z]+|check_container_[a-z]+): command not found' "$W/out" || return $rc
+    WHY=net SAID="de functies van community-scripts waren niet op te halen"
+    grep -q ' start: command not found' "$W/out" || return 1       # it did begin: only from a clean state again
+    [ $try = 3 ] || { log "$SAID, zo nog een keer"; sleep $((LOCKWAIT * try * 2)); }
+  done
+  return 1
 }
 
 # --- apps with a command of their own
@@ -1937,7 +1946,7 @@ octo_user() { # sets p and u: the owner of the folder runs it, never root. Anybo
     /home/*) x=${p#"$R/home/"}; u=$(stat -c %U "$R/home/${x%%/*}" 2>/dev/null); [ -n "$u" ] || return 1 ;;
     *) u=$(stat -c %U "$p" 2>/dev/null) ;;
   esac
-  [ "${u:-root}" != root ] || { u=""; return 0; }
+  case ${u:-root} in root | "$(id -un)") u=""; return 0 ;; esac
   have runuser
 }
 octoprint_find() {
@@ -2129,7 +2138,7 @@ app_why() { # exit code -> WHY (what may help) and SAID (what it said itself)
   o=$W/out
   [ -s "$o" ] || : >"$o"
   if [ -z "$SAID" ]; then
-    for x in $(find "$APPH" "$R/tmp" -maxdepth 1 -name '*.errinfo' -newer "$W/start" 2>/dev/null); do SAID=$(sed -n 's/^MESSAGE=//p' "$x" | head -n 1 | tr -d '"' ); done
+    SAID=$(find "$APPH" "$R/tmp" -maxdepth 1 -name '*.errinfo' -newer "$W/start" -exec sed -n 's/^MESSAGE=//p' {} + 2>/dev/null | tail -n 1 | tr -d '"')
     [ -n "$SAID" ] || SAID=$(grep -iE 'error|fail|✘|✖|cannot|denied|refus' "$o" | grep -viE '^ *(at|in) ' | tail -n 1)
     [ -n "$SAID" ] || SAID=$(tail -n 1 "$o")
     SAID=$(printf '%s' "$SAID" | sed 's/^[^A-Za-z0-9]*//' | cut -c1-160)
@@ -2547,7 +2556,6 @@ rp_plan() { # upgrade [names] | install name | remove names
       awk 'NR==FNR{if ($1=="I") i[$2]=1; next} !($1=="R" && ($2 in i))' "$W/plan" "$W/plan" >"$W/plan.new" && mv -f "$W/plan.new" "$W/plan" ;;
     pacman)
       case $act in
-        # shellcheck disable=SC2086
         upgrade) if [ $# = 0 ]; then set -- -Su $RPX; else set -- -S --needed "$@"; fi; f='I %n %v' ;;
         install) set -- -S --needed "$@"; f='I %n %v' ;;
         remove) set -- -R "$@"; f='R %n %v' ;;
@@ -2578,7 +2586,6 @@ rp_do() { # the same, but for real
       locked_run dnf_ -y "$act" "$@" ;;
     pacman)
       case $act in
-        # shellcheck disable=SC2086
         upgrade) if [ $# = 0 ]; then set -- -Su $RPX; else set -- -S --needed "$@"; fi ;;
         install) set -- -S --needed "$@" ;;
         remove) set -- -Rn "$@" ;;
@@ -2709,7 +2716,7 @@ fb_fetch() { # -> BASE: the version that is ready
   [ "$PM" = pkg ] && [ -z "$FW" ] && have freebsd-update && [ "$(sysctl -n security.jail.jailed 2>/dev/null)" != 1 ] || return 0
   pkg info -q FreeBSD-runtime 2>/dev/null && return 0
   case $(freebsd-version 2>/dev/null) in *-RELEASE*) ;; *) return 0 ;; esac
-  PAGER=cat freebsd-update --not-running-from-cron fetch >"$W/base.raw" 2>&1 </dev/null || warn "freebsd-update kan niet zien of er een nieuwe versie van het systeem is: $(grep -E 'rror|ailed|annot|No mirrors' "$W/base.raw" | tail -n 1)"
+  PAGER="cat" freebsd-update --not-running-from-cron fetch >"$W/base.raw" 2>&1 </dev/null || warn "freebsd-update kan niet zien of er een nieuwe versie van het systeem is: $(grep -E 'rror|ailed|annot|No mirrors' "$W/base.raw" | tail -n 1)"
   grep -E 'WARNING|rror|updating to' "$W/base.raw"
   grep -q 'End-of-Life' "$W/base.raw" && warn "deze versie van FreeBSD krijgt binnenkort of nu al geen updates meer: ga naar een nieuwere"
   freebsd-update updatesready >/dev/null 2>&1 || return 0
@@ -2802,7 +2809,7 @@ rp_go() {
   fi
   [ -n "$BASE" ] || return 0
   log "FreeBSD zelf: $BASE"
-  PAGER=cat locked_run freebsd-update --not-running-from-cron install && BASE=""
+  PAGER="cat" locked_run freebsd-update --not-running-from-cron install && BASE=""
 }
 rp_mend() { # what an update most often trips over
   case $PM in

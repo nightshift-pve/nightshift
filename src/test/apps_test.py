@@ -48,6 +48,9 @@ def a1():
     t("a new major version is mentioned",W(d,"demo van 1.0 naar 2.0"),d)
     d=go(r,"apps"); t("second time nothing",d["result"]=="uptodate" and d.get("changed")!="1",d)
     r=cs("host"); d=go(r,"check",X,"role=host"); t("never on a Proxmox host",not d.get("appr") and "github" not in rd(r+"/calls"),d)
+    L=lambda n: SCRIPT.replace("\nstart\n","\necho x >>$R/lib; if [ $(wc -l <$R/lib) -ge %d ]; then start() { update_script; }; fi\nstart ;\n"%n)
+    r=cs("hik",script=L(3)); d=go(r,"apps"); t("the library of the updater cannot be fetched for a moment: waits and tries again",d["result"]=="ok" and ver(r)=="2.0" and len(rd(r+"/lib").split())==3,d)
+    r=cs("storing",script=L(9)); d=go(r,"apps"); t("stays away: failed because of the network, and not 'the updater skips this version'",d["result"]=="failed" and d["appwhy"]=="net" and "waren niet op te halen" in d["msg"] and not d.get("apphold") and ver(r)=="1.0",d)
     r=cs("veilig"); d=go(r,"check",X,"sec=1"); t("security only: apps wait",not d.get("appr"),d)
     r=cs("vast"); d=go(r,"check",X,"appoff=demo,iets"); t("on hold: does not come along",d["appr"]=="" and not d["warn"],d)
 def a2():
@@ -103,9 +106,6 @@ def a5():
     d=go(r,"check",X); t("OctoPrint: seen",d["appr"]=="octoprint|1.10.0|1.11.0||",d); os.makedirs(r+"/root/.octoprint/logs"); L=r+"/root/.octoprint/logs/octoprint.log"
     open(L,"w").write("x - Changing monitoring state from \"Operational\" to \"Printing\"\n"); d=go(r,"apps"); t("OctoPrint: never during a print",d["result"]=="failed" and d["appwhy"]=="busy" and rd(r+"/v")=="1.10.0",d)
     open(L,"a").write("x - Changing monitoring state from \"Finishing\" to \"Operational\"\n"); d=go(r,"apps"); t("OctoPrint: updated after it",d["result"]=="ok" and rd(r+"/v").strip()=="1.11.0",d)
-    # On this computer the folder belongs to somebody else than root: then root never runs what is in it by itself
-    r=own("octohome",{"https://pypi.org/pypi/OctoPrint/json":'{"info":{"version": "1.11.0"}}'}); tool(r,"home/anna/oprint/bin/pip",f'touch {r}/ran-$RUNAS; echo "Version: 1.10.0"\n'); d=go(r,"check",X); L=[x for x in os.listdir(r) if x.startswith("ran")]
-    t("OctoPrint: a file in the home of somebody never runs as root","ran-" not in L,{**d,"log":str(L)})
     r=own("wings-twice",{**GH("pterodactyl/wings","v1.12.0")}); tool(r,"usr/local/bin/wings","echo wings v1.12.0\n"); D=r+"/var/lib/pve-update/app.first"; os.makedirs(D)
     for n,x in (("todo","wings|v1.11.0|v1.12.0|wings||\n"),("units.base","wings.service\n"),("web.base",""),("marks.base",""),("failed.base",""),("ports.base","8080\n")): open(f"{D}/{n}","w").write(x)
     d=go(r,"apps","only=wings","cure=other","same=1"); t("second attempt without a snapshot: still broken stays broken",d["result"]=="failed" and "werkt niet goed na de update" in d["msg"] and d["appbad"]=="wings|v1.12.0",d)
@@ -132,6 +132,11 @@ case "$1 $2" in "update --updatable") [ -e $PVU_ROOT/klaar ] || printf 'Adapter 
     r=own("iob"); os.makedirs(r+"/opt/iobroker/iobroker-data"); d=go2(r,"check",X); t("ioBroker: every part seen",d["apn"]=="2" and "iobroker.admin|7.0.0|7.1.0" in d["appr"] and "iobroker.js-controller|7.0.6|7.0.7" in d["appr"],d)
     d=go2(r,"apps"); c=[x for x in rd(r+"/calls").splitlines() if x in("iobroker upgrade --yes","iobroker upgrade admin --yes","iobroker upgrade self --yes","iobroker stop","iobroker start")]; t("ioBroker: parts first, the core while everything stands still",d["result"]=="ok" and d["updated"]=="2" and c[-4:]==["iobroker upgrade admin --yes","iobroker stop","iobroker upgrade self --yes","iobroker start"],{**d,"log":str(c)})
     os.remove(r+"/klaar"); os.remove(r+"/calls"); d=go2(r,"apps","only=iobroker.admin"); c=rd(r+"/calls"); t("ioBroker: what is held or has to wait stays as it is","iobroker upgrade admin --yes" in c and "upgrade self" not in c and "iobroker stop" not in c,{**d,"log":c})
+    G=T+"/tools2"; os.makedirs(G)
+    for n,x in (("stat",'case "$1 $2" in "-c %U") [ -e "$3" ] && echo anna ;; *) for p in /usr/bin/stat /bin/stat; do [ -x $p ] && exec $p "$@"; done ;; esac'),("runuser",'touch "$PVU_ROOT/as-$2"; shift 3; IK=anna exec "$@"')):
+        open(f"{G}/{n}","w").write("#!/bin/bash\n"+x+"\n"); os.chmod(f"{G}/{n}",0o755)
+    r=own("octohome",{"https://pypi.org/pypi/OctoPrint/json":'{"info":{"version": "1.11.0"}}'}); open(r+"/v","w").write("1.10.0"); tool(r,"home/anna/oprint/bin/pip",f'echo "${{IK:-root}}" >>{r}/wie; case $1 in show) echo "Version: $(cat {r}/v)" ;; install) echo 1.11.0 >{r}/v ;; esac\n')
+    d=go2(r,"check",X); t("OctoPrint in a home folder: seen","octoprint|1.10.0|1.11.0" in d["appr"],d); d=go2(r,"apps"); t("and only ever run by its owner, never by root",d["result"]=="ok" and rd(r+"/v").strip()=="1.11.0" and set(rd(r+"/wie").split())=={"anna"} and os.path.exists(r+"/as-anna"),{**d,"log":rd(r+"/wie")})
 def wrap(f):
     global bad
     try: f()

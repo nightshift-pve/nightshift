@@ -332,3 +332,4 @@ freebsd-update kan niet zien of er een nieuwe versie van het systeem is: {}|free
 alleen beveiliging: niets bijgewerkt|security only: nothing updated
 de eigenaar van de map is niet te bepalen|the owner of the folder cannot be determined
 de upgrade naar {} is halverwege gestopt, start hem opnieuw om hem af te maken|the upgrade to {} stopped halfway, start it again to finish it
+de functies van community-scripts waren niet op te halen|the functions of community-scripts could not be fetched

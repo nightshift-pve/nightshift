@@ -1478,7 +1478,7 @@ class Outside(Guest):
         if r.rc == 0:
             return self.status
         if "Permission denied" in r.err + r.out:
-            raise Skip(f"niet bereikbaar via SSH: de sleutel wordt niet geaccepteerd. Zet hem erop met ssh-copy-id, zie: nightshift help external")
+            raise Skip("niet bereikbaar via SSH: de sleutel wordt niet geaccepteerd. Zet hem erop met ssh-copy-id, zie: nightshift help external")
         if "sudo" in r.err + r.out:
             raise Skip("niet bereikbaar via SSH: deze gebruiker mag geen sudo zonder wachtwoord")
         said = r.error          # who may only look does not get to see where it is
