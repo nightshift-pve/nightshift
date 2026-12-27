@@ -1443,3 +1443,78 @@ API-sleutel mag minder|API key may do less
 API-sleutel overgenomen: {}|API key taken over: {}
 de maker|the person who created it
 versie {} heeft geen geldige handtekening van Nightshift, er is niets veranderd|version {} has no valid signature from Nightshift, nothing was changed
+een controle zet uitgezette guests even aan|a check turns on powered-off guests for a moment
+pfSense en OPNsense bijwerken en herstarten|update and restart pfSense and OPNsense
+{}onbekende extra '{}', kies uit: {} of all|{}unknown extra '{}', choose from: {} or all
+[external]: gebruik naam = "gebruiker@adres", dit klopt niet: {} = {}|[external]: use name = "user@address", this is not right: {} = {}
+[external]: {} is een Proxmox-host, die staat er al bij|[external]: {} is a Proxmox host, that one is already included
+niet bereikbaar via SSH: deze gebruiker mag geen sudo zonder wachtwoord|not reachable over SSH: this user may not use sudo without a password
+niet bereikbaar via SSH: {}|not reachable over SSH: {}
+niet bereikbaar|not reachable
+Niet bereikbaar via SSH|Not reachable over SSH
+kon tijdelijk niet meer geven: {}|could not give more for a while: {}
+geheugen of processors staan nog hoger dan ze waren ({}): {}|memory or processors are still higher than they were ({}): {}
+wacht op de machine|waiting for the machine
+wacht op zijn beurt|waiting for its turn
+{} kan hiermee niet naar een nieuwe hoofdversie, dat kan met Debian 11 en 12|{} cannot go to a new major version with this, Debian 11 and 12 can
+alleen mogelijk met een snapshot of backup van Proxmox als vangnet|only possible with a snapshot or backup of Proxmox as a safety net
+kan nu niet naar Debian {}: {}|cannot go to Debian {} now: {}
+App niet bijgewerkt: schijf voor meer dan 80% vol|App not updated: disk more than 80% full
+Updater van de app is niet op te halen|The updater of the app cannot be fetched
+apps zonder vangnet|apps without a safety net
+Apps niet bijgewerkt, want er is geen vangnet|Apps not updated, because there is no safety net
+App niet bijgewerkt|App not updated
+zonder vangnet|without a safety net
+Zonder vangnet bijgewerkt, want buiten Proxmox|Updated without a safety net, because outside Proxmox
+nieuwe hoofdversie|new major version
+App kreeg een nieuwe hoofdversie, kijk hem even na|App got a new major version, have a look at it
+Deze versie slaat de updater van de app zelf over|The updater of the app itself skips this version
+Updater van de app stelt vragen: geef zelf 'update' in de machine|The updater of the app asks questions: run 'update' in the machine yourself
+Nieuwe hoofdversie, die stap doe je met de handleiding van de maker|New major version, take that step with the maker's guide
+App ging mis, volgende poging na een week|App went wrong, next attempt after a week
+Staat uit, en te weinig geheugen om hem even aan te zetten|Powered off, and not enough memory to turn it on for a moment
+een nieuwe hoofdversie gaat niet via de planning, alleen met de hand|a new major version does not go through the schedule, only by hand
+noem de machines zelf, bijvoorbeeld: nightshift upgrade 103 webserver|name the machines yourself, for example: nightshift upgrade 103 webserver
+geen verse backup, want deze machine staat buiten Proxmox|no fresh backup, because this machine is outside Proxmox
+geen vangnet: deze machine staat buiten Proxmox|no safety net: this machine is outside Proxmox
+deze machine staat buiten Proxmox en heeft dus geen vangnet|this machine is outside Proxmox and so has no safety net
+apps niet bijgewerkt, want er is geen vangnet: {}|apps not updated, because there is no safety net: {}
+staat uit, en de host heeft nu te weinig vrij geheugen om hem even aan te zetten|powered off, and the host now has too little free memory to turn it on for a moment
+{} werkt zichzelf bij via de eigen interface, of zet de instelling firewalls aan|{} updates itself through its own interface, or turn on the setting firewalls
+niet aangeraakt, want dit is een firewall|not touched, because this is a firewall
+Proxmox op {} kan een container met Debian {} nog niet starten, werk eerst de host bij|Proxmox on {} cannot start a container with Debian {} yet, update the host first
+teruggezet, alles draait weer als ervoor: {}|put back, everything runs as before again: {}
+terugzetten kan hier niet vanzelf, wel met: nightshift rollback {} --from-backup|going back does not happen by itself here, but it can with: nightshift rollback {} --from-backup
+na de herstart is de firewall nog niet klaar: {}|after the restart the firewall is not done yet: {}
+app {} wacht: versie {} ging mis op {}, volgende poging na een week|app {} is waiting: version {} went wrong on {}, next attempt after a week
+kijk de machine na, de snapshot {} staat klaar|check the machine, the snapshot {} is ready
+kijk de machine na, de backup van zojuist staat klaar|check the machine, the backup of just now is ready
+terugzetten kan hier niet vanzelf: de backup van zojuist staat klaar|going back does not happen by itself here: the backup of just now is ready
+na de upgrade is er geen netwerk meer|after the upgrade there is no network any more
+komt na de upgrade niet meer goed op: {}|does not come back properly after the upgrade: {}
+kijk de machine na. Toch terug? nightshift rollback {}|check the machine. Go back after all? nightshift rollback {}
+pakketten zijn bijgewerkt|packages are updated
+alles draait weer als ervoor|everything runs as before again
+naar een nieuwe hoofdversie|to a new major version
+Nieuwe hoofdversie|New major version
+eerste|first
+tweede|second
+derde|third
+vierde|fourth
+laatste|last
+{} {} van de maand|{} {} of the month
+dag {} van de maand|day {} of the month
+en de laatste dag|and the last day
+de laatste dag van de maand|the last day of the month
+Ingesteld: {} om {} 'nightshift {}' vanaf deze node.|Set: {} at {} 'nightshift {}' from this node.
+gebruik: nightshift timer 06:00 run all, of met dagen ertussen: mon,thu of 1,15,last of 2-tue|use: nightshift timer 06:00 run all, or with days in between: mon,thu or 1,15,last or 2-tue
+een nieuwe hoofdversie kan alleen bij machines van Proxmox die je zelf kiest|a new major version is only possible for machines of Proxmox that you choose yourself
+ook apps van community-scripts en andere|also apps from community-scripts and others
+in plaats van days: dagen van de maand, 1 tot en met 31 of last|instead of days: days of the month, 1 to 31 or last
+bij days: alleen de 1e, 2e, 3e, 4e of last van de maand|with days: only the 1st, 2nd, 3rd, 4th or last of the month
+geen vangnet: een firewall buiten Proxmox werk je zelf bij|no safety net: you update a firewall outside Proxmox yourself
+niet bereikbaar via SSH: de sleutel wordt niet geaccepteerd. Zet hem erop met ssh-copy-id, zie: nightshift help external|not reachable over SSH: the key is not accepted. Put it there with ssh-copy-id, see: nightshift help external
+twee snapshots: {} van voor de pakketten en {} van voor de apps. Helemaal terug: nightshift rollback {} --to {}|two snapshots: {} from before the packages and {} from before the apps. All the way back: nightshift rollback {} --to {}
+Alleen voor deze controle aangezet, de volgende run zet ze weer uit:|Turned on only for this check, the next run turns them off again:
+{}: weer uitgezet, stond nog aan van een run die is afgebroken|{}: turned off again, was still on from a run that was broken off
+{}: uitzetten mislukt: {}|{}: turning off failed: {}

@@ -12,7 +12,7 @@ API_MOST = 50                           # this many keys
 # What the executing part accepts from a key. The second group is about the whole cluster and does not fit a key for a few machines
 API_OPS = {"start", "stop", "queue", "power", "rollback", "release", "tag"}
 API_WHOLE = {"plan", "plandel", "roundact", "configset", "hostgo", "hoststop"}
-API_NEVER = {"proxmox_roles", "mail", "notify", "ssh", "before", "after", "machines"}     # who may come in, where messages go and commands of your own
+API_NEVER = {"proxmox_roles", "mail", "notify", "ssh", "external", "before", "after", "machines"}     # who may come in, where messages go and commands of your own
 
 
 def api_conf():
@@ -108,8 +108,8 @@ def read_json(path, empty):
 # -- what another program gets to see: fixed English words, regardless of the language of the screen
 API_STATE = {"new": "unknown", "ok": "up_to_date", "up": "updates", "re": "restart", "bad": "attention", "no": "skipped"}
 API_RESULT = {"ok": "ok", "uptodate": "up_to_date", "unhealthy": "attention", "failed": "failed", "rolledback": "rolled_back", "skipped": "skipped"}
-API_MODE = {"check": "check", "run": "update", "reboot": "restart", "repair": "repair", "remove": "remove", "agent": "agent"}
-API_TYPE = {"lxc": "container", "vm": "vm", "host": "host"}
+API_MODE = {"check": "check", "run": "update", "reboot": "restart", "repair": "repair", "remove": "remove", "agent": "agent", "upgrade": "upgrade"}
+API_TYPE = {"lxc": "container", "vm": "vm", "ext": "external", "host": "host"}
 API_DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 API_RULE = {"skip": "noupdate", "test": "canary", "last": "last", "important": "important", "snapshot": "snapshot", "backup": "backup-first"}
 API_ROUND = {"approve": "ok", "continue": "go", "retry": "again", "test": "test", "pause": "pause", "resume": "resume", "skip": "skip", "unskip": "unskip", "move": "move"}
@@ -196,9 +196,9 @@ WHO = {"machines": (list, "namen of nummers"), "all": (list, "of een groep: linu
 HOW = {"parallel": (int, "zoveel tegelijk per host"), "until": (str, "na deze tijd niets nieuws, 06:00"), "queue": (bool, "achteraan aansluiten als er iets loopt [standaard: ja]")}
 GO = {"reboot": (bool, "herstarten als dat nodig is")}
 UPD = {"snapshot": (bool, "eerst een snapshot"), "backup": (bool, "eerst een backup"), **GO, "rollback": (bool, "terugdraaien als het misgaat"), "only_with_backup": (bool, "alleen met een verse backup"),
-       "security_only": (bool, "alleen beveiligingsupdates"), "docker": (bool, "ook Docker"), "extras": (bool, "ook Docker, Snap en Flatpak"), "start_stopped": (bool, "ook machines die uit staan"),
+       "security_only": (bool, "alleen beveiligingsupdates"), "docker": (bool, "ook Docker"), "apps": (bool, "ook apps van community-scripts en andere"), "extras": (bool, "ook Docker, Snap en Flatpak"), "start_stopped": (bool, "ook machines die uit staan"),
        "rest_now": (bool, "niet wachten op de testgroep"), "backup_always": (bool, "ook een backup als er niets bij te werken is")}
-API_FLAG = {"snapshot": "snapshot", "backup": "backup_first", "reboot": "reboot", "rollback": "auto_rollback", "only_with_backup": "with_backup", "security_only": "security", "docker": "docker",
+API_FLAG = {"snapshot": "snapshot", "backup": "backup_first", "reboot": "reboot", "rollback": "auto_rollback", "only_with_backup": "with_backup", "security_only": "security", "docker": "docker", "apps": "apps",
             "extras": "extras", "start_stopped": "start_stopped", "restart": "now", "rest_now": "rest_now", "backup_always": "backup_always"}
 ROUTES = (
     ("GET", "", 1, "about", "versie, cluster en wat deze sleutel mag", {}),
@@ -229,7 +229,7 @@ ROUTES = (
     ("POST", "rules", 3, "rules", "vaste regel op machines", {"machines": WHO["machines"], "rule": (str, ", ".join(API_RULE)), "on": (bool, "aan of uit")}),
     ("POST", "runs/{run}/stop", 2, "stop", "niets nieuws meer beginnen", {"force": (bool, "meteen afbreken, alleen beheer")}),
     ("DELETE", "queue/{order}", 2, "unqueue", "uit de wachtrij halen", {}),
-    ("POST", "schedules", 3, "schedule", "schema maken", {"days": (list, "mon tot en met sun"), "time": (str, "06:00"), "type": (str, "check, update of restart"), "all": WHO["all"], "nodes": WHO["nodes"], **UPD}),
+    ("POST", "schedules", 3, "schedule", "schema maken", {"days": (list, "mon tot en met sun"), "dates": (list, "in plaats van days: dagen van de maand, 1 tot en met 31 of last"), "weeks": (list, "bij days: alleen de 1e, 2e, 3e, 4e of last van de maand"), "time": (str, "06:00"), "type": (str, "check, update of restart"), "all": WHO["all"], "nodes": WHO["nodes"], **UPD}),
     ("DELETE", "schedules/{schedule}", 3, "unschedule", "schema weghalen", {}),
     ("POST", "round/{action}", 3, "roundact", "patchronde: " + ", ".join(API_ROUND), {"date": (str, "bij move: de zaterdag")}),
     ("POST", "hosts/restart", 3, "hosts", "Proxmox-hosts één voor één herstarten", {"hosts": (list, "namen van de hosts"), "fixed": (str, "machines die niet kunnen verhuizen: off of skip"), "back": (bool, "daarna terugverhuizen")}),
@@ -441,7 +441,7 @@ class Ask:
 
     def do_schedules(self):
         self.whole()
-        return {"schedules": [{"id": p["id"], "on": p["on"], "days": [API_DAYS[d] for d in p["days"]] if p["days"] else [], "time": p["time"], "command": shlex.join(p["argv"])} for p in read_plans()]}
+        return {"schedules": [{"id": p["id"], "on": p["on"], "days": [API_DAYS[d] for d in p["days"]] if p["days"] and not p["dates"] else [], "dates": ["last" if d < 0 else d for d in p["dates"]], "weeks": ["last" if n < 0 else n for n in p["nth"]], "time": p["time"], "command": shlex.join(p["argv"])} for p in read_plans()]}
 
     def do_round(self):
         self.whole()
@@ -501,9 +501,11 @@ class Ask:
     def do_schedule(self):
         self.whole()
         act, days = {"check": "check", "update": "run", "restart": "reboot"}.get(self.body.get("type")), self.body.get("days") or []
+        dates, weeks = ([-1 if x == "last" else x for x in self.body.get(k) or []] for k in ("dates", "weeks"))
+        days = list(API_DAYS) if dates and not days else days
         if not act or not days or any(d not in API_DAYS for d in days):
             raise Deny("geef type (check, update of restart) en days (mon tot en met sun)", 400)
-        self.act("plan", spec=self.spec(act), days=sorted({API_DAYS.index(d) for d in days}), time=self.body.get("time"), on=True)
+        self.act("plan", spec=self.spec(act), days=sorted({API_DAYS.index(d) for d in days}), dates=dates, nth=weeks, time=self.body.get("time"), on=True)
         return {"ok": True}
 
     def do_unschedule(self):

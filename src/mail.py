@@ -276,7 +276,7 @@ def run_mail(st):
     inv = inventory()[1]
     f = mail_facts({j["key"]: j for j in st["jobs"]}, inv)
     head, lead = verdict_line(f)
-    title = {"run": "Updates", "check": "Controle", "reboot": "Herstarten", "remove": "Software verwijderen", "repair": "Repareren", "agent": "Guest agent"}.get(st["mode"], st["mode"])
+    title = {"run": "Updates", "check": "Controle", "reboot": "Herstarten", "remove": "Software verwijderen", "repair": "Repareren", "agent": "Guest agent", "upgrade": "Nieuwe hoofdversie"}.get(st["mode"], st["mode"])
     n = len(st["jobs"])
     if st["mode"] != "run":
         # count what really happened: whoever could not be reached or needed nothing is not 'restarted' or 'fine'

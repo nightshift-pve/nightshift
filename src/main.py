@@ -64,7 +64,7 @@ import zlib
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait as wait_for
 from pathlib import Path
 
-VERSION = "5.34.0"
+VERSION = "5.35.0"
 OURS = r"nightshift|pve-update"         # the name up to and including 5.17
 ETC_PVE = Path(os.environ.get("PVU_ETC_PVE", "/etc/pve"))
 ETC = Path(os.environ.get("PVU_ETC", "/etc"))
@@ -84,17 +84,18 @@ $file = Join-Path $dir 'agent.ps1'
 [Console]::Out.WriteLine('size=' + $text.Length)
 """
 EXTRAS = ("docker", "snap", "flatpak")
+APPS = "apps"       # chosen by name only: 'all' already stood for these three in existing schedules, and apps run an updater from the internet
 # Switches that can be turned off: then only report. And what can be added. Value: name used by the agent.
 OFFS = {"fix_packages": "pkgs", "fix_conflicts": "conflict", "fix_windows": "wu", "make_room": "room",
         "fix_enterprise": "ent", "fix_keys": "keys", "fix_dead_repos": "dead"}
 ONS = {"security_only": "sec", "restart_services": "svc", "fstrim": "trim", "docker_prune": "prune", "remove_leftovers": "old"}
-SWITCHES = ("autoremove", *OFFS, *ONS, "ensure_install")
+SWITCHES = ("autoremove", *OFFS, *ONS, "ensure_install", "firewalls")
 SOFT_LISTS = ("remove", "hold", "ensure")
 CONTAINERS = "leftover-containers"   # also a task: containers that are no longer in any compose file
 LEFTOVERS = "old-libraries"         # not a program but a task: old libraries that nothing uses any more
-OWN = (*SWITCHES, *SOFT_LISTS, "before", "after", "wait_users")      # may differ per machine, under [machines.NUMBER]
-NOT_APT = ("rhel", "centos", "almalinux", "rocky", "ol", "fedora", "amzn", "sles", "opensuse-leap",
-           "opensuse-tumbleweed", "arch")
+OWN = (*SWITCHES, *SOFT_LISTS, "extras", "before", "after", "wait_users")      # may differ per machine, under [machines.NUMBER]
+NOT_YET = ("sles", "opensuse-leap", "opensuse-tumbleweed", "gentoo", "nixos", "void", "slackware")
+FAMILIES = ("debian", "alpine", "rpm", "arch", "bsd", "firewall")      # what the agent can handle
 SNAP_RE = re.compile(r"^pveupd-(\d{8}-\d{6})$")
 
 # Per topic, so 'nightshift help run' only shows the relevant part
@@ -106,6 +107,7 @@ HELP = {
   reboot DOEL...           herstarten, alleen waar nodig
   repair DOEL...           kapot pakketbeheer, repo's of Windows Update fixen
   remove WAT DOEL...       software verwijderen
+  upgrade MACHINE...       Debian naar de volgende hoofdversie
   agent DOEL...            guest agent installeren en aanzetten in VM's
   hosts                    Proxmox-hosts één voor één herstarten
   power on|off DOEL...     aanzetten (en controleren), uitzetten, of restart
@@ -119,7 +121,7 @@ HELP = {
   software [ZOEKTERM]      welke software op welke machines staat
   rollback ID              terug naar de snapshot
   cleanup                  oude eigen snapshots en logs verwijderen
-  timer                    dagelijkse run instellen
+  timer                    run op vaste dagen instellen
   round                    patchronde: elke maand één weekend, in golven
   config                   actieve instellingen
   mail                     mailserver instellen en een testbericht sturen
@@ -135,7 +137,7 @@ HELP = {
     "doel": """DOEL (meer dan één mag)
   103  pihole  'web*'      op nummer, naam of patroon
   linux  windows           op besturingssysteem (niet herkend: onbekend)
-  lxc  vm                  op soort
+  lxc  vm  external        op soort; external = buiten Proxmox
   all                      alle guests, zonder de hosts
   node:pve1                alles op één node
   tag:web                  alles met deze Proxmox-tag
@@ -145,7 +147,7 @@ HELP = {
     "opties": """OPTIES (run, check, repair)
  Selectie
   --not DOEL...            overslaan; zet het doel ervoor: run all --not 105 106
-  --start-stopped          uitgezette guests ook doen, daarna uit (niet: check)
+  --start-stopped          uitgezette guests ook doen, daarna weer uit
  Vangnet
   --snapshot               eerst een snapshot maken
   --backup                 eerst een nieuwe backup maken
@@ -158,7 +160,8 @@ HELP = {
   --with-backup            guests zonder verse backup overslaan
   --backup-max-age TIJD    zo oud mag die backup zijn [standaard: 24h]
  Wat er meegaat (de eerste drie: niet bij repair)
-  --extras LIJST           docker,snap,flatpak of all [standaard: none]
+  --extras LIJST           docker,snap,flatpak of all, en apps [standaard: none]
+                           en apps, zie: nightshift help apps
   --security-only          alleen beveiliging; hosts en --extras wachten dan
   --remove LIJST           deze software verwijderen [standaard: none]
   --windows-source BRON    waar Windows-updates vandaan komen:
@@ -264,6 +267,9 @@ HELP = {
                            teruggezette machine over tot je hem vrijgeeft
   cleanup --all            ook recente eigen snapshots verwijderen
   timer 06:00 run DOEL...  elke dag om 06:00, met alle opties van run
+  timer 06:00 DAGEN run DOEL...
+                           alleen dan: mon,thu of 1,15,last (van de maand) of
+                           2-tue (tweede dinsdag) of last-sun
   timer                    alle schema's, ook die uit de webinterface
   timer off                alle schema's weg
   - loopt er al een run, dan wacht een schema tot die klaar is
@@ -286,7 +292,7 @@ HELP = {
   --test-days N            testgroep zoveel dagen eerder [standaard: 2]
   --test-to UU:MM          zo laat mag die nog beginnen [standaard: 06:00]
   --approve on|off         pas verder na jouw akkoord [standaard: off]
-  --hosts  --reboot  --snapshot  --backup  --auto-rollback  --extras
+  --hosts  --reboot  --snapshot  --backup  --auto-rollback  --extras  --apps
                            ook on of off
   --ahead on|off           de dag ervoor een mail met wat er in de weg staat
                            [standaard: on]
@@ -310,6 +316,64 @@ HELP = {
   backup-first             altijd eerst een nieuwe backup
   group-xyz                zelfde group-tag: nooit tegelijk
   - dns01 en dns02 gaan ook zonder tag nooit tegelijk
+""",
+    "apps": """APPS (--extras apps)
+  - apps uit een script van community-scripts.org: met hun eigen updater, zonder
+    vragen, precies zoals het commando 'update' in die machine
+  - ook Pi-hole, AdGuard Home, ioBroker, OctoPrint, Pterodactyl en UniFi
+  - 'all' neemt apps niet mee; samen mag wel: --extras all,apps
+  - check laat altijd zien welke apps een nieuwere versie hebben
+ Zo blijft het veilig
+  1  altijd eerst een eigen snapshot, of een backup als dat niet kan
+  2  daarna moeten versie, diensten, poorten en webpagina kloppen
+  3  mislukt het? Terug, de oorzaak wegnemen en nog één keer
+  4  mislukt het weer? Terug, en de planning laat die versie een week met rust
+  - te weinig geheugen of processor: de container krijgt tijdelijk meer
+ Wordt niet gedaan
+  - apps die iets willen vragen, of waarvan de maker zegt: met de hand
+  - apps op een machine buiten Proxmox, want daar is geen vangnet
+""",
+    "systemen": """SYSTEMEN
+ Bijwerken
+  Debian, Ubuntu en familie, Alpine, Windows, Home Assistant OS
+  Fedora, Red Hat, Rocky, AlmaLinux, CentOS Stream, Oracle, Amazon Linux
+  Arch Linux
+  FreeBSD, ook het systeem zelf; een nieuwe hoofdversie niet
+ Firewalls: pfSense en OPNsense
+  - altijd gecontroleerd, alleen bijgewerkt met de instelling firewalls
+  - met de updater van de maker, en nooit zonder snapshot of backup
+  - herstart als dat bij de update hoort, en kijkt daarna of alles klaar is
+ Alleen gemeld
+  openSUSE, SLES, Gentoo, NixOS, VyOS en appliances met een eigen interface
+""",
+    "buiten": """MACHINES BUITEN PROXMOX (via SSH)
+ Zet in nightshift.toml:
+    [external]
+    vps = "root@203.0.113.5"
+    nas = "beheer@nas.lan:2222 canary"
+  - de naam kies je zelf, achter het adres mogen dezelfde tags als in Proxmox
+  - deze node moet er met een sleutel in kunnen: ssh-copy-id root@203.0.113.5
+  - een andere gebruiker dan root heeft sudo zonder wachtwoord nodig
+  - alleen Linux en FreeBSD
+  - er is geen snapshot of backup mogelijk; met --with-backup worden ze
+    overgeslagen
+  - kiezen met: vps, ext:vps of external; ze horen ook bij all en linux
+""",
+    "hoofdversie": """NIEUWE HOOFDVERSIE (upgrade MACHINE...)
+  Debian 11 naar 12, en 12 naar 13
+  - alleen met de hand, en je noemt elke machine zelf
+ Zo gaat het
+  1  eerst uitrekenen of het past, zonder iets te veranderen
+  2  een snapshot, of een backup als dat niet kan
+  3  bijwerken binnen de oude versie, dan de repo's om, dan de upgrade
+  4  herstarten en nakijken: diensten, poorten en netwerk
+  - gaat er iets mis, dan komt de snapshot vanzelf terug
+  - repo's van anderen gaan mee als zij de nieuwe versie hebben
+  - eigen instellingen blijven, de nieuwe standaard komt ernaast te staan
+  - de snapshot blijft staan: nightshift rollback ID
+ Dit houdt het tegen
+  vastgezette pakketten, een kapotte apt, te weinig ruimte, of een Proxmox die
+  de nieuwe Debian nog niet in een container kan starten
 """,
     "docker": """DOCKER (--extras docker)
   - check laat altijd zien welke containers een nieuwere versie hebben
@@ -511,6 +575,7 @@ SHORT_HELP = ("commando's", "doel", "voorbeelden")
 HELP_FOR = {    # command or topic -> parts of the help
     **dict.fromkeys(("run", "check", "repair"), ("doel", "opties", "tags", "voorbeelden", "scherm")),
     "reboot": ("doel", "herstarten", "tags", "voorbeelden"),
+    "upgrade": ("hoofdversie",), "apps": ("apps",), "extras": ("docker", "apps"), "systems": ("systemen",), "external": ("buiten",),
     "remove": ("doel", "verwijderen", "tags", "voorbeelden"), "agent": ("doel", "agent"), "hosts": ("hosts",),
     "power": ("commando's", "doel"), "changes": ("doel",),
     "list": ("doel", "overig"), "software": ("verwijderen",),
@@ -536,8 +601,9 @@ SETTINGS = {
     "autoremove": "ongebruikte pakketten opruimen",
     "reboot": "never, of if-needed (hosts nooit)",
     "start_stopped": "uitgezette guests ook bijwerken",
+    "check_stopped": "een controle zet uitgezette guests even aan",
     "auto_rollback": "bij problemen terug naar de nieuwe snapshot",
-    "extras": "docker, snap en/of flatpak",
+    "extras": "docker, snap, flatpak en/of apps",
     "fix_packages": "kapotte apt, dpkg of apk repareren",
     "fix_conflicts": "conflict tussen pakketten oplossen",
     "fix_windows": "kapotte Windows Update repareren",
@@ -558,6 +624,7 @@ SETTINGS = {
     "hold": "deze software nooit vanzelf bijwerken",
     "ensure": "deze software moet overal staan",
     "ensure_install": "en installeren als die ontbreekt",
+    "firewalls": "pfSense en OPNsense bijwerken en herstarten",
     "before": "opdracht voor een update (Linux)",
     "after": "opdracht na een update (Linux)",
     "windows_source": "microsoft, of wsus als je die gebruikt",
@@ -566,6 +633,7 @@ SETTINGS = {
     "notify_when": "run, problems (ook na check), of all",
     "mail": "versturen, zie: help mail",
     "pause": "rust: planning doet dan alleen controles",
+    "external": "machines buiten Proxmox, via SSH",
     "ssh": "SSH-adres voor Linux-VM's zonder guest agent",
     "wait_users": "niet herstarten zolang er iemand werkt",
     "wait_users_max": "zo lang wachten, dan een volgende keer",
@@ -596,6 +664,7 @@ DEFAULTS = {
     "autoremove": True,
     "reboot": "never",            # never | if-needed (hosts never)
     "start_stopped": False,
+    "check_stopped": False,       # a check then switches them on for a moment, a few at a time
     "auto_rollback": False,
     "extras": [],                 # "docker", "snap" and/or "flatpak"
     "fix_packages": True,         # these seven off = report only
@@ -618,6 +687,7 @@ DEFAULTS = {
     "hold": [],
     "ensure": [],
     "ensure_install": False,
+    "firewalls": False,           # pfSense and OPNsense: always looked at, only updated with this, behind a snapshot or backup, and they restart
     "before": "",
     "after": "",
     "windows_source": "microsoft",  # microsoft | wsus = as configured in Windows
@@ -626,6 +696,7 @@ DEFAULTS = {
     "notify_when": "run",         # run | problems | all
     "mail": {},                   # how mail goes out, see MAIL
     "pause": "",                  # 2026-12-24..2027-01-02: the schedule then only checks
+    "external": {},               # machines that are not in Proxmox: web1 = "root@10.0.0.9", with a port and tags if you like
     "ssh": {},                    # VMs without a guest agent: "120" = "root@10.0.0.5"
     "proxmox_roles": True,        # rights from Proxmox also apply in the web interface
     "look_for_new": True,         # once a day, at GitHub; placing it is up to you
@@ -638,7 +709,7 @@ DEFAULTS = {
 
 
 # Skipped although someone may expect it to happen: belongs in the message, or it stays that way for months
-STUCK = re.compile(r"geen vangnet|geen verse backup|guest agent (reageert|staat)|(Windows )?moet eerst herstarten|node .*is offline|vergrendeld door|"
+STUCK = re.compile(r"geen vangnet|niet bereikbaar via SSH|geen verse backup|guest agent (reageert|staat)|(Windows )?moet eerst herstarten|node .*is offline|vergrendeld door|"
                    r"cluster heeft geen quorum|de guest agent in deze VM|status is|wacht op de testgroep: |teruggezet op ")
 
 
@@ -778,7 +849,7 @@ def load_config(instead=None):
                 raise Usage(f"{path}: onbekende instelling '{k}'")
             if type(v) is not type(DEFAULTS[k]):
                 raise Usage(f"{path}: '{k}' heeft het verkeerde type")
-            if k in ("machines", "ssh"):        # per machine: the node adds to the cluster
+            if k in ("machines", "ssh", "external"):        # per machine: the node adds to the cluster
                 v = {**cfg[k], **{m: {**cfg[k].get(m, {}), **x} if isinstance(x, dict) and isinstance(cfg[k].get(m, {}), dict) else x for m, x in v.items()}}
             cfg[k] = v
     check_config(cfg)
@@ -794,6 +865,12 @@ def own_addresses():
     except (OSError, ValueError, AttributeError):
         pass
     return out | {f"{x}.local" for x in out}
+
+
+def outside(text):
+    """(user@address, address, port, tags) of a machine that is not in Proxmox, or None if it is not right. Never something ssh could read as an option."""
+    m = re.fullmatch(r"((?:[A-Za-z0-9_][\w.-]*@)?)(\[[0-9A-Fa-f:]+\]|[A-Za-z0-9][\w.-]*)(?::(\d{1,5}))?((?: +[a-z0-9_][a-z0-9_.+-]*)*)", text, re.A) if isinstance(text, str) else None
+    return (m[1] + m[2].strip("[]"), m[2].strip("[]"), m[3] or "", m[4].split()) if m and (not m[3] or 0 < int(m[3]) < 65536) else None
 
 
 def check_config(cfg):
@@ -812,15 +889,15 @@ def check_config(cfg):
         raise Usage("windows_source moet microsoft of wsus zijn")
     if cfg["notify_when"] not in ("run", "problems", "all"):
         raise Usage("notify_when moet run, problems of all zijn")
-    wrong = [str(x) for x in cfg["extras"] if x not in EXTRAS]
-    if wrong:
-        raise Usage(f"onbekende extra '{wrong[0]}', kies uit: {', '.join(EXTRAS)} of all")
     for where, c in [("", cfg), *((f"[machines.{k}]: ", v) for k, v in cfg["machines"].items())]:
-        if where and (not isinstance(c, dict) or not where[10:-3].isdigit()):
+        if where and (not isinstance(c, dict) or not (where[10:-3].isdigit() or where[10:-3].startswith("ext:"))):
             raise Usage(f"{where[:-2]} klopt niet, gebruik het nummer van een machine")
         for k, v in c.items():
             if where and (k not in OWN or type(v) is not type(DEFAULTS[k])):
                 raise Usage(f"{where}'{k}' {'heeft het verkeerde type' if k in OWN else 'kan niet per machine'}")
+        wrong = [str(x) for x in c.get("extras", []) if x not in (*EXTRAS, APPS)]
+        if wrong:
+            raise Usage(f"{where}onbekende extra '{wrong[0]}', kies uit: {', '.join((*EXTRAS, APPS))} of all")
         for k in SOFT_LISTS:
             check_names(k, c.get(k, []), where)
         both = {*c.get("remove", [])} & {*c.get("ensure", [])}
@@ -855,6 +932,12 @@ def check_config(cfg):
         host = dest.rpartition("@")[2].strip("[]").lower()
         if host in own_addresses() or host.startswith(("127.", "::ffff:")) or re.fullmatch(r"\d+|[0:]+1?|0x[0-9a-f.x]+", host):
             raise Usage(f"[ssh]: {dest} is een Proxmox-host, geen guest")
+    for name, dest in cfg["external"].items():
+        if not re.fullmatch(r"[A-Za-z0-9][\w.-]{0,62}", name) or name.isdigit() or not outside(dest):
+            raise Usage(f"[external]: gebruik naam = \"gebruiker@adres\", dit klopt niet: {name} = {dest}")
+        host = outside(dest)[1].lower()
+        if host in own_addresses() or host.startswith(("127.", "::ffff:")) or re.fullmatch(r"\d+|[0:]+1?|0x[0-9a-f.x]+", host):
+            raise Usage(f"[external]: {name} is een Proxmox-host, die staat er al bij")
     if re.search(r"[\x00-\x1f\x7f]", cfg["notify"]):
         raise Usage("notify bevat een vreemd teken")
     cmk_check(cfg["checkmk"])
@@ -950,11 +1033,16 @@ MONTHS = ("januari", "februari", "maart", "april", "mei", "juni", "juli", "augus
           "november", "december")
 
 
+DEBIAN_NEXT = {"bullseye": 12, "bookworm": 13}      # what 'nightshift upgrade' can do, and where it leads
+
+
 def end_of_life(d, host=False, now=None):
     """Message when this system no longer gets security updates, or will stop getting them within half a year."""
     ver, kind = d.get("ver", ""), d.get("kind", "")
     alpine = re.match(r"3\.(\d+)\.\d+$", ver) if d.get("family") == "alpine" else None
-    if kind:
+    if re.fullmatch(r"20\d\d-\d\d-\d\d", d.get("end", "")):       # Fedora, Rocky and AlmaLinux say it themselves
+        end = d["end"]
+    elif kind:
         end = EOL_WIN.get(kind, {}).get(ver)
         if not end and kind in ("client", "enterprise") and ver.isdigit() and int(ver) <= 19045:
             end = "2025-10-14"
@@ -1155,6 +1243,25 @@ def lent_cds():
         return {}
 
 
+def noted(name):
+    """A small file in which something is remembered between runs."""
+    try:
+        d = json.loads((LOGDIR / name).read_text())
+        return {k: v for k, v in d.items() if isinstance(v, dict)}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def app_notes():
+    """{number: {app: {"v": version, "t": time, "why": what went wrong}}}"""
+    return noted("apps.json")
+
+
+def lent_power():
+    """{number: {"memory": what it was, "cores": what it was}}: containers that have more for as long as an app is built."""
+    return noted("geleend.json")
+
+
 def parse_conf(text):
     """Guest config: (current settings, snapshot names)."""
     conf, snaps, main = {}, [], True
@@ -1191,6 +1298,7 @@ class Target:
     ha = None           # HomeAssistant, if that runs on it
     win = False         # True as soon as it is certain that Windows runs on it
     win_file = ""
+    fw = False          # pfSense or OPNsense: never without a safety net
 
     def agent(self, *args, timeout=None):
         if self.ha:         # no agent runs there
@@ -1344,6 +1452,41 @@ class Guest(Target):
         return Result(int(d.get("exitcode", 1)), d.get("out-data", ""), d.get("err-data", ""))
 
 
+class Outside(Guest):
+    """A Linux machine that is not in Proxmox: only reachable over SSH, and without a safety net."""
+    kind, tool, os, id, template, used, conf, snaps, status, agent_on = "ext", None, "linux", None, False, 0, {}, [], "running", False
+
+    def __init__(self, cluster, name, text):
+        self.cluster, self.name, self.key = cluster, name, f"ext:{name}"
+        self.to, _, self.port, self.marks = outside(text)
+        self.conf, self.snaps = {}, []
+        self.node = Node("", local=True)        # a place of its own, so it takes no turn away from the machines of a node
+
+    ssh = property(lambda self: self.to)
+    tags = property(lambda self: self.marks)
+
+    def reload(self):
+        return True
+
+    def exec(self, argv, data=None, timeout=60):
+        sudo = [] if self.to.startswith("root@") or "@" not in self.to else ["sudo", "-n"]
+        return self.node.run(["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "StrictHostKeyChecking=accept-new",
+                              *(["-p", self.port] if self.port else []), self.to, shlex.join([*sudo, *argv])], data, timeout)
+
+    def refresh_status(self):
+        r = self.exec(["sh", "-c", "exit 0"], timeout=30)
+        if r.rc == 0:
+            return self.status
+        if "Permission denied" in r.err + r.out:
+            raise Skip(f"niet bereikbaar via SSH: de sleutel wordt niet geaccepteerd. Zet hem erop met ssh-copy-id, zie: nightshift help external")
+        if "sudo" in r.err + r.out:
+            raise Skip("niet bereikbaar via SSH: deze gebruiker mag geen sudo zonder wachtwoord")
+        said = r.error          # who may only look does not get to see where it is
+        for x in sorted({self.to, self.to.rpartition("@")[2].strip("[]")}, key=len, reverse=True):
+            said = said.replace(x, self.name)
+        raise no_answer(Skip(f"niet bereikbaar via SSH: {re.sub(r'[0-9]+([.][0-9]+){3}|([0-9a-f]*:){2,}[0-9a-f]+', self.name, said)}"), r)
+
+
 class Cluster:
     def __init__(self, cfg):
         self.cfg = cfg
@@ -1353,6 +1496,7 @@ class Cluster:
         rows, self.seen_os = self.local.api("/cluster/resources", "--type", "vm"), recognised()
         self.guests = sorted((Guest(self, r) for r in rows if r.get("type") in ("lxc", "qemu")),
                              key=lambda g: g.id)
+        self.guests += [Outside(self, n, x) for n, x in sorted(cfg["external"].items())]
         Lang.names = frozenset([*self.nodes, *(g.name for g in self.guests)])
         self.backups, self.storages, self.unread, self._idx = {}, {}, {}, threading.Lock()
         self.mute, self.taken = {}, {}         # nodes that did not answer, and room for backups being made right now
@@ -1380,8 +1524,13 @@ class Cluster:
         w = "onbekend" if w == "unknown" else w
         if w in ("linux", "windows", "onbekend"):
             return [g for g in real if g.os == w]
-        if w in ("lxc", "vm"):
-            return [g for g in real if g.kind == w]
+        if w in ("lxc", "vm", "external"):
+            return [g for g in real if g.kind == w.replace("external", "ext")]
+        if w.startswith("ext:"):        # its own names, also when one of them is called host or 5
+            hit = [g for g in real if g.kind == "ext" and fnmatch.fnmatchcase(g.key.lower(), w)]
+            if not hit:
+                raise Usage(f"'{word}' niet gevonden, zie: nightshift list")
+            return hit
         if w == "host":
             return [Host(n) for n in self.nodes.values()]
         if w.startswith(("host:", "node:")):
@@ -1411,12 +1560,12 @@ class Cluster:
         drop = {t.key for w in excluded for t in self.match(w)}
         found = {}
         for w in words:
-            named = not (w.lower() in ("all", "linux", "windows", "onbekend", "unknown", "lxc", "vm")
+            named = not (w.lower() in ("all", "linux", "windows", "onbekend", "unknown", "lxc", "vm", "external")
                          or w.lower().startswith(("node:", "tag:")) or any(c in w for c in "*?["))
             for t in self.match(w):
                 if t.key not in drop and (named or "noupdate" not in t.tags):
                     found[t.key] = t
-        return sorted(found.values(), key=lambda t: (t.kind == "host", t.id or 0, t.name))
+        return sorted(found.values(), key=lambda t: (t.kind == "host", t.kind == "ext", t.id or 0, t.name))
 
     def known(self, words, say):
         """For a schedule: a machine that is gone must not hold up the rest."""
@@ -1436,7 +1585,7 @@ class Cluster:
             same = [g.key for g in self.guests if not g.template and g.name.lower() == w.lower()]
             if len(same) > 1:           # that name now exists twice: then neither of them
                 out += same
-            elif w.isdigit() or w.lower().startswith(("host:", "node:")):
+            elif w.isdigit() or w.lower().startswith(("host:", "node:", "ext:")):
                 out += self.known([w], say)
             else:
                 try:
@@ -1708,8 +1857,10 @@ class Job:
         self.tries, self.later, self.outcome = 0, 0.0, None     # no answer: attempts, next time, result so far
         self.patience = 0           # this step may be silent for this many seconds, a backup for example
         self.placed = set()         # Windows: updates from the last round
+        self.apps = ""              # apps that have a new version, as the agent reports them
         self.beat = None            # CPU time of Windows Update: shows that it is still going, even without a log
         self.group = {t for t in target.tags if t.startswith("group-")} | series(target)
+        self.extra_args = []
         self.d = {"key": target.key, "name": target.name, "node": target.node.name, "kind": target.kind,
                   "phase": "wacht", "pct": None, "result": None, "msg": "", "net": "", "btime": None, "backup": None, "warnings": [],
                   "updated": 0, "autoremoved": 0, "removed": [], "upremoved": [], "agents": [], "docker": None,
@@ -1735,6 +1886,7 @@ class Worker:
         self.cfg, self.mode, self.run = self.plan["cfg"], self.plan["mode"], self.dir.name
         self.cluster = Cluster(self.cfg)
         self.jobs = [Job(t) for t in self.cluster.select([*self.plan["targets"], *self.plan["cfg"].get("also", [])], self.plan["not"])]
+        self.lamps = threading.Semaphore(max(1, self.cfg["parallel"]))       # how many machines may be switched on at once for a check
         self.cond = threading.Condition()
         self.stop_reason = None
         self.started = time.time()
@@ -1867,6 +2019,8 @@ class Worker:
 
     def soft_args(self, job, mode, cfg):
         t = job.t
+        if mode == "apps":          # an updater of an app often updates all packages too: what is on hold stays
+            cfg = {**cfg, "remove": [], "ensure": []}
         want = {k: [soft_id(x) for x in cfg.get(k, [])] for k in SOFT_LISTS}
         args = []
         if mode == "repair" or t.kind == "host" and mode == "remove":
@@ -1925,6 +2079,9 @@ class Worker:
             self.log(job, f"lijst met wijzigingen niet bewaard: {e}")
         return d
 
+    def packs_file(self, job):
+        return self.dir / "packs" / f"{job.t.key.replace(':', '-')}.json"
+
     def packs(self, job):
         """Saves per machine what is ready and what has changed: [name, old version, new version, security]."""
         t = job.t
@@ -1937,11 +2094,14 @@ class Worker:
                 raise Fail(r.error or "onvolledig")
             ready, done = ([[*(printable(y)[:120] for y in x[2:].split("|")[:3]), x.endswith("|1")]
                             for x in lines if x.startswith(k) and x.count("|") == 3] if k in lines else None for k in ("r=", "d="))
-        f = self.dir / "packs" / f"{t.key.replace(':', '-')}.json"
+        f = self.packs_file(job)
         try:        # after a restart updating sometimes continues: then the oldest old version counts
-            was = {x[0]: x for x in json.loads(f.read_text())["done"] or []}
+            old = json.loads(f.read_text())
+            was = {x[0]: x for x in old["done"] or []}
         except (OSError, ValueError, KeyError, TypeError):
-            was = {}
+            old, was = {}, {}
+        if ready is None and done:      # the apps, after the packages: what was ready stays, without what has been done now
+            ready = [x for x in old.get("ready") or [] if x[0] not in {y[0] for y in done}]
         for x in done or []:
             if x[0] in was:
                 x[1], x[3] = was[x[0]][1], x[3] or was[x[0]][3]
@@ -2023,7 +2183,11 @@ class Worker:
                 *(f"{v}=1" for k, v in ONS.items() if cfg.get(k) and (k != "security_only" or t.kind != "host")
                   and (k != "remove_leftovers" or mode != "remove")),
                 *self.soft_args(job, mode, cfg)]
-        if mode == "update" and t.kind != "host" and not t.win and (cfg.get("before") or cfg.get("after")):
+        if APPS in cfg["extras"] and not t.win and cfg["hold"]:
+            args.append(f"appoff={','.join(cfg['hold'])}")
+        if mode == "apps":
+            args += job.extra_args
+        if mode in ("update", "apps") and t.kind != "host" and not t.win and (cfg.get("before") or cfg.get("after")):
             args += [f"{k}={base64.b64encode(cfg[v].encode()).decode()}" for k, v in (("pre", "before"), ("post", "after")) if cfg.get(v)]
             args += [f"naam={re.sub(r'[^A-Za-z0-9._-]', '', t.name)}", f"nr={t.key}"]
         job.touched = job.touched or mode != "check"
@@ -2097,7 +2261,7 @@ class Worker:
 
     # -- safety net
     def wants_net(self, g):
-        return self.cfg["snapshot"] or self.cfg["auto_rollback"] or "snapshot" in g.tags
+        return g.fw or self.cfg["snapshot"] or self.cfg["auto_rollback"] or "snapshot" in g.tags
 
     def wants_backup(self, g):
         return self.cfg["backup_first"] or "backup-first" in g.tags
@@ -2106,6 +2270,14 @@ class Worker:
         """Makes a backup or snapshot if asked. Returns the name of the snapshot, or None."""
         g, cl = job.t, self.cluster
         self.still(job)
+        if g.kind == "ext":
+            if g.fw:
+                raise Skip("geen vangnet: een firewall buiten Proxmox werk je zelf bij")
+            if self.cfg.get("with_backup"):
+                raise Skip("geen verse backup, want deze machine staat buiten Proxmox")
+            if self.wants_net(g) or self.wants_backup(g):
+                self.warn(job, "geen vangnet: deze machine staat buiten Proxmox")
+            return None
         saved = self.wants_backup(g)
         if saved:
             if dry:
@@ -2137,29 +2309,9 @@ class Worker:
         except Fail as e:
             self.log(job, str(e))
         gaps = g.not_in_backup()
-        why = cl.pool_full(g)
-        if not why:
-            kind = "lxc" if g.kind == "lxc" else "qemu"
-            try:
-                feat = g.node.api(f"/nodes/{g.node.name}/{kind}/{g.id}/feature", "--feature", "snapshot")
-                if not feat.get("hasFeature"):
-                    why = "storage of bind mount staat geen snapshot toe"
-            except Fail as e:
-                why = str(e)
-        if not why:
-            if dry:
-                self.set(job, net="snapshot")
-                return None
-            self.set(job, phase="snapshot maken")
-            job.patience = 1800
-            job.touched = True
-            snap = "pveupd-" + time.strftime("%Y%m%d-%H%M%S")
-            r = g.node.run([g.tool, "snapshot", g.key, snap, "--description", T("Gemaakt door nightshift")],
-                           timeout=1800)
-            if r.rc == 0:
-                self.set(job, net="snapshot", snapshot=snap)
-                return snap
-            why = f"snapshot mislukt: {r.error}"
+        snap, why = self.snapshot(job, dry)
+        if snap or not why:
+            return snap
         if saved:
             self.log(job, f"geen snapshot, wel een nieuwe backup: {why}")
             return None
@@ -2168,7 +2320,7 @@ class Worker:
                 self.warn(job, f"vangnet is alleen de backup, zonder {', '.join(gaps)} ({why})")
             self.set(job, net=f"backup {when(backup['ctime'])}", btime=backup["ctime"])
             return None
-        rule = self.cfg["no_safety_net"]
+        rule = "skip" if g.fw and self.cfg["no_safety_net"] == "continue" else self.cfg["no_safety_net"]
         if dry:
             self.set(job, net={"backup": "nieuwe backup", "skip": "geen", "continue": "geen"}[rule])
             self.warn(job, f"geen verse backup en geen snapshot mogelijk ({why})")
@@ -2181,6 +2333,195 @@ class Worker:
             return None
         self.vzdump(job, why)
         return None
+
+    def snapshot(self, job, dry=False):
+        """(name, "") when it worked, ("", reason) when it is not possible here. dry: only look."""
+        g = job.t
+        why = self.cluster.pool_full(g)
+        if not why:
+            kind = "lxc" if g.kind == "lxc" else "qemu"
+            try:
+                feat = g.node.api(f"/nodes/{g.node.name}/{kind}/{g.id}/feature", "--feature", "snapshot")
+                if not feat.get("hasFeature"):
+                    why = "storage of bind mount staat geen snapshot toe"
+            except Fail as e:
+                why = str(e)
+        if why:
+            return None, why
+        if dry:
+            self.set(job, net="snapshot")
+            return None, ""
+        self.set(job, phase="snapshot maken")
+        job.patience = 1800
+        job.touched = True
+        while (snap := "pveupd-" + time.strftime("%Y%m%d-%H%M%S")) == job.d.get("snapshot"):
+            time.sleep(.2)      # the packages took less than a second
+        r = g.node.run([g.tool, "snapshot", g.key, snap, "--description", T("Gemaakt door nightshift")], timeout=1800)
+        if r.rc:
+            return None, f"snapshot mislukt: {r.error}"
+        self.set(job, net="snapshot", snapshot=snap)
+        return snap, ""
+
+    # -- apps: see the part about apps in agent.sh
+    def app_list(self, job):
+        """[(name, installed, newest, processors, memory)] that may be done now. A version that went wrong gets a rest of a week."""
+        rows = [x.split("|") for x in job.apps.split(";") if x.count("|") == 4]
+        rows = [(n, a, b, int(c or 0) if (c or "0").isdigit() else 0, int(m or 0) if (m or "0").isdigit() else 0) for n, a, b, c, m in rows]
+        if not by_itself(self.plan.get("by")):
+            return rows
+        out, was = [], app_notes().get(job.t.key, {})
+        for x in rows:
+            w = was.get(x[0]) or {}
+            if w.get("v") == x[2] and time.time() - w.get("t", 0) < 6.5 * 86400:
+                if w.get("why"):
+                    self.warn(job, f"app {x[0]} wacht: versie {x[2]} ging mis op {when(w['t'])}, volgende poging na een week")
+                continue
+            out.append(x)
+        return out
+
+    def app_note(self, job, name, version, why=None):
+        """Remembers what went wrong, or forgets it (version empty)."""
+        with self.os_lock:
+            d = app_notes()
+            mine = d.setdefault(job.t.key, {})
+            mine.pop(name, None)
+            if version:
+                mine[name] = {"v": version, "t": int(time.time()), "why": (why or "")[:300]}
+            with contextlib.suppress(OSError):
+                write_atomic(LOGDIR / "apps.json", json.dumps({k: v for k, v in d.items() if v}, ensure_ascii=False))
+
+    def lend(self, job, cpu, ram):
+        """Building an app takes more than running it. A container may have that for a moment, if the node has it to spare."""
+        g = job.t
+        if g.kind != "lxc" or not (cpu or ram):
+            return
+        g.reload()
+        has_ram, has_cpu = int(g.conf.get("memory", 512)), int(g.conf.get("cores", 0))
+        args, old = [], lent_power().get(g.key) or {"memory": g.conf.get("memory"), "cores": g.conf.get("cores")}
+        if ram <= has_ram and (not has_cpu or cpu <= has_cpu):
+            return
+        spare = g.node.run(["sh", "-c", "grep MemAvailable: /proc/meminfo; echo cpus=$(nproc)"]).out
+        if ram > has_ram:
+            m = re.search(r"^MemAvailable:\s+(\d+)", spare, re.M)
+            most = has_ram + max(0, int(m[1]) // 1024 - 1024) if m else has_ram         # leave a gigabyte for the node
+            if min(ram, most) > has_ram:
+                args += ["--memory", str(min(ram, most))]
+        if has_cpu and cpu > has_cpu:
+            n = re.search(r"^cpus=(\d+)", spare, re.M)
+            if n and min(cpu, int(n[1])) > has_cpu:
+                args += ["--cores", str(min(cpu, int(n[1])))]
+        if not args:
+            return
+        with self.os_lock:      # first write down what it was: whatever happens after this, it goes back
+            write_atomic(LOGDIR / "geleend.json", json.dumps({**lent_power(), g.key: old}))
+        r = g.node.run(["pct", "set", g.key, *args], timeout=120)
+        self.log(job, f"tijdelijk meer: {' '.join(args)}" if not r.rc else f"kon tijdelijk niet meer geven: {r.error}")
+
+    def give_back(self, g, say):
+        old = lent_power().get(g.key)
+        if not old:
+            return
+        g.reload()
+        args = []
+        for k, v in old.items():
+            if g.conf.get(k) != v:
+                args += [f"--{k}", v] if v else ["--delete", k]
+        r = g.node.run(["pct", "set", g.key, *args], timeout=120) if args else None
+        if r and r.rc:
+            say(f"geheugen of processors staan nog hoger dan ze waren ({' '.join(x for x in args)}): {r.error}")
+            return
+        with self.os_lock:
+            write_atomic(LOGDIR / "geleend.json", json.dumps({k: v for k, v in lent_power().items() if k != g.key}))
+
+    def take_apps(self, job):
+        """New versions of apps, after the packages. Always behind a snapshot or a fresh backup, whatever the settings say.
+        Goes wrong? Put back, take away the cause, once more. Wrong again? Put back, say so, and leave this version alone for a week."""
+        g, cfg = job.t, self.own(job.t)
+        if self.mode != "run" or APPS not in cfg["extras"] or cfg.get("security_only") or job.d["result"] not in ("ok", "uptodate") or not job.apps:
+            return
+        todo = self.app_list(job)
+        if not todo or self.stop_reason or job.gone:
+            return
+        res, said, count, packs = job.d["result"], job.d["msg"], job.d["updated"], self.packs_file(job)
+        before = packs.read_text() if packs.exists() else None
+        self.set(job, result=None, msg="")      # not done yet, the screen has to show that too
+        first = job.d.get("snapshot")
+        try:
+            if g.kind not in ("lxc", "vm"):
+                raise Skip("deze machine staat buiten Proxmox en heeft dus geen vangnet")
+            # The one from before the packages is just as good when those changed nothing
+            snap, why = (first, "") if first and not job.d.get("changed") else self.snapshot(job)
+            if not snap:
+                self.cluster.load_backups(g.node)
+                self.vzdump(job, why)
+        except (Skip, Fail) as e:       # the packages went well, that stays so
+            self.warn(job, f"apps niet bijgewerkt, want er is geen vangnet: {e}")
+            self.set(job, result=res, msg=said)
+            return
+        cpu, ram = max(x[3] for x in todo), max(x[4] for x in todo)
+        cure, d, touched = "", {}, False
+        try:
+            for turn in (1, 2):
+                self.lend(job, cpu, ram * (2 if cure == "mem" else 1))
+                job.extra_args = [f"only={','.join(x[0] for x in todo)}", *([f"cure={cure}", f"same={int(not snap)}"] if cure else [])]
+                d = self.agent_run(job, "apps")
+                if d.get("result") != "failed":
+                    break
+                cure = d.get("appwhy") or "other"
+                self.log(job, f"poging {turn}: {d.get('msg')}")
+                # After the last try, or when trying again changes nothing: back to how it was
+                touched = touched or d.get("changed") == "1"
+                last = turn == 2 or cure in ("ask", "busy", "slow") or bool(self.stop_reason)
+                if snap and d.get("changed") == "1":
+                    self.app_back(job, snap)
+                if last:
+                    break
+        except Fail as e:       # no idea what is running there now: do not roll back on a guess
+            self.set(job, result="failed", msg=f"app bijwerken: {e}")
+            self.warn(job, f"kijk de machine na, de snapshot {snap} staat klaar" if snap else "kijk de machine na, de backup van zojuist staat klaar")
+            return
+        finally:
+            if not job.gone and not job.adrift:
+                self.follow(job)
+                self.give_back(g, lambda text: self.warn(job, text))
+        if d.get("result") == "failed":
+            name, _, ver = (d.get("appbad") or f"{todo[0][0]}|{todo[0][2]}").partition("|")
+            msg = d.get("msg", "")
+            if touched or cure in ("ask", "busy"):
+                self.app_note(job, name, ver or "?", msg)
+            if before is not None:
+                write_atomic(packs, before)
+            self.set(job, updated=count, phase="nacontrole")
+            if cure in ("ask", "busy") or not touched:      # nothing is wrong, it just cannot happen now
+                self.warn(job, msg)
+                self.set(job, result=res, msg=said)
+            elif snap:
+                self.set(job, result="rolledback", msg=f"app teruggezet, {'pakketten zijn bijgewerkt' if count else 'alles draait weer als ervoor'}: {msg}")
+            else:
+                self.warn(job, "terugzetten kan hier niet vanzelf: de backup van zojuist staat klaar")
+                self.set(job, result="failed", msg=msg)
+            return
+        for x in todo:
+            self.app_note(job, x[0], "")
+        for x in d.get("apphold", "").split(";"):
+            if "|" in x:
+                self.app_note(job, *x.split("|", 1))
+        n = int(d.get("updated", 0) or 0)
+        if first and snap and first != snap:
+            self.warn(job, f"twee snapshots: {first} van voor de pakketten en {snap} van voor de apps. Helemaal terug: nightshift rollback {g.key} --to {first}")
+        if not n:
+            self.set(job, result=res, msg=said, updated=count)
+            return
+        what = d.get("msg", "")
+        self.set(job, result="ok", updated=count + n, apps=n, msg=what if res == "uptodate" else f"{said}, {what}")
+
+    def app_back(self, job, snap):
+        self.set(job, phase="terugdraaien")
+        job.patience = 1800
+        do_rollback(job.t, snap)
+        self.set(job, phase="wacht op de machine")
+        self.wait_ready(job.t, 240)
+        job.t.install_agent()
 
     def backup_anyway(self, job):
         """There is nothing to update, but a backup was explicitly requested."""
@@ -2287,14 +2628,38 @@ class Worker:
                    else "apt install qemu-guest-agent")
             raise Skip(f"guest agent staat uit. {what}{'Anders in' if what else 'In'} de VM: {how}. "
                        f"Op {g.node.name}: qm set {g.id} --agent 1, daarna de VM uit en aan")
+        self.guest_on(job)
+
+    def look_inside(self, job):
+        """A check of a machine that is off: on for a moment and off again. Few at a time, and only when the node has the memory for it."""
+        g = job.t
+        self.set(job, phase="wacht op zijn beurt")
+        job.patience = 4 * 3600
+        with self.lamps:
+            self.still(job)
+            if self.stop_reason:
+                raise Skip("staat uit")
+            m = re.search(r"^MemAvailable:\s+(\d+)", g.node.run(["sh", "-c", "grep MemAvailable: /proc/meminfo; echo cpus=$(nproc)"]).out, re.M)
+            need = int(re.match(r"\d+", g.conf.get("memory", "512"))[0]) if g.kind == "vm" else 256        # a container only takes what it uses
+            if m and int(m[1]) // 1024 - 1024 < need:
+                raise Skip("staat uit, en de host heeft nu te weinig vrij geheugen om hem even aan te zetten")
+            job.patience = 0
+            self.guest_on(job, True)
+
+    def guest_on(self, job, look=False):
+        g = job.t
         booted = False
         if g.refresh_status() != "running":
-            if not self.cfg["start_stopped"] or self.mode in ("check", "reboot"):
+            if not self.cfg["check_stopped" if self.mode == "check" else "start_stopped"] or self.mode == "reboot" or g.status != "stopped":
                 raise Skip("staat uit" if g.status == "stopped" else f"status is {g.status}")
+            if self.mode == "check" and not look:
+                return self.look_inside(job)
             self.set(job, phase="starten")
             job.touched = True
+            self.woken(g.key, True)
             r = g.node.run([g.tool, "start", g.key], timeout=300)
             if r.rc != 0:
+                self.woken(g.key, False)
                 raise Fail(f"starten mislukt: {r.error}")
             booted = True
             self.set(job, booted=True)
@@ -2304,6 +2669,7 @@ class Worker:
             self.guest_running(job)
         finally:
             if booted and (job.gone or job.adrift):
+                self.woken(g.key, False)
                 self.warn(job, "blijft aan staan, want er kan nog een update lopen")
             elif booted:
                 self.set(job, phase="weer uitzetten")
@@ -2312,8 +2678,36 @@ class Worker:
                 job.patience = wait + 60
                 self.follow(job)
                 r = g.node.run([g.tool, "shutdown", g.key, "--timeout", str(wait)], timeout=wait + 60)
+                self.woken(g.key, False)
                 if r.rc != 0:
                     self.warn(job, f"kon niet weer worden uitgezet: {r.error}")
+
+    def woken(self, key, on):
+        """Remembers which machines are on for this run only, so that a next run can turn them off when this one is broken off."""
+        with self.os_lock:
+            d = {k: v for k, v in noted("gewekt.json").items() if k != key}
+            write_atomic(LOGDIR / "gewekt.json", json.dumps({**d, key: {"at": time.time(), "run": self.dir.name}} if on else d))
+
+    def back_to_sleep(self):
+        """What an earlier run turned on only to look at it, and never turned off again. Not if somebody turned it on again since."""
+        for key, d in noted("gewekt.json").items():
+            g = next((g for g in self.cluster.guests if g.key == key), None)
+            if d.get("run") == self.dir.name or (g and not g.node.online):
+                continue
+            if g and g.conf.get("lock"):
+                continue        # a next time
+            if not g or g.refresh_status() != "running":
+                self.woken(key, False)
+                continue
+            up = (g.node.api(f"/nodes/{g.node.name}/{'lxc' if g.kind == 'lxc' else 'qemu'}/{g.id}/status/current") or {}).get("uptime", 0)
+            if abs(time.time() - float(up) - float(d.get("at") or 0)) > 180:
+                self.woken(key, False)
+                continue
+            if "state=running" in g.agent("poll", "0").out:     # an update goes on in there: a next time
+                continue
+            r = g.node.run([g.tool, "shutdown", g.key, "--timeout", "180"], timeout=240)
+            self.woken(key, False)
+            self.log(None, f"{g.name}: weer uitgezet, stond nog aan van een run die is afgebroken" if r.rc == 0 else f"{g.name}: uitzetten mislukt: {r.error}")
 
     def arrange_agent(self, job):
         """Gets the guest agent of a VM working and then looks right away at what is ready in that machine."""
@@ -2412,6 +2806,8 @@ class Worker:
             self.return_cd(job)
             osid = info.get("id", "")
             self.set(job, sys=short_os(info.get("pretty-name")))
+            if self.mode == "upgrade" and osid not in ("debian", ""):
+                raise Skip(f"{info.get('pretty-name') or osid} kan hiermee niet naar een nieuwe hoofdversie, dat kan met Debian 11 en 12")
             if osid == "mswindows":
                 g.win = True
                 self.recognise(g, "windows")
@@ -2422,9 +2818,9 @@ class Worker:
                 g.ha = HomeAssistant(self, job)
                 g.ha.run()
                 return
-            if osid in ("freebsd", "vyos"):
+            if osid == "vyos":
                 raise Skip(f"{info.get('pretty-name') or osid} werkt zichzelf bij via de eigen interface")
-            if osid in NOT_APT:
+            if osid in NOT_YET:
                 raise Skip(f"{info.get('pretty-name') or osid} wordt nog niet ondersteund")
         g.install_agent()
         r = g.agent("probe")
@@ -2436,9 +2832,18 @@ class Worker:
         self.set(job, sys=short_os(d.get("appliance") or d.get("pretty")) or job.d["sys"])
         if d.get("appliance"):
             raise Skip(f"{d['appliance']} werk je bij via de eigen interface")
-        if d.get("family") not in ("debian", "alpine"):
+        if d.get("family") == "firewall":
+            g.fw = True
+            if self.mode in ("run", "repair") and not self.own(g).get("firewalls"):
+                raise Skip(f"{d.get('pretty')} werkt zichzelf bij via de eigen interface, of zet de instelling firewalls aan")
+            if self.mode == "remove":
+                raise Skip("niet aangeraakt, want dit is een firewall")
+        if d.get("family") not in FAMILIES:
             raise Skip(f"{d.get('pretty') or d.get('os') or 'dit systeem'} wordt nog niet ondersteund")
 
+        if self.mode == "upgrade":
+            self.upgrade(job, d)
+            return
         if self.mode == "reboot":
             self.reboot_only(job)
             return
@@ -2453,11 +2858,13 @@ class Worker:
         if self.mode == "run" and (self.wants_net(g) or self.wants_backup(g)):
             # First see whether there is anything to do: saves a needless snapshot or backup
             c = self.agent_run(job, "check")
-            busy = [c.get(k, "0") for k in ("inst", "autorem", "broken", "ent", "extra", "unknown", "agents",
-                                              "need", "svc", "prune")]
+            only = str(int(c.get("extra", 0)) - int(c.get("apn", 0)))       # apps have a safety net of their own
+            busy = [only, *(c.get(k, "0") for k in ("inst", "autorem", "broken", "ent", "unknown", "agents", "need", "svc", "prune"))]
             if c.get("result") == "ok" and not any(x not in ("0", "") for x in busy) and not (c.get("reboot") == "1" and self.may_reboot(job)):
                 self.age(job)
                 self.set(job, result="uptodate", msg=self.backup_anyway(job), reboot=c.get("reboot") == "1")
+                job.apps = c.get("appr", "")
+                self.take_apps(job)
                 return
             with job.lock:
                 job.d["warnings"].clear()
@@ -2465,6 +2872,7 @@ class Worker:
         if self.cfg["auto_rollback"] and not snap:
             self.warn(job, "vanzelf terugdraaien kan hier niet, er is geen snapshot")
         self.undo_if_bad(job, snap, self.update(job))
+        self.take_apps(job)
         self.trim(job)
 
     def age(self, job):
@@ -2507,6 +2915,7 @@ class Worker:
         job.placed = set(d.get("doneids", "").split())
         if "left" in d:
             self.set(job, left=0)
+        job.apps = d.get("appr", "")
         self.set(job, updated=job.d["updated"] + int(d.get("updated", 0)),
                  autoremoved=int(d.get("autoremoved", 0)), reboot=d.get("reboot") == "1",
                  removed=d.get("removed", "").split(), upremoved=d.get("upremoved", "").split(),
@@ -2514,11 +2923,91 @@ class Worker:
                  changed=job.d.get("changed") or d.get("changed") == "1", docker=self.docker(d) or job.d["docker"])
         # An update that Windows refuses does not hold up the restart for the ones that did work
         only = d.get("only") == "1" and not self.cfg["auto_rollback"]
-        if (res in ("ok", "uptodate") or only) and job.d["reboot"] and self.may_reboot(job):
+        must = d.get("mustboot") == "1"      # a firewall is only half updated until then
+        if (res in ("ok", "uptodate") or only) and job.d["reboot"] and (must or self.may_reboot(job)):
+            if must:
+                return self.reboot(job) or self.firewall_done(job) or res, d.get("msg", ""), True
             if self.in_use(job):
                 return res if only else "ok", f"{d['msg']}, {job.d['hold']}" if d.get("msg") else job.d["hold"], False
             return self.reboot(job) or res, d.get("msg", ""), True
         return res, d.get("msg", ""), False
+
+    def routes(self, g):
+        """Does this machine have a way out? None when there is no way to tell."""
+        r = g.exec(["sh", "-c", "command -v ip >/dev/null && { ip -4 route show default; ip -6 route show default; echo eof; }"], timeout=30)
+        return "default" in r.out if r.rc == 0 and "eof" in r.out else None
+
+    def upgrade(self, job, d):
+        """Debian to the next major version. First calculated without touching anything, then behind a snapshot or backup, and only good after a restart."""
+        g, ver = job.t, d.get("ver", "")
+        new = DEBIAN_NEXT.get(ver) if d.get("os") == "debian" else None
+        if not new:
+            raise Skip(f"{d.get('pretty') or 'dit systeem'} kan hiermee niet naar een nieuwe hoofdversie, dat kan met Debian 11 en 12")
+        if g.kind not in ("lxc", "vm"):
+            raise Skip("alleen mogelijk met een snapshot of backup van Proxmox als vangnet")
+        if g.kind == "lxc":     # an older Proxmox refuses to start a container it does not know
+            r = g.node.run(["sh", "-c", "cat /usr/share/perl5/PVE/LXC/Setup/Debian.pm"], timeout=30)
+            m = re.search(r"unsupported debian version.*?<=\s*(\d+)", r.out, re.S)
+            if m and int(m[1]) < new:
+                raise Skip(f"Proxmox op {g.node.name} kan een container met Debian {new} nog niet starten, werk eerst de host bij")
+        c = self.agent_run(job, "uplook")
+        if c.get("result") != "ok":
+            raise Skip(f"kan nu niet naar Debian {new}: {c.get('msg')}")
+        with job.lock:
+            job.d["warnings"].clear()
+        snap, why = self.snapshot(job)
+        if not snap:
+            self.cluster.load_backups(g.node)
+            self.vzdump(job, why)
+        way = self.routes(g)
+        try:
+            d = self.agent_run(job, "upgrade")
+        except Fail as e:       # it may still be busy: never go back on a guess
+            self.set(job, result="failed", msg=str(e), changed=False)
+            self.warn(job, f"kijk de machine na, de snapshot {snap} staat klaar" if snap else "kijk de machine na, de backup van zojuist staat klaar")
+            return
+        res, said = d.get("result", "failed"), d.get("msg", "")
+        self.set(job, updated=int(d.get("updated", 0)), upremoved=d.get("upremoved", "").split(), changed=d.get("changed") == "1")
+        if res == "ok":
+            said = f"van Debian {new - 1} naar {new}, {d.get('updated')} pakketten"
+            self.set(job, sys=f"Debian {new}")
+            try:
+                res = self.reboot(job) or res
+                if way and self.routes(g) is False:
+                    self.warn(job, "na de upgrade is er geen netwerk meer")
+                    res = "unhealthy"
+            except Fail as e:
+                res, said = "failed", f"komt na de upgrade niet meer goed op: {e}"
+        self.set(job, result=res, msg=said)
+        if res in ("failed", "unhealthy") and snap and job.d["changed"] and not job.gone:
+            why = said if res == "failed" else "; ".join(job.d["warnings"][-2:]) or said
+            self.app_back(job, snap)
+            self.set(job, result="rolledback", msg=f"teruggezet, alles draait weer als ervoor: {why}", updated=0, reboot=False, sys=f"Debian {new - 1}")
+            with contextlib.suppress(OSError, ValueError):
+                f = self.packs_file(job)
+                write_atomic(f, json.dumps({**json.loads(f.read_text()), "done": []}, separators=(",", ":"), ensure_ascii=False))
+        elif res in ("failed", "unhealthy") and not snap:
+            self.warn(job, f"terugzetten kan hier niet vanzelf, wel met: nightshift rollback {g.key} --from-backup")
+        elif snap:
+            self.warn(job, f"kijk de machine na. Toch terug? nightshift rollback {g.key}")
+
+    def firewall_done(self, job):
+        """pfSense installs the second half while it starts: only good once it says itself that nothing is left."""
+        end = time.time() + (1200 if POLL >= 1 else 3)
+        self.set(job, phase="nacontrole")
+        job.patience = 1500
+        while True:
+            try:
+                d = self.agent_run(job, "check")
+                if d.get("result") == "ok" and d.get("inst") == "0":
+                    return None
+                why = d.get("msg", "")
+            except Fail as e:
+                why = str(e)
+            if time.time() >= end:
+                self.warn(job, f"na de herstart is de firewall nog niet klaar: {why}")
+                return "unhealthy"
+            time.sleep(min(30, POLL * 15))
 
     def may_reboot(self, job):
         return self.cfg["reboot"] == "if-needed" and self.mode != "remove" and job.t.kind != "host"
@@ -2676,7 +3165,7 @@ class Worker:
         def ask():
             if t.win:
                 return t.agent("reboot")
-            return t.exec(["sh", "-c", "(sleep 2; systemctl reboot || reboot) >/dev/null 2>&1 </dev/null &"])
+            return t.exec(["sh", "-c", "(sleep 2; systemctl reboot || { [ \"$(uname)\" = FreeBSD ] && shutdown -r now; } || reboot) >/dev/null 2>&1 </dev/null &"])
         if t.ha:
             t.ha.reboot()
         else:
@@ -2696,7 +3185,7 @@ class Worker:
             if not now and time.time() > nudge and t.kind != "host":
                 nudge = time.time() + 60
                 self.follow(job)
-                if t.node.run([t.tool, "status", t.key]).out.split()[-1:] == ["stopped"]:
+                if t.tool and t.node.run([t.tool, "status", t.key]).out.split()[-1:] == ["stopped"]:
                     self.log(job, "machine is uit gebleven, aanzetten")
                     t.node.run([t.tool, "start", t.key], timeout=300)
             if now and now == old and time.time() > again and not t.ha:     # still simply running: the command was lost on the way
@@ -2748,7 +3237,7 @@ class Worker:
         self.age(job)
         num = lambda k: int(d[k]) if d.get(k, "").isdigit() else 0
         self.set(job, result="failed" if d.get("result") == "failed" else ("ok" if inst or agents else "uptodate"),
-                 agents=agents, docker=self.docker(d),
+                 agents=agents, docker=self.docker(d), apps=num("apn"),
                  msg=d.get("msg", ""), updated=inst, sec=num("sec"), later=num("later"), left=num("left"), reboot=d.get("reboot") == "1",
                  removed=d.get("removed", "").split(), upremoved=d.get("upremoved", "").split())
 
@@ -2878,7 +3367,7 @@ class Worker:
 
         def judge(job):
             bad = [j for j in self.jobs if j.d["result"] in ("failed", "unhealthy", "rolledback")]
-            if self.mode in ("run", "reboot", "remove") and job in bad:
+            if self.mode in ("run", "reboot", "remove", "upgrade") and job in bad:
                 if canary:
                     self.stop_reason = self.stop_reason or f"canary {job.t.name} ging mis"
                 elif job.t.kind == "host":
@@ -2962,6 +3451,10 @@ class Worker:
             last = [j for j in guests if "last" in j.t.tags and j not in canary]
             rest = [j for j in guests if j not in canary and j not in last]
             n = self.cfg["parallel"]
+            for g in [g for g in self.cluster.guests if g.key in lent_power() and g.node.online]:       # from a run that was broken off
+                self.give_back(g, lambda s, g=g: self.log(None, f"{g.name}: {s}"))
+            with contextlib.suppress(Fail, Skip, OSError, ValueError):
+                self.back_to_sleep()
             if self.mode == "check":
                 self.phase(guests + hosts, self.cfg["parallel_check"])
             else:
@@ -2988,7 +3481,7 @@ class Worker:
             except OSError as e:        # the message still has to go out
                 self.log(None, f"status bewaren mislukt: {e}")
         bad = any(j["result"] in ("failed", "unhealthy", "rolledback") or self.mode != "check" and stuck(j) for j in st["jobs"])
-        if not self.plan.get("round") and {"run": self.mode in ("run", "reboot", "remove"), "problems": bad, "all": True}[self.cfg.get("notify_when", "run")]:
+        if not self.plan.get("round") and {"run": self.mode in ("run", "reboot", "remove", "upgrade"), "problems": bad, "all": True}[self.cfg.get("notify_when", "run")]:
             try:
                 notify(self.cfg["notify"], st)
             except Exception as e:
@@ -3058,6 +3551,11 @@ NOTES = [(re.compile(p), short, title, detail) for p, short, title, detail in (
     (r"^repo niet bereikbaar: (.*)", "repo onbereikbaar", "Repo niet bereikbaar", "{1}"),
     (r"enterprise-repo", "enterprise-repo", "Proxmox enterprise-repo", "{0}"),
     (r"^repository (\S+) (.*bestaat niet meer.*)", "repo bestaat niet meer", "Repository die niet meer bestaat", "{1} {2}"),
+    (r"^app (\S+) wacht: de schijf", "{1}: schijf te vol", "App niet bijgewerkt: schijf voor meer dan 80% vol", "{1}"),
+    (r"^app (\S+): de updater is niet op te halen", "{1}: geen updater", "Updater van de app is niet op te halen", "{1}"),
+    (r"^apps niet bijgewerkt, want[^:]*: (.*)", "apps zonder vangnet", "Apps niet bijgewerkt, want er is geen vangnet", "{1}"),
+    (r"^app (\S+) niet bijgewerkt: (.*)", "{1} niet bijgewerkt", "App niet bijgewerkt", "{1}: {2}"),
+    (r"^geen vangnet: deze machine staat buiten", "zonder vangnet", "Zonder vangnet bijgewerkt, want buiten Proxmox", ""),
     (r"^op hold gezet: (.*)", "pakketten op hold", "Pakketten op hold, worden niet bijgewerkt", "{1}"),
     (r"^(\d+) pakket\(ten\) nog niet bijgewerkt[^:]*: (.*)", "{1} pakketten wachten",
      "Pakketten tegengehouden of gefaseerd, komen later", "{1}: {2}"),
@@ -3078,15 +3576,23 @@ NOTES = [(re.compile(p), short, title, detail) for p, short, title, detail in (
     (r"^nieuwe standaardconfig[^:]*: (.*)", "nieuwe config", "Nieuwe standaardconfig om te vergelijken", "{1}"),
     (r"^ook aanwezig.*--extras (.*)", "{1} gaat niet mee", "Gaat niet mee zonder --extras", "{1}"),
     (r"^(?:Docker|docker|met 'docker run')", "Docker", "Docker", "{0}"),
+    (r"^nieuwe hoofdversie, kijk[^:]*: (.*)", "nieuwe hoofdversie", "App kreeg een nieuwe hoofdversie, kijk hem even na", "{1}"),
+    (r"^app (\S+) staat nog op (.*?): .*versie (.*?) over", "", "Deze versie slaat de updater van de app zelf over", "{1} {3}"),
+    (r"^app (\S+) gaat niet vanzelf: die", "{1} zelf bijwerken", "App werk je bij via de eigen interface", "{1}"),
+    (r"^app (\S+) gaat niet vanzelf: de", "{1} zelf bijwerken", "Updater van de app stelt vragen: geef zelf 'update' in de machine", "{1}"),
+    (r"^app (\S+) heeft een nieuwe hoofdversie \((.*?)\)", "{1} {2} beschikbaar", "Nieuwe hoofdversie, die stap doe je met de handleiding van de maker", "{1} {2}"),
+    (r"^app (\S+) wacht: versie (.*?) ging mis op (.*?),", "{1} wacht een week", "App ging mis, volgende poging na een week", "{1} {2}, {3}"),
     (r"Proxmox-helper-script", "app zelf bijwerken",
      "App zelf bijwerken: geef 'update' in de container (Proxmox-helper-script)", ""))]
 INFO = next(i for i, x in enumerate(NOTES) if x[0].pattern.startswith("^vastgezet"))   # from here on: no action needed
 SKIPS = [(re.compile(p), short, title, detail) for p, short, title, detail in (
     (r"^staat uit$", "staat uit", "Staat uit", ""),
+    (r"^staat uit, en de host", "staat uit, te weinig geheugen", "Staat uit, en te weinig geheugen om hem even aan te zetten", ""),
+    (r"^niet bereikbaar via SSH: (.*)", "niet bereikbaar", "Niet bereikbaar via SSH", "{1}"),
     (r"^guest agent staat uit", "guest agent uit", "Guest agent staat uit", ""),
     (r"^guest agent reageert niet", "guest agent reageert niet", "Guest agent reageert niet", ""),
     (r"^(.*) werkt zichzelf bij", "werkt zichzelf bij", "Werkt zichzelf bij, via de eigen interface", "{1}"),
-    (r"^(.*) wordt nog niet ondersteund", "niet ondersteund", "Niet ondersteund (wel: Debian, Ubuntu, Alpine, Home Assistant en Windows)", "{1}"),
+    (r"^(.*) wordt nog niet ondersteund", "niet ondersteund", "Niet ondersteund (zie: nightshift help systems)", "{1}"),
     (r"^wacht op de testgroep", "{0}", "Wacht op de testgroep", "{0}"),
     (r"^Home Assistant kent geen aparte", "alleen beveiliging", "Home Assistant gaat niet mee met alleen beveiliging", ""),
     (r"^Home Assistant kun je alleen", "kan hier niet", "Home Assistant: alleen controleren, bijwerken en herstarten", ""),
@@ -3116,7 +3622,7 @@ def bar(pct, size=10):
 
 
 def job_id(j):
-    return "host" if j["kind"] == "host" else j["key"]
+    return {"host": "host", "ext": "ext"}.get(j["kind"], j["key"])
 
 
 def explain(text, table):
@@ -3145,7 +3651,7 @@ def verdict(j, mode):
     if j["result"] in ("ok", "uptodate"):
         ok = j["result"] == "ok"
         m = re.match(r"\d{1,6}", j["msg"])
-        n = int(m[0]) if m else 0
+        n = (int(m[0]) if m else 0) + (j.get("apps") or 0)
         if mode == "check" and ok and not pending(j, mode):
             text = LOOK["uptodate"][2]
         elif mode == "check" and ok:
@@ -3427,7 +3933,7 @@ def screen(st, width, height, top=None, order=None):
 
 
 def label(j):
-    return f"host {j['name']}" if j["kind"] == "host" else f"{j['key']} {j['name']}"
+    return f"{job_id(j)} {j['name']}"
 
 
 def grid(names, width, indent):
@@ -3729,6 +4235,8 @@ def run_parser(mode):
     if mode == "agent":
         p.add_argument("--restart", action="store_true")
         return p
+    if mode == "upgrade":
+        return p
     if mode == "reboot":
         p.add_argument("--always", action="store_true")
         p.add_argument("--also", nargs="+", action="extend", default=[])
@@ -3736,8 +4244,7 @@ def run_parser(mode):
     p.add_argument("--snapshot", action="store_true", default=None)
     p.add_argument("--backup", dest="backup_first", action="store_true", default=None)
     p.add_argument("--backup-always", action="store_true")
-    if mode != "check":
-        p.add_argument("--start-stopped", action="store_true", default=None)
+    p.add_argument("--start-stopped", action="store_true", default=None)
     if mode == "remove":
         p.add_argument("--containers", nargs="+", action="extend", default=[])
         return p
@@ -3770,13 +4277,18 @@ def cmd_run(mode, argv, proof=False):
     if what:
         a.remove = what
     if not a.targets and a.no:
-        groups = {"all", "linux", "windows", "onbekend", "unknown", "lxc", "vm", "host"}
+        groups = {"all", "linux", "windows", "onbekend", "unknown", "lxc", "vm", "external", "host"}
         if mode != "reboot" or getattr(a, "always", False) or (len(a.no) > 1 and any(
                 x.lower() in groups or x.lower().startswith(("node:", "tag:", "host:")) or re.search(r"[*?\[]", x) for x in a.no)):
             raise Usage("alles achter --not wordt uitgesloten, er is niets gedaan. Zet het doel ervoor, bijvoorbeeld: "
                         f"nightshift {mode} {(what + ' ') if what else ''}all --not 105 106")
         a.targets = ["all"]
     also = [x for part in getattr(a, "also", []) for x in part.split(",") if x]
+    if mode == "upgrade":       # never by accident, never at night
+        if by == "planning":
+            raise Usage("een nieuwe hoofdversie gaat niet via de planning, alleen met de hand")
+        if any(not re.fullmatch(r"[\w.-]+", x) or x.lower() in ("all", "linux", "windows", "onbekend", "unknown", "lxc", "vm", "external", "host") for x in a.targets):
+            raise Usage("noem de machines zelf, bijvoorbeeld: nightshift upgrade 103 webserver")
     if not a.targets and not also:
         raise Usage(f"geen doel opgegeven, er is niets gedaan. Bijvoorbeeld: nightshift {mode} 103, "
                     f"nightshift {mode} lxc of nightshift {mode} all")
@@ -3789,7 +4301,7 @@ def cmd_run(mode, argv, proof=False):
     for k in ("parallel", "max_failures", "backup_max_age", "no_safety_net", "start_stopped", "auto_rollback",
               "windows_source", "snapshot", "backup_first"):
         if getattr(a, k, None) is not None:
-            cfg[k] = getattr(a, k)
+            cfg["check_stopped" if k == "start_stopped" and mode == "check" else k] = getattr(a, k)
     if a.parallel is not None:
         cfg["parallel_check"] = a.parallel
     if a.until and not re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", a.until):
@@ -3816,7 +4328,9 @@ def cmd_run(mode, argv, proof=False):
     for k, every in (("extras", EXTRAS), ("remove", cfg["remove"])):
         if getattr(a, k, None) is not None:
             names = [x for x in getattr(a, k).lower().split(",") if x]
-            cfg[k] = list(every) if "all" in names else [] if names == ["none"] else names
+            cfg[k] = list(dict.fromkeys([*every, *(x for x in names if x != "all")])) if "all" in names else [] if names == ["none"] else names
+            if k == "extras":
+                forced[k] = cfg[k]
             if k == "remove":
                 if "all" in names and not every and by != "planning":
                     raise Usage("er is nog geen software gekozen om te verwijderen. Kies die op de pagina Software, "
@@ -3853,6 +4367,8 @@ def cmd_run(mode, argv, proof=False):
             raise Usage("geen van de machines in dit schema bestaat nog")
     jobs = cluster.select([*a.targets, *also], no)
     cfg["also"] = [t.key for t in cluster.select(also, no)]
+    if mode == "upgrade" and any(t.kind == "host" for t in jobs):
+        raise Usage("dit gaat niet bij Proxmox-hosts")
     if mode == "agent":
         jobs = [t for t in jobs if t.kind == "vm"]
         a.targets = [t.key for t in jobs]
@@ -3891,7 +4407,7 @@ def cmd_run(mode, argv, proof=False):
         title = " ".join([mode, *([what] if what else []), *a.targets] + (["--also", ",".join(also)] if also else []) + (["--not", ",".join(no)] if no else []))
         (d / "plan.json").write_text(json.dumps(
             {"cfg": cfg, "named": [] if os.environ.get("PVU_GROUP") else [w if w.isdigit() else t.key for w in [*a.targets, *also] for t in jobs
-                                   if w.lower() in (t.key, t.name.lower())], "mode": mode, "targets": a.targets, "not": no, "title": title,
+                                   if w.lower() in (t.key.lower(), t.name.lower())], "mode": mode, "targets": a.targets, "not": no, "title": title,
              "argv": argv, "caught": bool(only), "by": by, "ends": ends, "label": os.environ.get("PVU_LABEL"), "round": os.environ.get("PVU_ROUND"), "task": os.environ.get("PVU_TASK")}))
         with (d / "worker.log").open("w") as log:
             w = subprocess.Popen([sys.executable, os.path.abspath(__file__), "_worker", str(d)],
@@ -3924,7 +4440,7 @@ def cmd_backups(argv):
     """Internal: find the newest backup of every machine, without looking inside the machines."""
     os.nice(10)
     cl, was, out = Cluster(load_config()), known_backups(), {}
-    for g in cl.guests:
+    for g in (g for g in cl.guests if g.kind != "ext"):
         old = was.get(g.key)
         if g.template:
             continue
@@ -4046,6 +4562,11 @@ def force_stop(cluster, own, d):
         write_atomic(d / "state.json", json.dumps(st))
     ClusterLock.release()
     print("Het script is gestopt.")
+    on = [j for j in left if j.get("booted")] if st and st["mode"] == "check" else []
+    if on:
+        print("Alleen voor deze controle aangezet, de volgende run zet ze weer uit:")
+        for j in on:
+            print(Said(f"  {job_id(j)} {j['name']}"))
     if left and st["mode"] != "check":
         print("Hier was het nog mee bezig. Zet deze machines niet uit en kijk ze straks na:")
         for j in left:
@@ -4096,6 +4617,8 @@ def cmd_list(argv):
     def info(g):
         if not g.node.online:
             return "node offline", None
+        if g.kind == "ext":
+            return "ja" if g.exec(["true"], timeout=15).rc == 0 else "ssh faalt", None
         if g.status != "running":
             reach = "uit"
         elif g.kind == "lxc":
@@ -4121,10 +4644,10 @@ def cmd_list(argv):
             rows = ordered(list(rows), lambda x: {
                 "naam": x[0].name.lower(), "node": x[0].node.name.lower(), "soort": x[0].kind, "os": x[0].os,
                 "status": x[0].status, "bereikbaar": x[1][0], "backup": x[1][1],
-                "tags": " ".join(x[0].tags) or None}.get(col or "id", x[0].id), reverse)
+                "tags": " ".join(x[0].tags) or None}.get(col or "id", x[0].id or 10 ** 9), reverse)
         for g, (reach, ts) in rows:
-            b = "?" if ts is None else when(ts) if ts else "geen"
-            print(Said(f"{g.id:<6}{cut(g.name, 21)} {cut(g.node.name, 10)} {g.kind:<7}{T(g.os):<10}{g.status:<10}"
+            b = "-" if g.kind == "ext" else "?" if ts is None else when(ts) if ts else "geen"
+            print(Said(f"{g.id or 'ext':<6}{cut(g.name, 21)} {cut(g.node.name, 10)} {g.kind:<7}{T(g.os):<10}{g.status:<10}"
                        + paint(f"{T(reach):<13}", {"ja": "green", "uit": "dim"}.get(reach, "yellow"), on)
                        + paint(f"{T(b):<13}", "red" if b == "geen" else "dim", on) + " ".join(g.tags)))
     for h in (n for n in cl.nodes.values() if not n.online):
@@ -4142,7 +4665,7 @@ def cmd_rollback(argv):
     cfg = load_config()
     cl = Cluster(cfg)
     hits = cl.match(a.guest)
-    if len(hits) != 1 or hits[0].kind == "host" or not (a.guest.isdigit() or hits[0].name.lower() == a.guest.lower()):
+    if len(hits) != 1 or hits[0].kind in ("host", "ext") or not (a.guest.isdigit() or hits[0].name.lower() == a.guest.lower()):
         raise Usage("rollback werkt met precies één guest: geef het ID of de naam")
     g = hits[0]
     if a.release:
@@ -4388,7 +4911,7 @@ def main():
         return {"_gate": cmd_gate, "_httpd": cmd_httpd, "_do": cmd_do, "_cert": cmd_cert}[cmd](rest)
     commands = {
         "run": lambda: cmd_run("run", rest), "check": lambda: cmd_run("check", rest),
-        "repair": lambda: cmd_run("repair", rest), "reboot": lambda: cmd_run("reboot", rest),
+        "upgrade": lambda: cmd_run("upgrade", rest), "repair": lambda: cmd_run("repair", rest), "reboot": lambda: cmd_run("reboot", rest),
         "software": lambda: cmd_software(rest),
         "remove": lambda: cmd_run("remove", rest), "agent": lambda: cmd_run("agent", rest), "list": lambda: cmd_list(rest),
         "watch": lambda: cmd_watch(rest), "stop": lambda: cmd_watch(rest, stop=True),

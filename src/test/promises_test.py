@@ -53,7 +53,7 @@ def b_mail():
     s=C("tel"); s.g(101,"a",state={"up":[],"reboot":1}); os.makedirs(s.d+"/guests/101/var/run"); open(s.d+"/guests/101/var/run/reboot-required","w").close(); s.g(102,"b",state={"up":[]}); s.g(103,"c",status="stopped"); s.pu("check","all"); MSG.clear(); s.pu("reboot","all"); s.out+=str(MSG); s.t("only count what really restarted",len(MSG)==1 and "1 machine herstart" in MSG[0])
 def b_cli():
     s=C("cli"); s.g(101,"a"); os.makedirs(s.d+"/etc/systemd/system")
-    for a in(("check","101","--start-stopped"),("repair","101","--security-only"),("repair","101","--extras","docker"),("repair","101","--remove","salt")): s.pu(*a); s.t("refused: "+" ".join(a),s.rc==2)
+    for a in(("check","101","--preview"),("repair","101","--security-only"),("repair","101","--extras","docker"),("repair","101","--remove","salt")): s.pu(*a); s.t("refused: "+" ".join(a),s.rc==2)
     e=dict(s.env(),PATH=H+"/ibin:"+s.env()["PATH"]); q=lambda *a: (lambda p:(setattr(s,"out",p.stdout+p.stderr),setattr(s,"rc",p.returncode)))(subprocess.run([sys.executable,PU,"timer",*a],env=e,capture_output=True,text=True))
     q("06:00","check","all"); q("03:00","run","all"); q(); s.t("adding a schedule leaves the check in place","06:00" in s.out and "03:00" in s.out); q("04:00","run","all"); q(); s.t("same task: new time","04:00" in s.out and "03:00" not in s.out and "06:00" in s.out)
     for a in(("05:00","run","all","--until","25:00"),("05:00","run","all","--extras","onzin"),("05:00","run","bestaatniet")): q(*a); s.t("mistake reported right away: "+" ".join(a),s.rc==2)

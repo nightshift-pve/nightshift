@@ -15,7 +15,7 @@ unset LANGUAGE
 
 D=$R/var/lib/pve-update
 W=$D/work
-ALPINE=""
+ALPINE="" PM=""
 APTO="-y -q -o DPkg::Lock::Timeout=300 -o Acquire::Retries=3 -o Dpkg::Use-Pty=0 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
 LISTO=""
 LOCKWAIT=${PVU_LOCKWAIT:-10}
@@ -29,6 +29,9 @@ PROTECT='^(proxmox-ve|pve-manager|pve-cluster|qemu-server|pve-container|proxmox-
 STAY='^(proxmox-.*|pve-.*|qemu-server|openssh(-(server|client|sftp-server).*)?|dropbear|systemd.*|init|udev|openrc|busybox|musl|libc6|dpkg|apt|apk-tools|alpine-.*|bash|dash|coreutils|util-linux|kmod|lvm2|mdadm|cryptsetup.*|zfsutils-linux|ifupdown.*|network-manager|networkmanager|netplan.*|isc-dhcp-client|dhcpcd.*|iproute2|sudo|doas|qemu-guest-agent|cloud-init|linux-(image|lts|virt|base|modules|generic).*|grub.*|syslinux|initramfs-tools.*|(default-mysql|mysql|mysql-community|mariadb|percona-server)(-server.*)?|postgresql([0-9-].*)?|mongodb.*|redis(-server)?|valkey.*|docker(-ce|-engine|[.]io)?|containerd([.]io)?)$'
 
 have() { command -v "$1" >/dev/null 2>&1; }
+# FreeBSD only has base64 since version 14
+b64e() { if have base64; then base64 | tr -d '\n'; else openssl base64 -A; fi; }
+b64d() { if have base64; then base64 -d; else openssl base64 -d -A; fi; }
 
 # ---------- status ----------
 set_s() {
@@ -46,6 +49,7 @@ warn() {
 phase() { rm -f "$W/prog"; set_s phase "$1"; log "=== $1"; }
 changed() { set_s changed 1; }
 finish() {
+  up_undo
   after_cmd "$1"
   pk_done
   hold_off
@@ -69,6 +73,7 @@ oom_count() { # how often a program was stopped here because memory ran out
 # ---------- what changes: package|old version|new version|security ----------
 pk_vers() { # name version
   if is_alpine; then apk info -v 2>/dev/null | sed -nE 's/^(.+)-([0-9][^-]*(-r[0-9]+)?)$/\1 \2/p'
+  elif is_rp; then rp_vers
   else dpkg-query -W -f='${db:Status-Abbrev}|${Package} ${Version}\n' 2>/dev/null | sed -n 's/^.i[^|]*|//p'; fi | sort -u
 }
 pk_ready() { # from the latest simulation, without what is held -> $W/pkr
@@ -96,6 +101,7 @@ pk_done() { # compares with the versions from before the update -> $W/pkd
 oom_hit() { [ -s "$W/oom" ] && [ "$(oom_count)" -gt "$(cat "$W/oom")" ]; }
 on_exit() {
   [ -n "$FINISHED" ] && return
+  up_undo
   after_cmd failed
   pk_done
   hold_off
@@ -116,7 +122,7 @@ samen() { printf '%s\n' "$1" | awk '{for(i=1;i<=NF;i++) printf "%s%s",$i,(i<NF-1
 
 # ---------- own command before and after an update ----------
 own_cmd() { # code in base64
-  if ! printf '%s' "$1" | base64 -d >"$W/eigen.sh" 2>/dev/null; then     # usually a full disk: then it was not carried out
+  if ! printf '%s' "$1" | b64d >"$W/eigen.sh" 2>/dev/null; then     # usually a full disk: then it was not carried out
     log "de eigen opdracht kon niet worden klaargezet"
     return 1
   fi
@@ -153,7 +159,7 @@ locked_run() {
     "$@" 3>"$W/prog"; rc=$?
     tail -c +$((pos + 1)) "$W/log" >"$W/out"
     if [ $rc -ne 0 ] &&
-      grep -qE 'Could not get lock|Unable to lock|Unable to acquire|locked by another process' "$W/out"; then
+      grep -qE 'Could not get lock|Unable to lock|Unable to acquire|locked by another process|unable to lock database|Cannot get (a|an) (read|exclusive|advisory) lock' "$W/out"; then
       tries=$((tries + 1))
       [ $(($(date +%s) - lock0)) -lt "$LOCKMAX" ] ||
         finish failed "pakketbeheer is al $((LOCKMAX / 60)) minuten bezet door een ander proces, niets veranderd door Nightshift"
@@ -212,6 +218,8 @@ hold_off() {
 hold_list() { # -> $W/hold: what is held and is installed here too
   : >"$W/hold"
   [ -n "$HOLD" ] && printf '%s\n' "$HOLD" | tr , '\n' >"$W/hold"
+  # UniFi has its turn among the apps, behind a safety net
+  [ "$MODE" = check ] || [ "$MODE" = update ] && has_extra apps && have dpkg-query && dpkg-query -W -f='${db:Status-Abbrev}|\n' unifi 2>/dev/null | grep -q '^.i' && echo unifi >>"$W/hold"
   return 0
 }
 hold_on() {
@@ -228,7 +236,7 @@ hold_on() {
 }
 held_note() { # from the latest simulation: what an update is ready for
   [ -s "$W/hold" ] || return 0
-  h=$(awk 'FILENAME==ARGV[1]{h[$1]=1;next} /^Inst /{n=$2; sub(/:.*/,"",n); if (n in h) print n}' "$W/hold" "$W/sim" | sort -u | tr '\n' ' ')
+  h=$(awk 'FILENAME==ARGV[1]{h[$1]=1;next} /^Inst /{n=$2; sub(/:.*/,"",n); if (n in h) print n}' "$W/hold" "$W/sim" | sort -u | { if has_extra apps; then grep -vx unifi; else cat; fi; } | tr '\n' ' ')
   [ -n "$h" ] && warn "vastgezet, dus niet bijgewerkt: $h"
   return 0
 }
@@ -710,6 +718,7 @@ need_pkgs() { # after fetching the package lists
   for x in $(printf '%s\n' "$NEED" | tr , ' '); do
     # shellcheck disable=SC2086
     if is_alpine; then apk search -e "$x" 2>/dev/null | grep -q .
+    elif is_rp; then rp_plan install "$x"
     else apt-cache $LISTO policy "$x" 2>/dev/null | grep -qE '^ +Candidate: [^(]'; fi && miss="$miss$x " || gone="$gone$x "
   done
   [ -n "$gone" ] && warn "ontbreekt en staat niet in de repo's: $gone"
@@ -725,14 +734,14 @@ need_pkgs() { # after fetching the package lists
   fi
   phase "ontbrekende software installeren"
   for x in $miss; do
-    if is_alpine; then apk_sim add "$x"; else sim install "$x"; fi
+    if is_alpine; then apk_sim add "$x"; elif is_rp; then rp_plan install "$x"; else sim install "$x"; fi
     if [ "$REMV" -gt 0 ] || [ "$INST" -eq 0 ] || pulls_held; then
       warn "$x niet geinstalleerd, zie het log"
       continue
     fi
     changed
-    if is_alpine; then apk_run add "$x"; else apt_run install "$x"; fi &&
-      ADDED="$ADDED$x " || warn "$x kon niet worden geinstalleerd: $(grep -E '^(ERROR|E):' "$W/out" | head -n 1)"
+    if is_alpine; then apk_run add "$x"; elif is_rp; then rp_do install "$x"; else apt_run install "$x"; fi &&
+      ADDED="$ADDED$x " || warn "$x kon niet worden geinstalleerd: $(grep -E '^(ERROR|E|Error|error|pkg):' "$W/out" | head -n 1)"
   done
   set_s added "$ADDED"
 }
@@ -899,7 +908,8 @@ snap_health() { # suffix
       awk '{print $1}' | grep -v -e '^pve-update' -e '^nightshift' | sort -u >"$D/failed.$1"
   elif have rc-status; then rc-status --crashed 2>/dev/null | awk 'NF{print $1}' | sort -u >"$D/failed.$1"
   else : >"$D/failed.$1"; fi
-  if have ss || have netstat; then      # busybox only has netstat, with the address in the same column
+  if [ "$PM" = pkg ] && have sockstat; then sockstat -46l 2>/dev/null | awk 'NR>1{n=split($6,a,":"); if (a[n]+0>0 && a[n]+0<32768) print a[n]}' | sort -u >"$D/ports.$1"
+  elif have ss || have netstat; then      # busybox only has netstat, with the address in the same column
     { if have ss; then ss -ltn; else netstat -ltn; fi; } 2>/dev/null | awk 'NR>1{n=split($4,a,":"); if (a[n]+0>0 && a[n]+0<32768) print a[n]}' | sort -u >"$D/ports.$1"
   else : >"$D/ports.$1"; fi
 }
@@ -942,6 +952,7 @@ reboot_needed() {
     old_in_use
     return
   fi
+  if is_rp; then rp_reboot; return; fi
   [ "$ROLE" = lxc ] && return 1
   [ -e "$R/etc/kernel/proxmox-boot-pin" ] && return 1
   cur=$(uname -r); fl=$(kflavour "$cur")
@@ -1033,11 +1044,6 @@ make_room() {
     finish failed "schijf bijna vol (/var $f MB, / $r MB vrij), niets bijgewerkt"
   fi
 }
-helper_note() {
-  if [ -f "$R/usr/bin/update" ] && grep -qiE 'community-scripts|tteck|ProxmoxVE' "$R/usr/bin/update"; then
-    warn "app uit een Proxmox-helper-script: de app zelf werk je bij met het commando 'update' in deze guest"
-  fi
-}
 extra_report() {
   local_list
   if [ "$OLD" != 1 ] && left_find; then     # cleaning up is off: then do show what it would look at
@@ -1050,7 +1056,6 @@ extra_report() {
   if [ "$n" -gt 0 ]; then
     warn "$n pakket(ten) niet uit een repo, worden niet bijgewerkt: $(cut -d/ -f1 "$W/local" | head -n 8 | tr '\n' ' ')"
   fi
-  helper_note
 }
 
 # ---------- leftovers of a previous version of Linux ----------
@@ -1204,6 +1209,10 @@ loose_note() { # programs that were put there outside the package manager: only 
       dpkg -S "${p#"$R"}" >/dev/null 2>&1 || echo "${p##*/}"
     done
   } | sort -u >"$W/loose"
+  if has_extra apps && [ -s "$W/apps" ]; then      # those go by themselves
+    cut -d'|' -f1 "$W/apps" | tr 'A-Z' 'a-z' >"$W/apps.names"
+    awk 'FILENAME==ARGV[1]{a[$1]=1;next} {x=tolower($0)} !(x in a) && !(x=="adguardhome" && ("adguard" in a))' "$W/apps.names" "$W/loose" >"$W/loose.new" && mv -f "$W/loose.new" "$W/loose"
+  fi
   n=$(grep -c . "$W/loose")
   [ "$n" -gt 0 ] && warn "$n programma's buiten het pakketbeheer, die werk je zelf bij: $(head -n 8 "$W/loose" | tr '\n' ' ')"
   return 0
@@ -1710,6 +1719,7 @@ docker_update() {
 
 extras_check() {
   dk=""
+  app_step
   for x in docker snap flatpak; do
     has_extra $x || continue
     case $x in
@@ -1728,6 +1738,7 @@ extras_check() {
   fi
   has_extra snap || { snap_ok && [ -n "$(snap_pending)" ] && hint="$hint snap"; }
   has_extra flatpak || { have flatpak && [ -n "$(fp_scopes)" ] && hint="$hint flatpak"; }
+  [ -n "$APPHINT" ] && hint="$hint apps"
   hint=$(echo $hint | tr ' ' ',')
   [ -n "$hint" ] && [ "$ROLE" != host ] && warn "ook aanwezig, maar gaat niet mee zonder --extras $hint"
   return 0
@@ -1752,6 +1763,7 @@ extras_text() {
   [ "$N_DOCKER" -gt 0 ] && printf ', %s Docker' "$N_DOCKER"
   [ "$N_SNAP" -gt 0 ] && printf ', %s snap' "$N_SNAP"
   [ "$N_FLATPAK" -gt 0 ] && printf ', %s flatpak' "$N_FLATPAK"
+  [ "$MODE" = check ] && [ "$N_APP" -gt 0 ] && if [ "$N_APP" = 1 ]; then printf ', 1 app'; else printf ', %s apps' "$N_APP"; fi
   return 0
 }
 
@@ -1768,6 +1780,459 @@ trim_disk() { # for a container the host does this itself, with pct fstrim
   [ "$TRIM" = 1 ] && [ "$ROLE" = vm ] && have fstrim || return 0
   log "vrije ruimte teruggeven aan de opslag"
   fstrim -av || log "fstrim lukt hier niet, dat is niet erg"
+}
+
+# ---------- apps: software that was put here next to the package manager ----------
+# Containers made with a script of community-scripts.org carry an updater of their own: the ct script of that app. It is read
+# first, because it tells which version is newest, how much memory a build needs and whether it can run without anyone there.
+# A few apps have a better command of their own. $W/apps: name|installed|newest|state|kind|processors|memory
+# States: new, same, look (no version to compare: once a week), pkgs (comes with the packages), self, ask, full, major, gone, off
+APPH=$R/root
+APPMAX=${PVU_APPMAX:-7200}
+TICK=1; [ "$SETTLE" = 0 ] && TICK=.1
+CSMAIN=https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main
+# Not a wget as well: what is looked up here is always on a machine that has curl, because its updater needs it
+web() { curl -fsSL --proto '=https' --connect-timeout 10 --max-time "${2:-30}" "$1" 2>/dev/null </dev/null; }
+gh_latest() { # owner/repo -> newest version, from the address GitHub sends us to: its API only answers 60 questions an hour
+  curl -fsSI --proto '=https' --connect-timeout 10 --max-time 30 -o /dev/null -w '%{redirect_url}' "https://github.com/$1/releases/latest" 2>/dev/null </dev/null |
+    sed -n 's|^https://github.com/.*/releases/tag/||p' | sed 's/%2[Ff]/\//g; s/%2[Bb]/+/g; s/%40/@/g'
+}
+gl_latest() { web "https://gitlab.com/api/v4/projects/$(printf '%s' "$1" | sed 's|/|%2F|g')/releases?per_page=1" | sed -n 's/.*"tag_name":"\([^"]*\)".*/\1/p' | head -n 1; }
+cb_latest() { web "https://codeberg.org/api/v1/repos/$1/releases/latest" | sed -n 's/.*"tag_name":"\([^"]*\)".*/\1/p' | head -n 1; }
+vnum() { printf '%s\n' "$1" | sed 's/^.*@//; s|^.*/||; s/^[^0-9]*//; s/[[:space:]]*$//'; }     # v1.2.3, n8n@1.2.3 and release/1.2.3 are 1.2.3
+clean_word() { printf '%s' "$1" | tr -cd 'A-Za-z0-9.+_~:@ -' | cut -c1-60; }
+app_row() { # name installed newest state kind [processors memory]
+  printf '%s|%s|%s|%s|%s|%s|%s\n' "$(clean_word "$1")" "$(clean_word "$2")" "$(clean_word "$3")" "$4" "$5" "$6" "$7" >>"$W/apps"
+}
+app_cmp() { # name installed newest kind [processors memory]
+  st=look; [ -n "$(vnum "$2")" ] && [ -n "$(vnum "$3")" ] && { st=new; [ "$(vnum "$2")" = "$(vnum "$3")" ] && st=same; }
+  app_row "$1" "$2" "$3" $st "$4" "$5" "$6"
+}
+
+# --- the updater of community-scripts
+cs_entry() { # sets CSN (name of the script), CSS (name of the app) and CSB (where it comes from)
+  f=$R/usr/bin/update
+  [ -f "$f" ] && grep -qiE 'community-scripts|tteck|ProxmoxVE' "$f" || return 1
+  CSN=$(sed -n 's/^export UPDATE_SCRIPT_NAME="\([A-Za-z0-9._-]*\)".*/\1/p' "$f" | head -n 1)
+  CSS=$(sed -n 's/^export SCRIPT_SLUG="\([A-Za-z0-9._-]*\)".*/\1/p' "$f" | head -n 1)
+  CSB=$(sed -n 's/^export COMMUNITY_SCRIPTS_URL="\([^"]*\)".*/\1/p' "$f" | head -n 1)
+  u=$(grep -oE 'https?://[^") ]+/ct/[A-Za-z0-9._-]+\.sh' "$f" | head -n 1)
+  [ -n "$CSN" ] || { CSN=${u##*/}; CSN=${CSN%.sh}; }
+  [ -n "$CSN" ] || CSN=$CSS
+  [ -n "$CSB" ] || CSB=${u%/ct/*}
+  case $CSB in
+    *//git.community-scripts.org/*)       # that server is gone, the same files are at GitHub
+      CSB=https://raw.githubusercontent.com/$(printf '%s' "${CSB#*//git.community-scripts.org/}" | sed -E 's,/raw/(branch|tag|commit)/,/,') ;;
+    *tteck/Proxmox* | "") CSB=$CSMAIN ;;  # the project this came from has stopped
+  esac
+  CSB=${CSB%/}
+  [ -n "$CSN" ]
+}
+cs_fetch() { # -> $W/app.sh
+  : >"$W/app.sh"
+  case $CSB in https://*) ;; *) return 1 ;; esac
+  # Scripts get another name sometimes; a container keeps the one it was made with
+  for b in "$CSB" "$CSMAIN"; do
+    for n in "$CSN" "${CSN#alpine-}" "$(printf '%s' "$CSN" | sed -E 's/-v[0-9]+$//')" "$([ "$CSN" = pbs ] && echo proxmox-backup-server)"; do
+      [ -n "$n" ] && web "$b/ct/$n.sh" >"$W/app.sh" && grep -q 'update_script' "$W/app.sh" || continue
+      CSN=$n CSB=$b
+      return 0
+    done
+  done
+  return 1
+}
+cs_body() { # only the part that updates
+  awk '/^(function +)?update_[a-z_]+ *\(\)|^function +update_/{on=1} /^start *$/{exit} on' "$W/app.sh"
+}
+cs_need() { # cpu or ram: Alpine comes first in the scripts that have both
+  sed -n "s/^ *var_$1=\"\${var_$1:-\([0-9]*\)}\".*/\1/p" "$W/app.sh" | if is_alpine; then head -n 1; else tail -n 1; fi
+}
+cs_versions() { # -> $W/app.ver: name|installed|newest, of every part the script compares
+  : >"$W/app.ver"
+  grep -oE 'check_for_(gh|gl|codeberg)_release +"?[^" ]+"? +"?[^" ]+"?( +"[^"]*")?' "$W/body" | tr -d '"' | sort -u | while read -r c n r pin; do
+    case $n$r in *'$'*) continue ;; esac
+    s=$APPH/.$(printf '%s' "$n" | tr 'A-Z' 'a-z')
+    [ -s "$s" ] || continue
+    case $pin in         # the script holds this one at a version of its own choice
+      '${'*:-*) pin="" ;;
+      '$'*) v=$(printf '%s' "$pin" | tr -d '${}'); pin=$(sed -n "s/^ *$v=\"\([^\"\$]*\)\".*/\1/p" "$W/app.sh" | tail -n 1) ;;
+      *[0-9]*) ;;
+      *) pin="" ;;
+    esac
+    if [ -z "$pin" ]; then case $c in *_gh_*) pin=$(gh_latest "$r") ;; *_gl_*) pin=$(gl_latest "$r") ;; *) pin=$(cb_latest "$r") ;; esac; fi
+    printf '%s|%s|%s\n' "$n" "$(head -n 1 "$s")" "$pin" >>"$W/app.ver"
+  done
+}
+cs_find() {
+  cs_entry || return 0
+  case $CSN in pihole | iobroker | octoprint | adguard) grep -q "|$CSN\$" "$W/apps.own" && return 0 ;; pterodactyl-*) grep -q '|ptero\|wings' "$W/apps.own" && return 0 ;; esac
+  if ! cs_fetch; then app_row "${CSS:-$CSN}" "" "" gone cs; return 0; fi
+  cs_body >"$W/body"
+  cpu=$(cs_need cpu); ram=$(cs_need ram); name=${CSS:-$CSN}
+  if grep -qiE "built-in updater|(user|web) ?interface|provide an? update|no update function|updates itself|use the .* manager|create a new container|updated? via" "$W/body" &&
+    ! grep -qE 'fetch_and_deploy|check_for_' "$W/body"; then app_row "$name" "" "" self cs; return 0; fi
+  # Without any of this the script only updates packages, and that has been done already
+  grep -vE '^ *(#|msg_|echo|header_info|check_container)' "$W/body" |
+    grep -qE 'fetch_and_deploy|check_for_|curl|wget|pip3? |npm|npx|uv |git |setup_|docker|podman|composer|cargo|steamcmd|--update|upgrade_packages|tools upgrade|clp-update|dietpi-update|[a-z]-ctl |setcap|_FORCE=|dotnet |create_backup|\.sh( |$)' ||
+    { app_row "$name" "" "" pkgs cs; return 0; }
+  # A question without an answer for when nobody is there
+  if ! grep -qE 'is_unattended|PHS_SILENT' "$W/body" && grep -qE '(^|[;&|[:space:]])read( -[a-z]+)* -[a-z]*p|whiptail|/dev/tty' "$W/body"; then app_row "$name" "" "" ask cs; return 0; fi
+  cs_versions
+  l=$(awk -F'|' -v OFS='|' 'function v(x){sub(/^.*@/,"",x); sub(/^.*\//,"",x); sub(/^[^0-9]*/,"",x); return x}
+    $3!="" && v($2)!=v($3) {print $2, $3, "new"; f=1; exit} $3!="" && one=="" {one=$2 OFS $3 OFS "same"} END{if (!f && one!="") print one}' "$W/app.ver")
+  [ -n "$l" ] || l="||look"
+  st=${l##*|}; l=${l%|*}
+  # Above 80% the updater refuses, whatever the size of the disk
+  use=$(df -P "$R/" 2>/dev/null | awk 'NR==2{print $5+0}')
+  [ "$st" != same ] && [ "${use:-0}" -gt 80 ] && st=full
+  app_row "$name" "${l%%|*}" "${l#*|}" $st cs "$cpu" "$ram"
+}
+cs_run() {
+  cs_entry && cs_fetch || { WHY=net; return 1; }
+  mkdir -p "$W/bin"; printf '#!/bin/sh\nexit 0\n' >"$W/bin/clear"; chmod 755 "$W/bin/clear"
+  # Nobody is there to answer: PHS_SILENT is how these scripts know. And they do not have to report anything about us.
+  app_exec env -u APT_LISTCHANGES_FRONTEND PATH="$W/bin:$PATH" TERM=dumb LC_ALL=C.UTF-8 PHS_SILENT=1 DIAGNOSTICS=no SCRIPT_SLUG="${CSS:-$CSN}" UPDATE_SCRIPT_NAME="$CSN" \
+    COMMUNITY_SCRIPTS_URL="$CSB" bash -c "$(cat "$W/app.sh")"
+}
+
+# --- apps with a command of their own
+adguard_bin() { for x in "$R/opt/AdGuardHome/AdGuardHome" "$R/usr/local/AdGuardHome/AdGuardHome"; do [ -x "$x" ] && { echo "$x"; return 0; }; done; return 1; }
+adguard_find() { b=$(adguard_bin) && app_cmp adguard "$("$b" --version 2>/dev/null </dev/null | grep -oE 'v[0-9]+\.[0-9][^ ,]*' | head -n 1)" "$(gh_latest AdguardTeam/AdGuardHome)" adguard; }
+adguard_run() { app_exec "$(adguard_bin)" --no-check-update --update; }
+
+pihole_find() {
+  have pihole && [ -d "$R/etc/pihole" ] || return 1
+  app_quiet pihole updatechecker
+  l=$(tmo pihole -v 2>/dev/null </dev/null | sed -nE 's/.*[Vv]ersion is (v[0-9][^ ]*) \(Latest: (v[0-9][^ )]*)\).*/\1|\2/p' | awk -F'|' 'NR==1{f=$0} $1!=$2{print; g=1; exit} END{if(!g && f!="") print f}')
+  app_cmp pihole "${l%%|*}" "${l#*|}" pihole
+}
+pihole_run() { app_exec env TERM=dumb pihole -up; }
+
+tmo() { if have timeout; then timeout "${TMO:-300}" "$@"; else "$@"; fi; }      # looking never takes this long
+ib() { if grep -qs 'allow-root' "$R/opt/iobroker/iobroker" "$R"/opt/iobroker/node_modules/iobroker.js-controller/build/*/lib/setup.js "$R/usr/bin/iobroker"; then tmo iobroker "$@" --allow-root; else tmo iobroker "$@"; fi; }
+iobroker_find() {
+  have iobroker && [ -d "$R/opt/iobroker/iobroker-data" ] || return 1
+  app_quiet ib update
+  ib update --updatable 2>/dev/null </dev/null | sed -nE 's/^ *(Adapter|Controller) +"([^"]+)" *: *([0-9][^ ,]*) *, installed +([0-9][^ ]*).*[Uu]pdat.*/\2|\4|\3/p' >"$W/ib"
+  if [ ! -s "$W/ib" ]; then v=$(ib version 2>/dev/null </dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | tail -n 1); app_row iobroker "$v" "$v" same iobroker; return 0; fi
+  while IFS='|' read -r n a b; do app_cmp "iobroker.${n#iobroker.}" "$a" "$b" iobroker; done <"$W/ib"
+}
+iobroker_run() {
+  [ -n "$APPDID_ib" ] && return 0       # one command updates every part
+  APPDID_ib=1
+  app_exec sh -c "$(ib_sh)"
+}
+ib_sh() { # the parts first, and the core only while everything stands still
+  r=""; grep -qs 'allow-root' "$R/opt/iobroker/iobroker" "$R"/opt/iobroker/node_modules/iobroker.js-controller/build/*/lib/setup.js "$R/usr/bin/iobroker" && r=" --allow-root"
+  [ "$CURE" = other ] && have curl && echo "iobroker fix$r || true"
+  # Each one by name: what is held or has to wait stays as it is
+  sed -nE 's/^iobroker[.]([A-Za-z0-9._-]+)[|].*/\1/p' "$W/todo" | grep -vx js-controller | while read -r x; do echo "iobroker upgrade $x --yes$r || exit 1"; done
+  grep -q '^iobroker[.]js-controller|' "$W/todo" && printf 'iobroker stop%s || true\niobroker upgrade self --yes%s; rc=$?\niobroker start%s\nexit $rc\n' "$r" "$r" "$r"
+}
+
+octo_pip() { for x in "$R/opt/octoprint/bin/pip" "$R/opt/octopi/oprint/bin/pip" "$R"/home/*/oprint/bin/pip "$R"/home/*/OctoPrint/venv/bin/pip "$R/root/OctoPrint/venv/bin/pip"; do [ -x "$x" ] && { echo "$x"; return 0; }; done; return 1; }
+octo_user() { # sets p and u: the owner of the folder runs it, never root. Anybody may put a file in their own home
+  p=$(octo_pip) || return 1
+  case ${p#"$R"} in
+    /home/*) x=${p#"$R/home/"}; u=$(stat -c %U "$R/home/${x%%/*}" 2>/dev/null); [ -n "$u" ] || return 1 ;;
+    *) u=$(stat -c %U "$p" 2>/dev/null) ;;
+  esac
+  [ "${u:-root}" != root ] || { u=""; return 0; }
+  have runuser
+}
+octoprint_find() {
+  octo_user || return 1
+  app_cmp octoprint "$(tmo ${u:+runuser -u "$u" --} "$p" show octoprint 2>/dev/null </dev/null | sed -n 's/^Version: *//p')" "$(web https://pypi.org/pypi/OctoPrint/json 60 | grep -oE '"version": *"[^"]+"' | tail -n 1 | cut -d'"' -f4)" octoprint
+}
+octo_busy() { # its log tells what the printer is doing
+  for x in "$R"/root/.octoprint/logs "$R"/home/*/.octoprint/logs "$R"/opt/octoprint/.octoprint/logs; do
+    l=$(cat "$x"/octoprint.log.20* "$x/octoprint.log" 2>/dev/null | grep -a 'Changing monitoring state from' | tail -n 1)
+    printf '%s' "$l" | grep -qE "to ['\"](Printing|Starting|Paus|Resuming|Cancelling|Finishing|Transferring)" && return 0
+  done
+  return 1
+}
+octoprint_run() {
+  octo_busy && { WHY=busy SAID="er wordt nog geprint"; return 1; }
+  octo_user || { SAID="de eigenaar van de map is niet te bepalen"; return 1; }
+  if [ -n "$u" ]; then app_exec runuser -u "$u" -- env HOME="$(getent passwd "$u" | cut -d: -f6)" "$p" install --disable-pip-version-check --upgrade octoprint
+  else app_exec "$p" install --disable-pip-version-check --upgrade octoprint; fi || return 1
+  for x in octoprint OctoPrint; do have systemctl && systemctl is-enabled --quiet "$x" 2>/dev/null && { systemctl restart "$x"; break; }; done
+  return 0
+}
+
+ptero_dir() { for x in /var/www/pterodactyl /opt/pterodactyl-panel /var/www/panel; do [ -f "$R$x/artisan" ] && grep -qs pterodactyl "$R$x/composer.json" && { echo "$R$x"; return 0; }; done; return 1; }
+ptero_find() {
+  d=$(ptero_dir) || return 1
+  v=$(sed -n "s/.*'version' *=> *'\([0-9][^']*\)'.*/\1/p" "$d/config/app.php" | head -n 1)
+  l=$(web https://github.com/pterodactyl/panel/releases.atom | grep -oE '/releases/tag/v[0-9][0-9.]*"' | grep -oE '[0-9][0-9.]*' | sort -Vr)
+  m=$(printf '%s\n' "$l" | grep "^${v%%.*}\." | head -n 1); [ -n "$m" ] || m=$v
+  # From one major version to the next takes their guide: unpacking one over the other leaves the panel offline
+  t=$(printf '%s\n' "$l" | head -n 1)
+  [ -n "$v" ] && [ -n "$t" ] && [ "${t%%.*}" != "${v%%.*}" ] && [ "$v" = "$m" ] && { app_row pterodactyl "$v" "$t" major ptero; return 0; }
+  app_cmp pterodactyl "$v" "$m" ptero
+}
+ptero_run() { # newest
+  d=$(ptero_dir); u=$(stat -c %U "$d/public" 2>/dev/null); g=$(stat -c %G "$d/public" 2>/dev/null)
+  app_exec env COMPOSER_ALLOW_SUPERUSER=1 sh -c 'cd "$1" && php artisan p:upgrade --no-interaction --user="$2" --group="$3" --release="$4"; rc=$?; php artisan up; exit $rc' sh "$d" "${u:-www-data}" "${g:-www-data}" "$1"
+}
+wings_find() { [ -x "$R/usr/local/bin/wings" ] && app_cmp wings "$("$R/usr/local/bin/wings" --version 2>/dev/null </dev/null | grep -oE 'v?[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)" "$(gh_latest pterodactyl/wings)" wings; }
+wings_run() { # newest
+  case $(uname -m) in x86_64) a=amd64 ;; aarch64) a=arm64 ;; *) SAID="geen versie voor deze processor"; return 1 ;; esac
+  u=https://github.com/pterodactyl/wings/releases/download/v$(vnum "$1") n=wings_linux_$a
+  web "$u/$n" 900 >"$W/$n" && web "$u/checksums.txt" >"$W/sums" || { WHY=net; SAID="niet te downloaden"; return 1; }
+  s=$(sha256sum "$W/$n" | cut -d' ' -f1)
+  grep -q "^$s  *[*]\{0,1\}$n\$" "$W/sums" || { WHY=net; SAID="download klopt niet met de controlesom"; return 1; }
+  chmod 755 "$W/$n" && "$W/$n" --version >/dev/null 2>&1 </dev/null || { SAID="de nieuwe versie start hier niet"; return 1; }
+  cp "$W/$n" "$R/usr/local/bin/.wings.new" && chmod 755 "$R/usr/local/bin/.wings.new" && mv -f "$R/usr/local/bin/.wings.new" "$R/usr/local/bin/wings" || return 1
+  have systemctl && systemctl restart wings      # the game servers themselves run on
+}
+
+# UniFi is an ordinary package, but it asks whether there is a backup and stops when nobody answers: so it waits for the safety net
+unifi_find() {
+  have dpkg-query || return 1
+  v=$(dpkg-query -W -f='${db:Status-Abbrev}|${Version}\n' unifi 2>/dev/null | sed -n 's/^.i[^|]*|//p'); [ -n "$v" ] || return 1
+  # shellcheck disable=SC2086
+  app_cmp unifi "$v" "$(apt-cache $LISTO policy unifi 2>/dev/null | sed -n 's/^ *Candidate: *//p')" unifi
+}
+unifi_run() {
+  have debconf-set-selections && echo 'unifi unifi/has_backup boolean true' | debconf-set-selections
+  sim install --only-upgrade unifi && guard 0 || { SAID="apt wil daarvoor iets verwijderen: ${BAD:-$REMV pakketten}"; return 1; }
+  apt_run install --only-upgrade unifi && healthy_dpkg
+}
+
+# WordPress with its own command line tool; without that it updates itself, or on the page
+wp() { u=$(stat -c %U "$WPD/wp-config.php" 2>/dev/null); if [ "${u:-root}" != root ] && have runuser; then tmo runuser -u "$u" -- env HOME=/tmp wp --path="$WPD" "$@"; else tmo wp --allow-root --skip-plugins --skip-themes --path="$WPD" "$@"; fi; }
+wordpress_find() {
+  have wp || return 1
+  for x in /var/www/html/wordpress /var/www/html /var/www/wordpress; do [ -f "$R$x/wp-includes/version.php" ] && { WPD=$R$x; break; }; done
+  [ -n "$WPD" ] || return 1
+  v=$(sed -n "s/^\$wp_version *= *'\([^']*\)'.*/\1/p" "$WPD/wp-includes/version.php")
+  n=$(wp core check-update --field=version 2>/dev/null </dev/null | grep -E '^[0-9.]+$' | sort -V | tail -n 1)
+  app_cmp wordpress "$v" "${n:-$v}" wordpress
+}
+wordpress_run() { TMO=$APPMAX; app_exec wp core update && app_exec wp core update-db; }
+
+# --- what they have in common
+app_quiet() { if have timeout && [ "$1" != ib ]; then timeout 300 "$@"; else "$@"; fi >/dev/null 2>&1 </dev/null; }
+app_exec() { # runs a command; what it says goes into the log while it runs, without colours. Afterwards also in $W/out
+  : >"$W/app.on"; : >"$W/app.raw"; rm -f "$W/app.rc"
+  pos=$(wc -c <"$W/log"); shown=0
+  # Through a file and not a pipe: a program that an updater leaves running in the background would hold a pipe open forever
+  {
+    case $1 in wp) "$@" ;; *) if have timeout; then timeout "$APPMAX" "$@"; else "$@"; fi ;; esac
+    echo $? >"$W/app.rc"
+  } >"$W/app.raw" 2>&1 </dev/null &
+  ap=$!
+  while [ ! -s "$W/app.rc" ] && kill -0 $ap 2>/dev/null; do sleep "$TICK"; app_say; done
+  wait $ap 2>/dev/null
+  app_say
+  rm -f "$W/app.on"
+  tail -c +$((pos + 1)) "$W/log" >"$W/out"
+  return "$(cat "$W/app.rc" 2>/dev/null || echo 1)"
+}
+app_say() { # what came in since the last time
+  size=$(wc -c <"$W/app.raw"); size=$((size))
+  [ "$size" -gt "$shown" ] || return 0
+  tail -c +$((shown + 1)) "$W/app.raw" | head -c $((size - shown)) |
+    awk '{sub(/\r+$/,""); sub(/^.*\r/,""); gsub(/\033\[[0-9;?]*[A-Za-z]/,""); gsub(/[\001-\010\013-\037]/,""); sub(/[ \t]+$/,"")} $0!="" && $0!=was {print substr($0,1,500)} {was=$0}'
+  shown=$size
+}
+app_find() { # -> $W/apps
+  : >"$W/apps"
+  [ "$ROLE" != host ] || return 0
+  for x in adguard pihole iobroker octoprint ptero wings unifi wordpress; do ${x}_find; done
+  cut -d'|' -f5 "$W/apps" | sed 's/^/|/' >"$W/apps.own"
+  if have curl; then cs_find; elif cs_entry; then app_row "${CSS:-$CSN}" "" "" gone cs; fi
+  # What is on hold in the settings stays as it is, apps too
+  if [ -n "$APPOFF" ]; then
+    printf '%s\n' "$APPOFF" | tr , '\n' >"$W/app.off"
+    awk -F'|' -v OFS='|' 'FILENAME==ARGV[1]{h[$1]=1;next} ($1 in h){$4="off"} {print}' "$W/app.off" "$W/apps" >"$W/apps.new" && mv -f "$W/apps.new" "$W/apps"
+  fi
+  return 0
+}
+app_due() { # no version to compare with: let the updater itself look once a week
+  t=$(awk -v N="$1" '$1==N{t=$2} END{print t+0}' "$D/app.last" 2>/dev/null)
+  [ $(($(date +%s) - ${t:-0})) -gt 561600 ]
+}
+app_todo() { # -> $W/todo: what a run would do; ONLY limits it
+  while IFS='|' read -r n a b st k cpu ram; do
+    case $st in new) ;; look) app_due "$n" || continue; b='?' ;; *) continue ;; esac
+    [ -n "$ONLY" ] && case ",$ONLY," in *",$n,"*) ;; *) continue ;; esac
+    printf '%s|%s|%s|%s|%s|%s\n' "$n" "$a" "$b" "$k" "$cpu" "$ram"
+  done <"$W/apps" >"$W/todo"
+}
+app_report() { # tells the run what is ready, and the reader what does not happen by itself
+  app_find; app_todo
+  N_APP=$(awk -F'|' '$3!="?"' "$W/todo" | grep -c .)
+  set_s appr "$(awk -F'|' '{printf "%s%s|%s|%s|%s|%s", (NR>1?";":""), $1, $2, $3, $5, $6}' "$W/todo" | head -c 4000)"
+  awk -F'|' '$3!="?"{print "app " $1 ": " $2 " -> " $3}' "$W/todo"
+  while IFS='|' read -r n a b st k cpu ram; do
+    case $st in
+      self) warn "app $n gaat niet vanzelf: die werk je bij via de eigen interface" ;;
+      ask) warn "app $n gaat niet vanzelf: de updater stelt vragen, geef zelf 'update' in deze machine" ;;
+      gone) warn "app $n: de updater is niet op te halen bij community-scripts" ;;
+      full) warn "app $n wacht: de schijf is voor meer dan 80% vol en dan weigert de updater, maak de schijf groter" ;;
+      major) warn "app $n heeft een nieuwe hoofdversie ($b), die stap doe je met de handleiding van de maker" ;;
+    esac
+  done <"$W/apps"
+  awk -F'|' '$3!="?"{print $1 "|" $2 "|" $3 "|0"}' "$W/todo" >>"$W/pkr"
+}
+app_step() { # during a check, and at the end of an update
+  [ "$ROLE" != host ] || return 0
+  if has_extra apps && [ "$SEC" != 1 ]; then app_report; return 0; fi
+  if cs_entry || adguard_bin >/dev/null || octo_pip >/dev/null || ptero_dir >/dev/null || have pihole || have iobroker || [ -x "$R/usr/local/bin/wings" ]; then APPHINT=1; fi
+}
+app_marks() { # every place where a version is kept: file|contents
+  for x in "$APPH"/.[a-z0-9]* "$R"/opt/*_version.txt; do
+    [ -f "$x" ] && [ "$(wc -c <"$x")" -lt 100 ] && printf '%s|%s\n' "$x" "$(head -n 1 "$x" | tr -cd 'A-Za-z0-9.+_~:@ -')"
+  done
+}
+app_web() { # which ports answer like a web page: port, one per line
+  have curl || return 0
+  head -n 12 "$D/ports.$1" 2>/dev/null | while read -r p; do
+    case $(curl -s -o /dev/null -m 5 -w '%{http_code}' "http://127.0.0.1:$p/" 2>/dev/null </dev/null) in 2?? | 3?? | 401 | 403 | 404) echo "$p" ;; esac
+  done | sort -u
+}
+app_units() { # services that run now and also start by themselves
+  if have systemctl; then
+    systemctl list-units --type=service --state=running --plain --no-legend 2>/dev/null | awk '{print $1}' | grep -vE '^(pve-update|nightshift|user@|getty|serial-getty|console-getty|container-getty|apt-|systemd-)' | while read -r u; do
+      systemctl is-enabled --quiet "$u" 2>/dev/null && echo "$u"
+    done | sort -u
+  elif have rc-status; then rc-status -a 2>/dev/null | awk '/\[ *started/{print $1}' | sort -u; fi
+}
+app_wake() { # an updater that stopped halfway leaves its service off
+  app_units >"$W/units.now"
+  comm -23 "$W/units.base" "$W/units.now" | while read -r u; do
+    log "$u draait niet meer, starten"
+    if have systemctl; then systemctl reset-failed "$u" 2>/dev/null; systemctl start "$u"; else rc-service "$u" start; fi </dev/null
+  done
+}
+app_well() { # does everything that ran before still run, and does every page still answer? Sets ILL
+  app_wake
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    snap_health now; app_units >"$W/units.now"; app_web now >"$W/web.now"
+    F=$(comm -13 "$D/failed.base" "$D/failed.now" | tr '\n' ' ')
+    P=$(comm -23 "$D/ports.base" "$D/ports.now" | tr '\n' ' ')
+    U=$(comm -23 "$W/units.base" "$W/units.now" | tr '\n' ' ')
+    H=$(comm -23 "$W/web.base" "$W/web.now" | tr '\n' ' ')
+    ILL=""
+    [ -n "$F$U" ] && ILL="service draait niet meer: $(printf '%s\n' $F $U | sort -u | tr '\n' ' ')"
+    [ -z "$ILL" ] && [ -n "$P" ] && ILL="poort luistert niet meer: $P"
+    [ -z "$ILL" ] && [ -n "$H" ] && ILL="de webpagina geeft een fout op poort $H"
+    ILL=${ILL% }
+    [ -z "$ILL" ] && return 0
+    sleep $((SETTLE * 2))
+  done
+  return 1
+}
+app_why() { # exit code -> WHY (what may help) and SAID (what it said itself)
+  o=$W/out
+  [ -s "$o" ] || : >"$o"
+  if [ -z "$SAID" ]; then
+    for x in $(find "$APPH" "$R/tmp" -maxdepth 1 -name '*.errinfo' -newer "$W/start" 2>/dev/null); do SAID=$(sed -n 's/^MESSAGE=//p' "$x" | head -n 1 | tr -d '"' ); done
+    [ -n "$SAID" ] || SAID=$(grep -iE 'error|fail|✘|✖|cannot|denied|refus' "$o" | grep -viE '^ *(at|in) ' | tail -n 1)
+    [ -n "$SAID" ] || SAID=$(tail -n 1 "$o")
+    SAID=$(printf '%s' "$SAID" | sed 's/^[^A-Za-z0-9]*//' | cut -c1-160)
+  fi
+  [ -z "$WHY" ] || return 0
+  if [ "$1" = 124 ]; then WHY=slow SAID="na $((APPMAX / 60)) minuten nog niet klaar"
+  elif [ "$1" = 75 ]; then WHY=ask SAID="deze stap vraagt om een keuze van jou"
+  elif grep -qi 'blocked by a breaking change' "$o"; then WHY=ask SAID="er is een ingrijpende wijziging, lees die eerst op community-scripts.org"
+  elif [ "$1" = 113 ]; then WHY=mem SAID="de updater wil meer geheugen of processors: $(grep -i 'Required:' "$o" | tail -n 1 | sed 's/^.*Required: *//' | cut -c1-90)"
+  elif [ "$1" = 137 ] || oom_hit || grep -qiE 'heap out of memory|cannot allocate memory|signal: 9|SIGKILL|out of memory' "$o"; then WHY=mem SAID="te weinig geheugen"
+  elif [ "$1" = 114 ] || grep -qiE 'no space left on device|ENOSPC' "$o"; then WHY=room SAID="te weinig ruimte op de schijf"
+  elif grep -qiE 'could not resolve|temporary failure in name|connection (timed out|refused|reset)|timed out|rate limit|(error|status|HTTP)[^0-9]{0,12}(403|429|5[0-9][0-9])|ETIMEDOUT|ECONNRESET|EAI_AGAIN|network' "$o"; then WHY=net
+  elif grep -qiE 'dpkg was interrupted|unmet dependencies|held broken|could not get lock|unable to locate package|dpkg: error' "$o"; then WHY=pkgs
+  else WHY=other; fi
+}
+app_cure() { # second attempt: first take away what went wrong
+  phase "repareren"
+  case $CURE in
+    room)
+      if is_alpine; then apk cache clean; elif is_apt; then apt-get clean; fi >/dev/null 2>&1
+      have journalctl && journalctl --vacuum-size=50M >/dev/null 2>&1
+      rm -rf "$APPH/.npm/_cacache" "$APPH/.cache" "$APPH/.cargo/registry" "$R/usr/local/share/.cache" ;;       # all of it is fetched again when needed
+    net) log "even wachten, het netwerk of een server gaf geen antwoord"; sleep $((LOCKWAIT * 6)) ;;
+    pkgs) if is_alpine; then apk_repair; elif is_rp; then rp_repair; else repair; refresh; fi ;;
+    mem) ;;       # the host gave this container more meanwhile
+  esac
+}
+app_main() {
+  phase "apps bekijken"
+  if [ -n "$CURE" ] && [ "$SAME" = 1 ]; then      # no snapshot went back: then the updater would think the new version is already here
+    for x in "$D"/app.marks/*; do [ -f "$x" ] && cp -p "$x" "$APPH/$(basename "$x" | sed 's/^_/./')"; done
+  fi
+  app_find; app_todo
+  if ! is_apt && [ -s "$W/hold" ] && grep -q '|cs|' "$W/todo"; then      # only apt can hold something while the script of somebody else updates everything
+    grep -v '|cs|' "$W/todo" >"$W/todo.new"; mv -f "$W/todo.new" "$W/todo"
+    warn "apps van community-scripts wachten: hun updater werkt hier ook bij wat vaststaat"
+  fi
+  again=""
+  if [ -n "$CURE" ] && [ "$SAME" = 1 ] && [ -s "$D/app.first/todo" ]; then      # how it was before the first attempt, not how that one left it
+    again=1
+    for x in units.base web.base marks.base; do cp "$D/app.first/$x" "$W/$x"; done
+    cp "$D/app.first/failed.base" "$D/app.first/ports.base" "$D/"
+  else
+    [ -s "$W/todo" ] || finish uptodate "geen nieuwe versies van apps"
+    snap_health base; app_units >"$W/units.base"; app_web base >"$W/web.base"; app_marks >"$W/marks.base"
+    rm -rf "$D/app.first"; mkdir -p "$D/app.first"
+    cp "$W/todo" "$W/units.base" "$W/web.base" "$W/marks.base" "$D/failed.base" "$D/ports.base" "$D/app.first/"
+  fi
+  touch "$W/start"
+  if [ -n "$CURE" ]; then app_cure
+  else
+    rm -rf "$D/app.marks"; mkdir -p "$D/app.marks"
+    app_marks | cut -d'|' -f1 | while read -r x; do case $x in "$APPH"/.*) cp -p "$x" "$D/app.marks/$(basename "$x" | sed 's/^\./_/')" ;; esac; done
+  fi
+  f=$(free_mb "$R/")
+  [ "${f:-9999}" -ge 300 ] || { set_s appwhy room; finish failed "te weinig ruimte voor een app ($f MB vrij), niets bijgewerkt"; }
+  N_APP=0 APPDID_ib="" DID="" HELDBACK=""; : >"$W/pkd"
+  if is_apt; then hold_on; fi      # an updater often runs a full apt upgrade itself
+  before_cmd
+  while IFS='|' read -r AN AV AB AK _; do
+    phase "app $AN bijwerken"
+    [ "$AB" = '?' ] || log "$AN: $AV -> $AB"
+    WHY="" SAID=""
+    changed
+    ${AK}_run "$AB"; rc=$?
+    if [ $rc -ne 0 ] || grep -qi 'blocked by a breaking change' "$W/out" 2>/dev/null; then
+      app_why $rc
+      app_wake
+      set_s appwhy "$WHY"; set_s appbad "$AN|$AB"
+      finish failed "app $AN niet bijgewerkt: $SAID"
+    fi
+    { grep -v "^$AN " "$D/app.last" 2>/dev/null; echo "$AN $(date +%s)"; } >"$W/last" && cp "$W/last" "$D/app.last"
+    DID="$DID$AN "
+  done <"$W/todo"
+  [ -z "$again" ] || { cp "$D/app.first/todo" "$W/todo"; DID=$(cut -d'|' -f1 "$W/todo" | tr '\n' ' '); }
+  after_cmd ok
+  phase "nacontrole"
+  if ! app_well; then
+    set_s appwhy other; set_s appbad "$(head -n 1 "$W/todo" | awk -F'|' '{print $1 "|" $3}')"
+    finish failed "app $(samen "$DID") werkt niet goed na de update: $ILL"
+  fi
+  # What really changed: the version of the app itself, or else the marks the updater keeps
+  cp "$W/todo" "$W/todo.was"; cp "$W/apps" "$W/apps.was"
+  app_find
+  app_marks >"$W/marks.now"
+  while IFS='|' read -r AN AV AB AK _; do
+    v=$(awk -F'|' -v N="$AN" '$1==N{print $2; exit}' "$W/apps")
+    case $AK in iobroker) [ -n "$v" ] || v=$AB ;; esac
+    if [ -n "$v" ] && [ "$(vnum "$v")" != "$(vnum "$AV")" ]; then printf '%s|%s|%s|0\n' "$AN" "$AV" "$v" >>"$W/pkd"
+    elif [ "$AB" != '?' ]; then HELDBACK="$HELDBACK$AN|$AB;"; warn "app $AN staat nog op $AV: de updater slaat versie $AB over"
+    else
+      x=$(awk -F'|' 'FILENAME==ARGV[1]{a[$1]=$2;next} a[$1]!=$2{print a[$1] "|" $2; exit}' "$W/marks.base" "$W/marks.now")
+      if [ -n "$x" ]; then printf '%s|%s|0\n' "$AN" "$x" >>"$W/pkd"; else log "$AN: geen nieuwe versie"; fi
+    fi
+  done <"$W/todo.was"
+  N_APP=$(grep -c . "$W/pkd")
+  awk -F'|' '{split($2,a,"."); split($3,b,"."); gsub(/[^0-9]/,"",a[1]); gsub(/[^0-9]/,"",b[1]); if (a[1]!="" && b[1]!="" && a[1]!=b[1] && length(b[1])<4) print $1 " van " $2 " naar " $3}' "$W/pkd" >"$W/big"
+  while read -r x; do warn "nieuwe hoofdversie, kijk de app even na: $x"; done <"$W/big"
+  set_s apphold "$HELDBACK"
+  set_s updated "$N_APP"
+  rm -rf "$D/app.marks" "$D/app.first"
+  [ "$N_APP" -gt 0 ] || finish uptodate "geen nieuwe versies van apps"
+  finish ok "$(samen "$(cut -d'|' -f1 "$W/pkd" | tr '\n' ' ')") bijgewerkt"
 }
 
 # ---------- Alpine: the same steps with apk ----------
@@ -1908,7 +2373,6 @@ apk_agents() {
   return 0
 }
 apk_report() {
-  helper_note
   pin=$(grep -E '[=<>~]' "$R/etc/apk/world" 2>/dev/null | tr '\n' ' ')
   [ -n "$pin" ] && warn "op hold gezet: $pin"
 }
@@ -1940,7 +2404,8 @@ apk_main() {
     prune_images
     n=$((N_DOCKER + N_SNAP + N_FLATPAK))
     [ $n -eq 0 ] && [ "$UNKNOWN" = 1 ] && set_s unknown 1
-    set_s extra $n
+    set_s extra $((n + N_APP))
+    set_s apn $N_APP
     reboot_needed && set_s reboot 1
     finish ok "$up updates$(extras_text) beschikbaar$(agents_text "te verwijderen")"
   fi
@@ -2028,11 +2493,804 @@ apk_main() {
   cf=$(find "$R/etc" -name '*.apk-new' -newer "$W/start" 2>/dev/null | head -n 8 | tr '\n' ' ')
   [ -n "$cf" ] && warn "nieuwe standaardconfig om te vergelijken: $cf"
   apk_report
+  has_extra apps && app_step
   reboot_needed && set_s reboot 1
   health_check "de update"
   if [ $((up + N_DOCKER + N_SNAP + N_FLATPAK)) -gt 0 ] || [ -n "$AGENTS$ADDED" ]; then
     finish ok "$up pakketten$(extras_text)$(added_text)$(agents_text verwijderd)"
   else finish uptodate "al bijgewerkt"; fi
+}
+
+# ---------- Fedora, Red Hat and family, Arch and FreeBSD: the same steps once more, with dnf, pacman or pkg ----------
+rp_kind() { # sets PM: dnf, pacman, pkg or nothing. Debian can have dnf installed as well, but then rpm does not know itself
+  [ -z "$PM" ] || return 0
+  PM=-
+  if [ "$(uname -s)" = FreeBSD ]; then PM=pkg
+  elif is_alpine; then :
+  elif have dnf && have rpm && rpm -q --quiet rpm 2>/dev/null; then PM=dnf
+  elif have dnf && [ -e "$R/etc/redhat-release" ]; then PM=dnf      # the database itself is broken
+  elif have pacman && [ -d "$R/var/lib/pacman/local" ]; then PM=pacman; fi
+}
+is_rp() { rp_kind; [ "$PM" != - ]; }
+is_apt() { ! is_alpine && ! is_rp; }
+dnf_() { COLUMNS=400 dnf '--setopt=*.skip_if_unavailable=True' "$@"; }
+pac_() { # shellcheck disable=SC2086
+  pacman --noconfirm --noprogressbar --color never $PACX "$@"; }
+fpkg() { ASSUME_ALWAYS_YES=yes BATCH=yes pkg "$@"; }
+rp_vers() { # name version, of everything that is installed
+  case $PM in
+    dnf) rpm -qa --qf '%{INSTALLTIME} %{NAME} %|EPOCH?{%{EPOCH}:}:{}|%{VERSION}-%{RELEASE}\n' 2>/dev/null | sort -n | awk '$2!="gpg-pubkey"{v[$2]=$3} END{for (n in v) print n, v[n]}' ;;      # several kernels: the last one
+    pacman) pacman -Q 2>/dev/null ;;
+    pkg) pkg query -a '%n %v' 2>/dev/null ;;
+  esac
+}
+# What would happen? The answer of each of the three becomes lines 'I name version' and 'R name', and from there the form guard knows
+rp_plan() { # upgrade [names] | install name | remove names
+  act=$1; shift
+  : >"$W/plan"
+  case $PM in
+    dnf)
+      case $act in upgrade) set -- $DNFX $RPX "$@" ;; esac
+      dnf_ --assumeno "$act" "$@" >"$W/sim.raw" 2>&1; rc=$?
+      awk '
+        function name(x) { sub(/[.](x86_64(_v[0-9])?|aarch64|noarch|i[3-6]86|ppc64le|s390x|armv7hl|riscv64)$/,"",x); return x }
+        function arch(x) { return x ~ /^(x86_64(_v[0-9])?|aarch64|noarch|i[3-6]86|ppc64le|s390x|armv7hl|riscv64)$/ }
+        /^(Transaction Summary|Total|Is this ok)/ {k=""}
+        /^[A-Z].*:[ ]*$/ {k=($0 ~ /^(Upgrading|Installing|Downgrading|Reinstalling)/) ? "I" : ($0 ~ /^(Removing|Obsoleting)/) ? "R" : ""; p=""; next}
+        k=="" || !/^ / {next}
+        $1=="replacing" {n=name($2); if (n!=last) print "R " n; next}
+        p!="" && arch($1) {print k " " p " " $2; last=p; p=""; next}      # a long name gets a line of its own
+        NF==1 {p=$1; next}
+        arch($2) {print k " " $1 " " $3; last=$1}' "$W/sim.raw" >"$W/plan"
+      [ -s "$W/plan" ] || [ $rc -eq 0 ] || return 1
+      # Several kernels stay next to each other: the oldest leaves when a new one comes, that is not a removal
+      awk 'NR==FNR{if ($1=="I") i[$2]=1; next} !($1=="R" && ($2 in i))' "$W/plan" "$W/plan" >"$W/plan.new" && mv -f "$W/plan.new" "$W/plan" ;;
+    pacman)
+      case $act in
+        # shellcheck disable=SC2086
+        upgrade) if [ $# = 0 ]; then set -- -Su $RPX; else set -- -S --needed "$@"; fi; f='I %n %v' ;;
+        install) set -- -S --needed "$@"; f='I %n %v' ;;
+        remove) set -- -R "$@"; f='R %n %v' ;;
+      esac
+      pac_ "$@" --print --print-format "$f" >"$W/sim.raw" 2>&1; rc=$?
+      grep -E '^[IR] [^ ]+ [^ ]+$' "$W/sim.raw" >"$W/plan"
+      [ $rc -eq 0 ] || return 1 ;;
+    pkg)
+      case $act in remove) act=delete ;; esac
+      fpkg "$act" -n "$@" >"$W/sim.raw" 2>&1
+      awk '
+        /to be (UPGRADED|INSTALLED|REINSTALLED|DOWNGRADED)/ {k="I"; next} /to be (REMOVED|DEINSTALLED)|^Deinstallation has been requested/ {k="R"; next}
+        !/^[ \t]/ {k=""; next}
+        k=="" {next}
+        {n=$1; sub(/:$/,"",n); v=$2; for(i=2;i<NF;i++) if ($i=="->") v=$(i+1); if ($1 !~ /:$/) {v=n; sub(/^.*-/,"",v); sub(/-[^-]*$/,"",n)}; print k " " n " " v}' "$W/sim.raw" >"$W/plan"
+      [ -s "$W/plan" ] || ! grep -E '^pkg(-static)?: |^Unable to|rror' "$W/sim.raw" | grep -qv 'pkg: No packages' || return 1 ;;
+  esac
+  rp_vers >"$W/pk.cur"
+  awk 'FILENAME==ARGV[1]{v[$1]=$2;next} {sub(/^0:/,"",$3)} s[$0]++{next} $1=="I"{print "Inst " $2 ($2 in v?" [" v[$2] "]":"") " (" $3 " )"} $1=="R"{print "Remv " $2}' "$W/pk.cur" "$W/plan" >"$W/sim"
+  INST=$(grep -c '^Inst ' "$W/sim")
+  REMV=$(grep -c '^Remv ' "$W/sim")
+  return 0
+}
+rp_do() { # the same, but for real
+  act=$1; shift
+  case $PM in
+    dnf) case $act in upgrade) set -- $DNFX $RPX "$@" ;; esac
+      locked_run dnf_ -y "$act" "$@" ;;
+    pacman)
+      case $act in
+        # shellcheck disable=SC2086
+        upgrade) if [ $# = 0 ]; then set -- -Su $RPX; else set -- -S --needed "$@"; fi ;;
+        install) set -- -S --needed "$@" ;;
+        remove) set -- -Rn "$@" ;;
+      esac
+      locked_run pac_ "$@" ;;
+    pkg) case $act in remove) act=delete ;; esac; locked_run fpkg "$act" -y "$@" ;;
+  esac
+}
+rp_error() { # the most telling line
+  grep -aE '^ *(Error|error|Problem|pkg|pkg-static|E): |^ *- |[Ff]ailed to |exists in filesystem|conflict' "$1" 2>/dev/null | grep -avE '^ *(error|Error):? *$|Operation aborted' | head -n 1 | sed -e 's/^ *- *//' -e 's/^ *//' | cut -c1-200
+}
+rp_busy() { cat "$R"/proc/[0-9]*/comm 2>/dev/null | grep -qxE 'pacman|yay|paru|pamac.*|packagekitd'; }
+rp_broken() { # KAP says what
+  KAP=""
+  case $PM in
+    dnf) rpm -q --quiet rpm 2>/dev/null || KAP="de database van rpm" ;;
+    pacman) if [ -e "$R/var/lib/pacman/db.lck" ] && ! rp_busy; then KAP="een slot dat is blijven staan"
+      elif ! pacman -Q >/dev/null 2>&1; then KAP="de database van pacman"; fi ;;
+    pkg) pkg -N >/dev/null 2>&1 || KAP="pkg zelf" ;;
+  esac
+  [ -n "$KAP" ]
+}
+rp_repair() {
+  rp_broken || return 0
+  if uit pkgs; then warn "$PM is kapot ($KAP), vanzelf repareren staat uit"; return 1; fi
+  log "$PM is kapot: $KAP"
+  was=$KAP
+  changed
+  case $PM in
+    dnf) rpm --rebuilddb ;;
+    pacman) rp_busy || rm -f "$R/var/lib/pacman/db.lck" ;;
+    pkg) ASSUME_ALWAYS_YES=yes pkg-static install -f pkg || ASSUME_ALWAYS_YES=yes /usr/sbin/pkg bootstrap -f ;;
+  esac
+  rp_broken && return 1
+  warn "$PM gerepareerd: $was"
+}
+rp_refresh() { # 0 = at least one repo answered
+  for try in 1 2 3; do
+    case $PM in
+      dnf) locked_run dnf_ -y makecache --refresh ;;
+      pacman) if [ "$MODE" = check ]; then      # lists of our own: fetching the real ones without updating is what breaks an Arch system
+          mkdir -p "$D/pacdb/sync"; [ -e "$D/pacdb/local" ] || ln -s "$R/var/lib/pacman/local" "$D/pacdb/local"
+          rm -f "$D/pacdb/db.lck"
+          PACX="$PACBOX --dbpath $D/pacdb --logfile /dev/null"
+        fi
+        locked_run pac_ -Sy ;;
+      pkg) locked_run fpkg update ;;
+    esac
+    rc=$?
+    if [ "$PM" = pacman ] && grep -qiE 'landlock|sandbox' "$W/out" && [ -z "$PACBOX" ]; then      # not every container allows it
+      PACBOX=--disable-sandbox PACX="$PACX --disable-sandbox"; continue
+    fi
+    [ $rc -eq 0 ] && break
+    [ "$MODE" = check ] && break
+    [ "$PM" = dnf ] && { changed; dnf_ clean metadata >/dev/null 2>&1; }
+    sleep $((LOCKWAIT / 2 * try))
+  done
+  case $PM in
+    dnf) { sed -nE "s/.*for repo(sitory)? ['\"]([^'\"]+)['\"].*/\2/p" "$W/out"; sed -n 's/^Ignoring repositories: //p' "$W/out" | tr -d ' ' | tr , '\n'; } | sort -u >"$W/repo.err"
+      n=$(dnf_ -q repolist --enabled 2>/dev/null | tail -n +2 | grep -c .)
+      [ "$n" -gt 0 ] || { warn "er staat geen enkele repo aan, bij Red Hat komen die met subscription-manager register"; return 1; } ;;
+    pacman) sed -nE "s/^error: failed (retrieving file '([^']+)[.]db'|to update ([^ ]+)).*/\2\3/p" "$W/out" | sort -u >"$W/repo.err"; n=0
+      if [ $rc -eq 0 ]; then : >"$W/repo.err"; n=1; fi ;;
+    pkg) sed -nE 's/^Unable to update repository ([^ ]+).*/\1/p' "$W/out" | sort -u >"$W/repo.err"
+      n=$(grep -cE 'repository is up to date|repository update completed|^Unable to update repository' "$W/out") ;;
+  esac
+  while IFS= read -r l; do warn "repo niet bereikbaar: $l"; done <"$W/repo.err"
+  [ "$(grep -c . "$W/repo.err")" -lt "$n" ]
+}
+rp_sec() { # -> $W/sec; 1 = this system does not say what security is
+  : >"$W/sec"
+  case $PM in
+    dnf) dnf_ -q updateinfo list --security 2>/dev/null | tr ' \t' '\n\n' | sed -nE 's/^(.+)-[^-]+-[^-]+[.](x86_64|x86_64_v2|aarch64|noarch|i[3-6]86|ppc64le|s390x)$/\1/p' | sort -u >"$W/sec.all"
+      [ -s "$W/sec.all" ] || dnf_ -q updateinfo list --all 2>/dev/null | grep -q . || return 1 ;;
+    pkg) fpkg audit -F -q 2>/dev/null | sed 's/-[^-]*$//' | sort -u >"$W/sec.all"; [ -z "$BASE" ] || echo freebsd-base >>"$W/sec.all" ;;
+    *) return 1 ;;
+  esac
+  inst_free | awk '{print $2}' | sort -u >"$W/inst"
+  grep -xFf "$W/sec.all" "$W/inst" >"$W/sec"
+  return 0
+}
+rp_upgrade_plan() { # everything there is, without what is held; NAMES says which ones when it is not everything
+  NAMES=""
+  RPX=""
+  if ! rp_plan upgrade; then
+    [ "$PM" = dnf ] && [ -z "$DNFX" ] || return 1
+    DNFX="--setopt=best=False --skip-broken"      # one package that does not fit must not hold up the rest
+    rp_plan upgrade || return 1
+    warn "niet alles past bij elkaar, dat deel wacht: $(rp_error "$W/sim.raw")"
+  fi
+  fb_plan
+  [ -s "$W/hold" ] || return 0
+  held_note
+  h=$(inst_free | grep -c .)
+  [ "$h" -lt "$INST" ] || return 0
+  case $PM in
+    dnf) RPX="--exclude=$(tr '\n' , <"$W/hold" | sed 's/,$//')" ;;
+    pacman) RPX="--ignore $(tr '\n' , <"$W/hold" | sed 's/,$//')" ;;
+    pkg) NAMES=$(inst_free | awk '{print $2}' | grep -vx freebsd-base | tr '\n' ' ')
+      if [ -z "$NAMES" ]; then INST=0 REMV=0 NAMES=-; : >"$W/sim"; fb_plan; return 0; fi ;;
+  esac
+  # shellcheck disable=SC2086
+  rp_plan upgrade $NAMES || return 1
+  fb_plan
+  pulls_held || return 0
+  warn "wacht op een vastgezet pakket: $(inst_free | awk '{print $2}' | head -n 8 | tr '\n' ' ')"
+  INST=0 REMV=0 NAMES=-; : >"$W/sim"; fb_plan
+}
+rp_only_sec() { # keeps the security updates out of the plan
+  up=$INST
+  rp_sec || { warn "dit systeem geeft niet door wat beveiliging is, daarom gaat alles mee"; return 0; }
+  nsec=$(grep -c . "$W/sec")
+  later=$((up - nsec))
+  [ "$later" -gt 0 ] || return 0
+  NAMES=$(grep -vx freebsd-base "$W/sec" | tr '\n' ' ')
+  # shellcheck disable=SC2086
+  if [ -n "$NAMES" ]; then rp_plan upgrade $NAMES || return 1; else NAMES=- INST=0 REMV=0; : >"$W/sim"; fi
+  if pulls_held; then
+    warn "wacht op een vastgezet pakket: $(inst_free | awk '{print $2}' | head -n 8 | tr '\n' ' ')"
+    NAMES=- INST=0 REMV=0; : >"$W/sim"
+  fi
+  fb_plan
+}
+
+# FreeBSD itself does not come from pkg, but from freebsd-update. New versions with packages for the system do.
+fb_fetch() { # -> BASE: the version that is ready
+  BASE=""
+  [ "$PM" = pkg ] && [ -z "$FW" ] && have freebsd-update && [ "$(sysctl -n security.jail.jailed 2>/dev/null)" != 1 ] || return 0
+  pkg info -q FreeBSD-runtime 2>/dev/null && return 0
+  case $(freebsd-version 2>/dev/null) in *-RELEASE*) ;; *) return 0 ;; esac
+  PAGER=cat freebsd-update --not-running-from-cron fetch >"$W/base.raw" 2>&1 </dev/null || warn "freebsd-update kan niet zien of er een nieuwe versie van het systeem is: $(grep -E 'rror|ailed|annot|No mirrors' "$W/base.raw" | tail -n 1)"
+  grep -E 'WARNING|rror|updating to' "$W/base.raw"
+  grep -q 'End-of-Life' "$W/base.raw" && warn "deze versie van FreeBSD krijgt binnenkort of nu al geen updates meer: ga naar een nieuwere"
+  freebsd-update updatesready >/dev/null 2>&1 || return 0
+  BASE=$(sed -nE 's/.*updating to ([^ :]+).*/\1/p' "$W/base.raw" | tail -n 1)
+  BASE=${BASE:-klaar}
+}
+fb_plan() {
+  [ -n "$BASE" ] || return 0
+  echo "Inst freebsd-base [$(freebsd-version 2>/dev/null)] ($BASE )" >>"$W/sim"
+  INST=$((INST + 1))
+}
+
+rp_drop() {
+  [ -n "$DROP" ] || return 0
+  for x in $(drop_ids); do
+    rp_vers | awk '{print $1}' | sort -u >"$W/pk.all"
+    drop_pick "$x" || continue
+    if [ "$MODE" = check ]; then AGENTS="$AGENTS$x "; continue; fi
+    phase "$x verwijderen"
+    pk=$(tr '\n' ' ' <"$W/pk")
+    # shellcheck disable=SC2086
+    if ! rp_plan remove $pk; then warn "$x niet verwijderd: $(rp_error "$W/sim.raw")"; continue; fi
+    guard 60; n=$(grep -cvxFf "$W/pk" "$W/remv")
+    if [ "$n" -gt 60 ]; then warn "$x niet verwijderd, want dan verdwijnen ook $n andere pakketten"; continue; fi
+    BAD=$(grep -vxFf "$W/pk" "$W/remv" | grep -E "$PROTECT|$STAY" | tr '\n' ' ')
+    if [ -n "$BAD" ] || [ "$REMV" -eq 0 ]; then
+      warn "$x niet verwijderd${BAD:+, want dan verdwijnt ook: $BAD}"
+      continue
+    fi
+    changed
+    [ -f "$D/ports.base" ] && snap_health voor
+    # shellcheck disable=SC2086
+    for u in $pk; do if have systemctl; then systemctl disable --now "$u"; elif have service; then service "$u" onestop; fi; done >/dev/null 2>&1
+    # shellcheck disable=SC2086
+    rp_do remove $pk
+    if rp_vers | awk '{print $1}' | grep -qxFf "$W/pk"; then
+      warn "$x kon niet worden verwijderd: $(rp_error "$W/out")"
+      continue
+    fi
+    forget_ports
+    AGENTS="$AGENTS$x "
+  done
+}
+rp_agents() {
+  rp_drop
+  AGENTS=${AGENTS% }
+  [ -n "$AGENTS" ] && set_s agents "$AGENTS"
+  return 0
+}
+rp_pins() { # what someone fixed here on purpose
+  case $PM in
+    dnf) p=$({ sed -n '/^[^#!]/p' "$R/etc/dnf/plugins/versionlock.list"; sed -nE 's/^name *= *"(.*)"/\1/p' "$R/etc/dnf/versionlock.toml"; sed -nE 's/^(exclude|excludepkgs) *= *//p' "$R/etc/dnf/dnf.conf"; } 2>/dev/null | tr '\n' ' ') ;;
+    pacman) p=$(sed -nE 's/^ *IgnorePkg *= *//p' "$R/etc/pacman.conf" 2>/dev/null | tr '\n' ' ') ;;
+    pkg) p=$(pkg lock -l 2>/dev/null | sed -n '/^Currently/d; s/-[^-]*$//p' | tr '\n' ' ') ;;
+  esac
+  [ -n "$p" ] && warn "op hold gezet: $p"
+  return 0
+}
+rp_reboot() {
+  [ "$ROLE" = lxc ] && return 1
+  case $PM in
+    dnf) n=$(rpm -q --qf '%{INSTALLTIME} %{VERSION}-%{RELEASE}.%{ARCH}\n' kernel-core 2>/dev/null | grep -E '^[0-9]' | sort -n | tail -n 1 | cut -d' ' -f2)
+      [ -n "$n" ] && [ "$n" != "$(uname -r)" ] && return 0
+      dnf_ needs-restarting -r >"$W/boot.raw" 2>&1; [ $? -eq 1 ] && grep -qiE 'reboot (is|should be) (required|.*)|Reboot is required' "$W/boot.raw" ;;
+    pacman) [ -d "$R/usr/lib/modules" ] && [ ! -d "$R/usr/lib/modules/$(uname -r)" ] ;;
+    pkg) k=$(freebsd-version -k 2>/dev/null); [ -n "$k" ] && [ "$k" != "$(uname -r)" ] ;;
+  esac
+}
+rp_first() { # keys and the package manager itself go first, otherwise the rest may not work
+  case $PM in
+    pacman) k=$(awk '/^Inst .*-keyring /{print $2}' "$W/sim" | tr '\n' ' ') ;;
+    pkg) k=$(awk '$1=="Inst" && $2=="pkg"{print $2}' "$W/sim") ;;
+    *) k="" ;;
+  esac
+  [ -n "$k" ] || return 0
+  # shellcheck disable=SC2086
+  rp_do upgrade $k
+  # shellcheck disable=SC2086
+  if [ "$NAMES" = - ]; then return 0; fi
+  up0=$INST
+  # shellcheck disable=SC2086
+  rp_plan upgrade $NAMES && fb_plan
+  [ "$INST" -ge "$up0" ] && [ "$PM" = pkg ] && up=$((INST + 1))      # an old pkg does not see everything yet
+  return 0
+}
+rp_go() {
+  if [ "$NAMES" != - ] && [ $((INST - $([ -n "$BASE" ] && echo 1 || echo 0))) -gt 0 ]; then
+    # shellcheck disable=SC2086
+    rp_do upgrade $NAMES || return 1
+  fi
+  [ -n "$BASE" ] || return 0
+  log "FreeBSD zelf: $BASE"
+  PAGER=cat locked_run freebsd-update --not-running-from-cron install && BASE=""
+}
+rp_mend() { # what an update most often trips over
+  case $PM in
+    dnf) dnf_ clean packages >/dev/null 2>&1; dnf_ -y makecache --refresh >/dev/null 2>&1 ;;
+    pacman) rm -f "$R/var/lib/pacman/db.lck"
+      if grep -qE 'signature|PGP|corrupted|keyring' "$W/out"; then
+        log "sleutels van pacman opnieuw inlezen"
+        pacman-key --init; pacman-key --populate
+        find "$R/var/cache/pacman/pkg" -type f -newer "$W/start" -delete 2>/dev/null
+      fi ;;
+    pkg) fpkg clean >/dev/null 2>&1; fpkg update -f >/dev/null 2>&1 ;;
+  esac
+  rp_repair
+}
+rp_main() {
+  PROTECT='^(filesystem|setup|glibc|systemd.*|util-linux.*|coreutils|bash|rpm|dnf5?|yum|kernel(-core)?|grub2.*|shim-.*|(fedora|redhat|rocky|almalinux|centos|oracle)(linux)?-(stream-)?release.*|base|pacman|linux(-(lts|zen|hardened))?|mkinitcpio|grub|archlinux-keyring|pkg|FreeBSD-.*|openssh(-server|-portable)?|sudo|doas|qemu-guest-agent|cloud-init|NetworkManager|networkmanager|dhcpcd|lvm2|cryptsetup|docker(-ce)?|moby-engine|podman|containerd(.io)?|nginx.*|httpd|apache(24)?|php.*-fpm|(mariadb|mysql|mysql-community|postgresql|mongodb-org|percona-server|redis|valkey)[0-9.]*(-server.*)?|samba.*|bind[0-9]*)$'
+  STAY="$STAY|$PROTECT|^(kernel.*|linux-.*|selinux-policy.*|libselinux|openssl.*|pam|shadow.*|dbus.*|firewalld|iptables.*|nftables|e2fsprogs|xfsprogs|btrfs-progs|dracut.*)$"
+  [ "$PM" = pacman ] && { mkdir -p "$D"; [ "$MODE" = check ] || rm -rf "$D/pacdb"; }
+  [ -n "$FW" ] && fw_main
+
+  if [ "$MODE" = check ]; then
+    phase "controleren"
+    rp_agents
+    room_note
+    if rp_broken; then
+      if uit pkgs; then warn "$PM is kapot ($KAP), vanzelf repareren staat uit"
+      else set_s broken 1; warn "$PM is kapot ($KAP): 'run' of 'repair' probeert dit te herstellen"; fi
+    fi
+    rp_refresh || finish failed "geen enkele repo bereikbaar"
+    fb_fetch
+    need_pkgs
+    rp_upgrade_plan || finish failed "$PM kan geen upgrade berekenen: $(rp_error "$W/sim.raw")"
+    rest=0
+    if [ "$SEC" = 1 ]; then
+      rp_only_sec || finish failed "$PM kan geen upgrade berekenen: $(rp_error "$W/sim.raw")"
+      [ "${later:-0}" -gt 0 ] && set_s later "$later"
+    else rp_sec; fi
+    set_s sec "$(grep -c . "$W/sec")"
+    up=$INST; rem=$REMV
+    SEC0=$SEC; SEC=""; pk_ready; SEC=$SEC0
+    set_s inst "$up"
+    guard "$MAXREM" || warn "upgrade wil te veel of belangrijke pakketten verwijderen: ${BAD:-$rem stuks}"
+    set_s upremoved "$(tr '\n' ' ' <"$W/remv")"
+    log "beschikbaar:"; grep '^Inst ' "$W/sim"
+    rp_pins
+    services_step
+    extras_check
+    prune_images
+    n=$((N_DOCKER + N_SNAP + N_FLATPAK))
+    [ $n -eq 0 ] && [ "$UNKNOWN" = 1 ] && set_s unknown 1
+    set_s extra $((n + N_APP))
+    set_s apn $N_APP
+    reboot_needed && set_s reboot 1
+    if [ "$SEC" = 1 ]; then finish ok "$up beveiligingsupdates beschikbaar$(agents_text "te verwijderen")"; fi
+    finish ok "$up updates$(extras_text) beschikbaar$(agents_text "te verwijderen")"
+  fi
+
+  snap_health base
+  pk_vers >"$W/pk0"
+  if [ "$MODE" = remove ]; then
+    MODE=check; rp_agents; MODE=remove
+    found=$AGENTS; AGENTS=""
+    set_s agents ""
+    [ -n "$found" ] || finish uptodate "staat hier niet op"
+    rm -f "$W/warn"
+    rp_agents
+    phase "nacontrole"
+    health_check "het verwijderen"
+    [ "$AGENTS" = "$found" ] || finish failed "niet alles kon worden verwijderd, zie LET OP"
+    finish ok "$(samen "$AGENTS") verwijderd"
+  fi
+
+  phase "repareren"
+  f=$(free_mb "$R/")
+  if [ "${f:-999}" -lt 500 ] && uit room; then warn "nog maar $f MB vrij, vanzelf ruimte maken staat uit"
+  elif [ "${f:-999}" -lt 500 ]; then
+    log "nog $f MB vrij: oude pakketten en journals opruimen"
+    case $PM in dnf) dnf_ clean packages ;; pacman) rm -f "$R"/var/cache/pacman/pkg/*.pkg.tar.* ;; pkg) fpkg clean -a ;; esac >/dev/null 2>&1
+    have journalctl && journalctl --vacuum-size=100M >/dev/null 2>&1
+    f=$(free_mb "$R/")
+  fi
+  [ "${f:-999}" -ge 150 ] || finish failed "schijf bijna vol (/ $f MB vrij), niets bijgewerkt"
+  rp_repair; repair_rc=$?
+  [ $repair_rc -ne 0 ] && uit pkgs && finish failed "$PM is kapot en vanzelf repareren staat uit: kies Repareren"
+  [ $repair_rc -eq 0 ] || finish failed "$PM kon niet worden gerepareerd, zie het log"
+  phase "pakketlijsten"
+  rp_refresh || finish failed "geen enkele repo bereikbaar"
+  [ "$MODE" = repair ] && finish ok "$PM en repo's in orde"
+  rp_agents
+  fb_fetch
+  need_pkgs
+
+  phase "simuleren"
+  rp_upgrade_plan || finish failed "$PM kan geen upgrade berekenen: $(rp_error "$W/sim.raw")"
+  if [ "$SEC" = 1 ]; then
+    rp_only_sec || finish failed "$PM kan geen upgrade berekenen: $(rp_error "$W/sim.raw")"
+    [ "${later:-0}" -gt 0 ] && warn "$later gewone updates wachten, alleen beveiliging is bijgewerkt"
+  else rp_sec; fi
+  cp "$W/sec" "$W/secd"
+  up=$INST
+  SEC0=$SEC; SEC=""; pk_ready; SEC=$SEC0
+  guard "$MAXREM" || finish failed "upgrade wil te veel of belangrijke pakketten verwijderen: ${BAD:-$REMV stuks}; niets bijgewerkt"
+  uprem=$(tr '\n' ' ' <"$W/remv")
+  cat "$W/sim"
+  if grep -qE '^Inst (kernel-core|linux(-lts|-zen|-hardened)?) ' "$W/sim" &&
+    [ "$(df -P "$R/boot" 2>/dev/null | awk 'NR==2{print $1}')" != "$(df -P "$R/" 2>/dev/null | awk 'NR==2{print $1}')" ]; then
+    b=$(free_mb "$R/boot")
+    [ "${b:-999}" -lt 100 ] && finish failed "te weinig ruimte op /boot ($b MB) voor een nieuwe kernel, niets bijgewerkt: verwijder eerst oude kernels"
+  fi
+  touch "$W/start"
+  if [ "$up" -gt 0 ]; then
+    before_cmd
+    phase "updaten"
+    changed
+    rp_first
+    if ! rp_go; then
+      err=$(rp_error "$W/out")
+      phase "repareren"
+      log "upgrade mislukt, repareren en nog een keer proberen"
+      rp_mend
+      phase "updaten"
+      if [ "$NAMES" != - ]; then
+        # shellcheck disable=SC2086
+        rp_plan upgrade $NAMES && fb_plan || finish failed "upgrade mislukt: ${err:-zie het log}"
+        guard "$MAXREM" || finish failed "upgrade mislukt, een tweede poging zou verwijderen: ${BAD:-$REMV pakketten}"
+      fi
+      rp_go || finish failed "upgrade mislukt: ${err:-zie het log}"
+    fi
+    rp_broken && finish failed "$PM is na de upgrade niet in orde, zie het log"
+  fi
+  set_s updated "$up"
+  [ "$up" -gt 0 ] && set_s upremoved "$uprem"
+  if [ "$AUTOREMOVE" = 1 ]; then
+    case $PM in dnf) dnf_ clean packages ;; pkg) fpkg clean ;; pacman) have paccache && paccache -rk2 ;; esac >/dev/null 2>&1
+  fi
+
+  extras_update
+  prune_images
+  trim_disk
+  services_step
+  after_cmd ok
+
+  phase "nacontrole"
+  BASE=""
+  rm -f "$W/warn.keep"; cp "$W/warn" "$W/warn.keep" 2>/dev/null
+  if rp_upgrade_plan; then
+    if [ -e "$W/warn.keep" ]; then mv -f "$W/warn.keep" "$W/warn"; else rm -f "$W/warn"; fi
+    rp_sec
+    pk_ready
+    [ "$SEC" != 1 ] && [ "$(inst_free | grep -c .)" -gt 0 ] && warn "$INST pakket(ten) nog niet bijgewerkt (tegengehouden of gefaseerd): $(inst_free | awk '{print $2}' | head -n 8 | tr '\n' ' ')"
+  fi
+  cf=$(find "$R/etc" "$R/usr/local/etc" \( -name '*.rpmnew' -o -name '*.rpmsave' -o -name '*.pacnew' -o -name '*.pkgnew' \) -cnewer "$W/start" 2>/dev/null | head -n 8 | tr '\n' ' ')
+  [ -n "$cf" ] && warn "nieuwe standaardconfig om te vergelijken: $cf"
+  rp_pins
+  has_extra apps && app_step
+  reboot_needed && set_s reboot 1
+  health_check "de update"
+  if [ $((up + N_DOCKER + N_SNAP + N_FLATPAK)) -gt 0 ] || [ -n "$AGENTS$ADDED" ]; then
+    finish ok "$up pakketten$(extras_text)$(added_text)$(agents_text verwijderd)"
+  else finish uptodate "al bijgewerkt"; fi
+}
+
+# ---------- firewalls: pfSense and OPNsense, each with the updater the maker made for it ----------
+fw_kind() { # sets FW
+  FW=""
+  if have opnsense-update; then FW=OPNsense
+  elif have pfSense-upgrade; then FW=pfSense; fi
+  [ -n "$FW" ]
+}
+fw_now() { case $FW in OPNsense) opnsense-version -v 2>/dev/null ;; *) cat "$R/etc/version" 2>/dev/null ;; esac | head -n 1; }
+fw_look() { # -> $W/sim and FWBASE
+  FWBASE=""; : >"$W/sim"
+  case $FW in
+    OPNsense)
+      rp_refresh || return 1
+      rp_plan upgrade || return 1
+      if opnsense-update -bk -c >/dev/null 2>&1; then FWBASE=1; echo "Inst opnsense-base [$(opnsense-version -v base 2>/dev/null)] (nieuw )" >>"$W/sim"; fi ;;
+    pfSense)
+      pfSense-upgrade -c >"$W/sim.raw" 2>&1; rc=$?
+      cat "$W/sim.raw"
+      v=$(sed -nE 's/^([^ ]+) version of pfSense is available.*/\1/p' "$W/sim.raw" | tail -n 1)
+      if [ -n "$v" ]; then echo "Inst pfSense [$(fw_now)] ($v )" >"$W/sim"
+      elif ! grep -q 'up to date' "$W/sim.raw" && [ $rc -ne 0 ]; then return 1; fi ;;
+  esac
+  INST=$(grep -c '^Inst ' "$W/sim")
+  REMV=0
+}
+fw_main() {
+  : >"$W/sec"
+  if [ "$MODE" = check ] || [ "$MODE" = repair ]; then
+    phase "controleren"
+    fw_look || finish failed "$FW kan niet zien of er updates zijn: $(rp_error "$W/sim.raw")"
+    SEC=""; pk_ready
+    [ "$MODE" = check ] || finish ok "$PM en repo's in orde"
+    set_s inst "$INST"
+    log "beschikbaar:"; cat "$W/sim"
+    reboot_needed && set_s reboot 1
+    finish ok "$INST updates beschikbaar"
+  fi
+  [ "$MODE" = update ] || finish uptodate "staat hier niet op"
+  if [ "$SEC" = 1 ]; then warn "$FW geeft niet door wat beveiliging is, daarom is er met alleen beveiligingsupdates niets bijgewerkt"; finish uptodate "alleen beveiliging: niets bijgewerkt"; fi
+  snap_health base
+  pk_vers >"$W/pk0"
+  phase "simuleren"
+  fw_look || finish failed "$FW kan niet zien of er updates zijn: $(rp_error "$W/sim.raw")"
+  up=$INST
+  pk_ready
+  cat "$W/sim"
+  [ "$up" -gt 0 ] || { reboot_needed && set_s reboot 1; finish uptodate "al bijgewerkt"; }
+  f=$(free_mb "$R/")
+  [ "${f:-999}" -ge 500 ] || finish failed "schijf bijna vol (/ $f MB vrij), niets bijgewerkt"
+  touch "$W/start"
+  before_cmd
+  phase "updaten"
+  changed
+  was=$(fw_now)
+  case $FW in
+    OPNsense)
+      t=$(pluginctl -g system.firmware.type 2>/dev/null)
+      locked_run opnsense-update -pt "opnsense${t:+-$t}" || finish failed "upgrade mislukt: $(rp_error "$W/out")"
+      "$R/usr/local/etc/rc.restart_webgui" >/dev/null 2>&1
+      if [ -n "$FWBASE" ]; then
+        locked_run opnsense-update -bk || finish failed "upgrade mislukt: $(rp_error "$W/out")"
+        set_s mustboot 1; set_s reboot 1
+      fi ;;
+    pfSense)      # the second half happens while it starts, so without a restart it is only half done
+      locked_run pfSense-upgrade -y -R || finish failed "upgrade mislukt: $(rp_error "$W/out")"
+      set_s mustboot 1; set_s reboot 1 ;;
+  esac
+  set_s updated "$up"
+  after_cmd ok
+  phase "nacontrole"
+  health_check "de update"
+  new=$(fw_now)
+  finish ok "$up pakketten$([ "$was" != "$new" ] && printf ', %s van %s naar %s' "$FW" "$was" "$new")"
+}
+
+# ---------- a new major version of Debian ----------
+# First everything is calculated next to the system, with sources and lists of our own. Only when that fits something changes.
+up_next() { case $1 in bullseye) echo bookworm ;; bookworm) echo trixie ;; esac; }
+up_pairs() { # DIR -> "url suite" of every active entry that belongs to the old version; what cannot be read goes to up.odd
+  : >"$W/up.odd"
+  for f in "$1/sources.list" "$1"/sources.list.d/*.list "$1"/sources.list.d/*.sources; do
+    [ -f "$f" ] || continue
+    case $f in
+      *.sources) awk -v O="$UPOLD" -v F="$W/up.odd" 'BEGIN{RS="";FS="\n"}
+        { u="";s="";en=1;odd=0;last=""
+          for(i=1;i<=NF;i++) { l=tolower($i); v=$i; sub(/^[^:]*:[ \t]*/,"",v); sub(/[ \t\r]+$/,"",v)
+            if ($i ~ /^#/) continue
+            if ($i ~ /^[ \t]/) { if (last ~ /^(uris|suites):/) odd=1; continue }
+            last=l
+            if (l ~ /^uris:/) u=v; if (l ~ /^suites:/) s=v
+            if (l ~ /^enabled:[ \t]*(no|false|0|off|disable|without)[ \t\r]*$/) en=0 }
+          if (!en) next
+          if (odd) { print FILENAME >F; next }
+          n=split(u,a,/[ \t]+/); m=split(s,b,/[ \t]+/)
+          for(i=1;i<=n;i++) for(j=1;j<=m;j++) print a[i] " " b[j] }' "$f" ;;
+      *) awk '/^[ \t]*deb(-src)?[ \t]/ { sub(/^[ \t]*deb(-src)?[ \t]+/,""); sub(/^\[[^]]*\][ \t]*/,""); if ($0 !~ /^cdrom:/) print $1 " " $2 }' "$f" ;;
+    esac
+  done | sort -u
+}
+up_has() { # url suite: does that version exist there?
+  h=$R/usr/lib/apt/apt-helper
+  for n in InRelease Release; do
+    LC_ALL=C "$h" -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 download-file "${1%/}/dists/$2/$n" "$W/up.get" >/dev/null 2>&1 && return 0
+  done
+  return 1
+}
+up_sources() { # DIR: changes the sources there. What does not have the new version yet stays as it is
+  : >"$W/up.map"; UPSTAY=""
+  up_pairs "$1" >"$W/up.all"
+  if [ -s "$W/up.odd" ]; then UPWHY="een repo-instelling is te bijzonder om vanzelf aan te passen: $(head -n 1 "$W/up.odd")"; return 1; fi
+  main=""
+  while read -r url suite; do
+    to=""
+    case $suite in "$UPOLD") to=$UPNEW ;; "$UPOLD"-*) to=$UPNEW-${suite#"$UPOLD"-} ;; esac
+    real=$url
+    case $url in mirror+file:*) real=$(sed -nE 's/^[[:space:]]*(https?:[^[:space:]]+).*/\1/p' "$R/${url#*file:}" 2>/dev/null | head -n 1) ;; mirror+http*) real=${url#mirror+} ;; esac      # the cloud images of Debian have a list of mirrors
+    if base_repo "$real/"; then
+      case $suite in stable | oldstable) to=$UPNEW ;; stable-* | oldstable-*) to=$UPNEW-${suite#*stable-} ;; esac
+      [ "$to" = "$UPNEW" ] && main=1
+    elif [ -n "$to" ] && ! up_has "$real" "$to" </dev/null; then
+      to=""
+      UPSTAY="$UPSTAY$(echo "$real" | sed -e 's#^[a-z+]*://##' -e 's#/.*##') "
+    fi
+    [ -n "$to" ] && echo "$url $suite $to" >>"$W/up.map"
+  done <"$W/up.all"
+  [ -n "$main" ] || { UPWHY="de repo van Debian zelf is niet gevonden in de instellingen van apt"; return 1; }
+  for f in "$1/sources.list" "$1"/sources.list.d/*.list "$1"/sources.list.d/*.sources; do
+    [ -f "$f" ] || continue
+    case $f in
+      *.sources) awk -v M="$W/up.map" -v FW="$UPFW" 'BEGIN{while((getline l <M)>0){split(l,p," ");to[p[1] " " p[2]]=p[3]}; RS="";FS="\n"}
+        { u="";s="";c=""
+          for(i=1;i<=NF;i++) { l=tolower($i); v=$i; sub(/^[^:]*:[ \t]*/,"",v); sub(/[ \t\r]+$/,"",v); if (l ~ /^uris:/) u=v; if (l ~ /^suites:/) s=v }
+          n=split(u,a,/[ \t]+/); m=split(s,b,/[ \t]+/); new=""; hit=0
+          for(j=1;j<=m;j++) { t=b[j]; good=1; for(i=1;i<=n;i++) if (!((a[i] " " b[j]) in to)) good=0; else x=to[a[i] " " b[j]]
+            if (good && n) { t=x; hit=1 }
+            new=new (j>1?" ":"") t }
+          if (NR>1) print ""
+          for(i=1;i<=NF;i++) { l=tolower($i)
+            if (hit && l ~ /^uris:/) { x=$i; gsub(/archive\.debian\.org/,"deb.debian.org",x); print x }      # the new version is not in the archive
+            else if (hit && l ~ /^suites:/) print "Suites: " new
+            else if (hit && FW && l ~ /^components:/ && l ~ /non-free/ && l !~ /non-free-firmware/ && u ~ /debian/) print $i " non-free-firmware"
+            else print $i } }' "$f" >"$W/up.new" ;;
+      *) awk -v M="$W/up.map" -v FW="$UPFW" 'BEGIN{while((getline l <M)>0){split(l,p," ");to[p[1] " " p[2]]=p[3]}}
+        /^[ \t]*deb(-src)?[ \t]+(\[[^]]*\][ \t]*)?cdrom:/ {print "# " $0; next}
+        /^[ \t]*deb(-src)?[ \t]/ { l=$0; match(l,/^[ \t]*deb(-src)?[ \t]+(\[[^]]*\][ \t]*)?/); h=substr(l,1,RLENGTH); r=substr(l,RLENGTH+1); split(r,p,/[ \t]+/)
+          k=p[1] " " p[2]
+          if (k in to) { rest=substr(r,length(p[1])+1); sub(/^[ \t]+/,"",rest); rest=substr(rest,length(p[2])+1)
+            if (FW && p[1] ~ /debian/ && rest ~ /non-free/ && rest !~ /non-free-firmware/) sub(/non-free/,"non-free non-free-firmware",rest)
+            sub(/archive\.debian\.org/,"deb.debian.org",p[1]); print h p[1] " " to[k] rest; next } }
+        {print}' "$f" >"$W/up.new" ;;
+    esac
+    [ -s "$W/up.new" ] && ! cmp -s "$W/up.new" "$f" || continue
+    [ "$1" = "$R/etc/apt" ] && keep_copy "$f"
+    cat "$W/up.new" >"$f"
+  done
+}
+up_guard() { # is anything important leaving that does not come back under a new name?
+  awk '/^(Remv|Purg) /{print $2}' "$W/sim" >"$W/remv"
+  awk '/^Inst /{print $2}' "$W/sim" | sed -E 's/[-]?[0-9][0-9.]*//' | sort -u >"$W/up.in"      # php8.2-fpm becomes php8.4-fpm
+  BAD=""
+  for p in $(grep -E "$PROTECT" "$W/remv"); do
+    grep -qxF -e "$(echo "$p" | sed -E 's/[-]?[0-9][0-9.]*//')" "$W/up.in" || BAD="$BAD$p "
+  done
+  [ -z "$BAD" ]
+}
+up_room() { # MB that the upgrade takes: what is fetched, what it adds, and half a GB to move
+  # shellcheck disable=SC2086
+  apt-get $LISTO -q -o Debug::NoLocking=1 --assume-no full-upgrade 2>/dev/null | awk '
+    function mb(n,u) { gsub(/,/,"",n); return u ~ /^k/ ? n/1000 : u ~ /^G/ ? n*1000 : u ~ /^M/ ? n : 0 }
+    /^Need to get/ { g=mb($4,$5); sub(/^.*\//,"",$5); hit=1 }
+    /^After this operation/ && /will be used/ { e=mb($4,$5) }
+    END { printf "%d", hit ? g+e+500 : 3000 }'
+}
+up_check() { # everything that has to be right beforehand; UPWHY says what is not
+  UPWHY=""
+  [ "$ID" = debian ] || { UPWHY="dit is geen Debian"; return 1; }
+  UPNEW=$(up_next "$UPOLD")
+  [ -n "$UPNEW" ] || { UPWHY="voor deze versie van Debian is er geen upgrade"; return 1; }
+  [ -x "$R/usr/lib/apt/apt-helper" ] || { UPWHY="apt is niet compleet"; return 1; }
+  UPFW=""; [ "$UPNEW" = bookworm ] && UPFW=1
+  [ "$UPNEW" = trixie ] && [ "$(dpkg --print-architecture 2>/dev/null)" = i386 ] && { UPWHY="Debian 13 bestaat niet meer voor 32 bits (i386)"; return 1; }
+  p=$(dpkg-query -W -f='${db:Status-Abbrev}|${Package}\n' 2>/dev/null | sed -nE 's/^ii *\|(pve-manager|proxmox-ve|proxmox-backup-server|proxmox-mailgateway(-container)?|pmg-api|proxmox-datacenter-manager)$/\1/p' | head -n 1)
+  [ -z "$p" ] || { UPWHY="$p heeft een eigen handleiding voor een nieuwe hoofdversie"; return 1; }
+  [ -z "$PANEL" ] || { UPWHY="cPanel of Plesk bepaalt zelf op welke Debian het draait"; return 1; }
+  healthy_dpkg || { UPWHY="apt/dpkg is kapot, kies eerst Repareren"; return 1; }
+  p=$(held_now | tr '\n' ' ')
+  [ -z "$p" ] || { UPWHY="pakketten staan vast en houden de upgrade tegen: $p"; return 1; }
+  [ -z "$HOLD" ] || { UPWHY="de instellingen houden software vast op deze machine: $HOLD"; return 1; }
+  p=$(grep -lsE "^[^#]*(n=|a=)?($UPOLD|oldstable)" "$R/etc/apt/preferences" "$R"/etc/apt/preferences.d/* 2>/dev/null | head -n 1)
+  [ -z "$p" ] || { UPWHY="${p#"$R"} legt de oude versie van Debian vast"; return 1; }
+}
+up_plan() { # with the sources and lists that LISTO points to: does it fit?
+  sim full-upgrade || { UPWHY="apt kan de upgrade niet berekenen: $(grep -E '^(E:| .* : )' "$W/sim" | head -n 2 | tr '\n' ' ')"; return 1; }
+  grep -qE "^Inst base-files .*\(" "$W/sim" || { UPWHY="de repo van Debian $UPNEW geeft geen nieuw systeem"; return 1; }
+  up_guard || { UPWHY="de upgrade zou verwijderen: $BAD"; return 1; }
+  need=$(up_room); f=$(free_mb "$R/var"); g=$(free_mb "$R/")
+  [ "${g:-999999}" -ge "${f:-999999}" ] || f=$g
+  [ "${f:-999999}" -ge "${need:-3000}" ] || { UPWHY="te weinig ruimte: de upgrade vraagt ongeveer $need MB en er is $f MB vrij"; return 1; }
+  if grep -qE '^Inst linux-image-' "$W/sim" && [ "$(df -P "$R/boot" 2>/dev/null | awk 'NR==2{print $1}')" != "$(df -P "$R/" 2>/dev/null | awk 'NR==2{print $1}')" ]; then
+    b=$(free_mb "$R/boot")
+    [ "${b:-999}" -ge 200 ] || { UPWHY="te weinig ruimte op /boot ($b MB) voor een nieuwe kernel"; return 1; }
+  fi
+}
+up_run() { # one step, with a second attempt after repairing
+  phase "updaten"
+  apt_run -o APT::Status-Fd=3 "$@" && return 0
+  UPWHY=$(grep -E '^E: |^dpkg: error' "$W/out" | head -n 1)
+  phase "repareren"
+  log "upgrade mislukt, repareren en nog een keer proberen"
+  repair
+  phase "updaten"
+  sim "$@" && up_guard && apt_run -o APT::Status-Fd=3 "$@"
+}
+# The originals are kept apart. Nothing changed yet? Then they go back at once. Broken off halfway? Then $D/upgrade.open tells where they are:
+# ordinary updates wait, and the next attempt starts from them.
+up_orig() { # DIR: puts the originals in DIR
+  for f in "$UPBK"/*; do
+    case $f in */sources.list) cat "$f" >"$1/sources.list" ;; */\*) ;; *) cat "$f" >"$1/sources.list.d/${f##*/}" ;; esac
+  done
+}
+up_undo() {
+  [ -n "$UPDUE" ] || return 0
+  UPDUE=""
+  up_orig "$R/etc/apt"
+}
+up_open() { # is there one that was broken off? Sets UPBK
+  UPBK=""
+  [ -s "$D/upgrade.open" ] || return 1
+  read -r x UPBK <"$D/upgrade.open"
+  [ -d "$UPBK" ]
+}
+up_wait() { # ordinary updates of a system that is still the old one, with the sources of the new one, would do the upgrade without its precautions
+  up_open || return 0
+  if [ "$(sed -nE 's/^VERSION_CODENAME="?([a-z]+).*/\1/p' "$R/etc/os-release")" = "$x" ]; then rm -f "$D/upgrade.open"; return 0; fi
+  case $MODE in
+    check) warn "de upgrade naar $x is halverwege gestopt, start hem opnieuw om hem af te maken" ;;
+    repair) ;;
+    *) finish failed "de upgrade naar $x is halverwege gestopt, start hem opnieuw om hem af te maken" ;;
+  esac
+}
+up_main() {
+  ID="" VERSION_CODENAME="" VERSION_ID="" PRETTY_NAME=""
+  # shellcheck disable=SC1091
+  . "$R/etc/os-release"
+  UPOLD=${VERSION_CODENAME:-$(sed -nE 's/^VERSION=.*\(([a-z]+)\).*/\1/p' "$R/etc/os-release")}
+  look=""; [ "$MODE" = uplook ] && look=1
+  autoremove_rules
+  phase "controleren"
+  open=""; up_open && { open=1; [ -n "$look" ] || healthy_dpkg || repair; }
+  up_check || finish failed "$UPWHY"
+  # 1. next to the system, nothing changes here
+  X=$D/upgrade; rm -rf "$X"; mkdir -p "$X/etc" "$X/lists/partial" "$X/cache/archives/partial"
+  f=$(free_mb "$D")
+  [ "${f:-999999}" -ge 1000 ] || finish failed "te weinig ruimte: er is $f MB vrij"
+  cp -p "$R/etc/apt/sources.list" "$X/etc/" 2>/dev/null; mkdir -p "$X/etc/sources.list.d"; cp -p "$R"/etc/apt/sources.list.d/* "$X/etc/sources.list.d/" 2>/dev/null
+  [ -z "$open" ] || up_orig "$X/etc"
+  up_sources "$X/etc" || { rm -rf "$X"; finish failed "$UPWHY"; }
+  LISTO="-o Dir::Etc::sourcelist=$X/etc/sources.list -o Dir::Etc::sourceparts=$X/etc/sources.list.d -o Dir::State::lists=$X/lists -o Dir::Cache=$X/cache"
+  mode0=$MODE; MODE=check       # looking repairs nothing
+  refresh || { rm -rf "$X"; finish failed "geen enkele repo bereikbaar"; }
+  MODE=$mode0
+  up_plan; rc=$?
+  up=$INST
+  LISTO=""
+  rm -rf "$X"
+  [ $rc -eq 0 ] || finish failed "$UPWHY"
+  [ -z "$UPSTAY" ] || warn "nog geen versie voor $UPNEW, deze repo blijft op $UPOLD staan: $UPSTAY"
+  set_s inst "$up"; set_s upto "$UPNEW"
+  [ -n "$look" ] && finish ok "$up pakketten, van $UPOLD naar $UPNEW"
+
+  # 2. everything of the old version first, that is how Debian wants it. Its repo may be gone already, that does no harm
+  snap_health base
+  pk_vers >"$W/pk0"
+  touch "$W/start"
+  before_cmd
+  changed
+  dpkg_light
+  phase "pakketlijsten"
+  if [ -z "$open" ] && refresh; then
+    if sim full-upgrade && guard "$MAXREM" && [ "$INST" -gt 0 ] && ! up_run full-upgrade; then
+      healthy_dpkg || finish failed "upgrade mislukt: ${UPWHY:-zie het log}"
+      log "niet alles van de oude versie is nog op te halen, dat houdt de upgrade niet tegen"
+    fi
+  fi
+  # 3. now for real
+  phase "pakketlijsten"
+  if [ -n "$open" ]; then up_orig "$R/etc/apt"; else UPBK=$BK-upgrade; rm -rf "$UPBK"; mkdir -p "$UPBK"; fi
+  BK=$UPBK UPDUE=1
+  up_sources "$R/etc/apt" || finish failed "$UPWHY"
+  refresh || finish failed "geen enkele repo bereikbaar"
+  phase "simuleren"
+  up_plan || finish failed "$UPWHY"
+  grep -E '^(Inst|Remv|Purg) ' "$W/sim"
+  cp "$W/remv" "$W/up.remv"
+  echo "$UPNEW $UPBK" >"$D/upgrade.open"; UPDUE=""
+  up_run upgrade --without-new-pkgs || log "de eerste, kleine stap lukte niet helemaal: ${UPWHY:-}"
+  up_run full-upgrade || finish failed "upgrade mislukt: ${UPWHY:-zie het log}"
+  sim full-upgrade
+  if [ "$INST" -gt 0 ] && up_guard; then up_run full-upgrade; fi
+  healthy_dpkg || finish failed "apt/dpkg is na de upgrade niet in orde, zie het log"
+  # 4. what the release notes warn about
+  if grep -qsE '^[^#[:space:]]' "$R/etc/crypttab" && [ "$UPNEW" = trixie ] && ! dpkg-query -W -f='${db:Status-Abbrev}' systemd-cryptsetup 2>/dev/null | grep -q '^ii'; then
+    apt_run install systemd-cryptsetup || finish failed "systemd-cryptsetup ontbreekt, zonder dat pakket gaat een versleutelde schijf niet open"
+  fi
+  if [ "$UPNEW" = trixie ] && grep -qsE '^[^#;[:space:]]' "$R/etc/sysctl.conf" && [ ! -e "$R/etc/sysctl.d/99-sysctl.conf" ]; then
+    ln -sf ../sysctl.conf "$R/etc/sysctl.d/99-sysctl.conf"      # systemd no longer reads that file by itself
+  fi
+  VERSION_CODENAME=""
+  # shellcheck disable=SC1091
+  . "$R/etc/os-release"
+  [ "$VERSION_CODENAME" = "$UPNEW" ] || finish failed "na de upgrade is dit nog steeds $VERSION_CODENAME"
+  rm -f "$D/upgrade.open"
+  apt-get clean >/dev/null 2>&1
+  uprem=$(while read -r p; do dpkg-query -W -f='${db:Status-Abbrev}' "$p" 2>/dev/null | grep -q '^ii' || printf '%s ' "$p"; done <"$W/up.remv")      # some only leave for a moment, to come back newer
+  set_s updated "$up"; set_s upremoved "$uprem"
+  for p in $(echo "$uprem" | tr ' ' '\n' | sed -nE 's/^php([0-9.]+)-fpm$/\1/p'); do      # the site still points to the socket of the old version
+    f=$(grep -rlsE "php$p-fpm" "$R/etc/nginx" "$R/etc/apache2" "$R/etc/caddy" "$R/etc/lighttpd" 2>/dev/null | grep -v -e '-available/' | head -n 4 | tr '\n' ' ')
+    [ -n "$f" ] && warn "PHP $p is vervangen, maar hier staat hij nog: $f"
+  done
+  p=$(dpkg-query -W -f='${db:Status-Abbrev}|${Package}\n' 2>/dev/null | sed -nE 's/^ii *\|(postgresql-[0-9]+)$/\1/p' | tr '\n' ' ')
+  case $p in *' '*' '*) warn "PostgreSQL draait door op de oude versie, zet hem zelf over met pg_upgradecluster: $p" ;; esac
+  cf=$(find "$R/etc" \( -name '*.dpkg-dist' -o -name '*.ucf-dist' \) -cnewer "$W/start" 2>/dev/null | head -n 8 | tr '\n' ' ')
+  [ -n "$cf" ] && warn "nieuwe standaardconfig om te vergelijken: $cf"
+  after_cmd ok
+  set_s mustboot 1; set_s reboot 1       # whether all is well only shows after the restart
+  finish ok "van $UPOLD naar $UPNEW, $up pakketten"
 }
 
 # ---------- main task ----------
@@ -2041,6 +3299,8 @@ main() {
   ROLE=lxc MAXREM=10 AUTOREMOVE=1 ENTP="" REPAIRED="" FINISHED=""
   AGENTS="" PANEL="" ARKEEP="" BK=$D/repo-backup/$(date +%Y%m%d-%H%M%S)
   GONE="" secauto="" OLDL="" KAPOT="" EXTRAS="" N_DOCKER=0 N_SNAP=0 N_FLATPAK=0 UNKNOWN=0
+  UPDUE="" UPBK="" PACX="" PACBOX="" DNFX="" RPX="" NAMES="" BASE="" FW="" KAP="" later=0
+  N_APP=0 APPHINT="" APPOFF="" ONLY="" CURE="" SAME=""
   OFF="" SEC="" SVC="" TRIM="" PRUNE="" OLD="" RESTC="" LEFT=0 LEFTWHY="" HOLD="" DROP="" NEED="" NEEDI="" PRE="" POST="" POSTDUE="" BEGUN="" ADDED="" HELD=""
   for a; do
     case $a in
@@ -2048,6 +3308,7 @@ main() {
       extras=*) EXTRAS=${a#*=} ;;
       off=*) OFF=${a#*=} ;; sec=*) SEC=${a#*=} ;; svc=*) SVC=${a#*=} ;; trim=*) TRIM=${a#*=} ;; prune=*) PRUNE=${a#*=} ;; old=*) OLD=${a#*=} ;; rest=*) RESTC=${a#*=} ;;
       hold=*) HOLD=${a#*=} ;; drop=*) DROP=${a#*=} ;; need=*) NEED=${a#*=} ;; needi=*) NEEDI=${a#*=} ;;
+      appoff=*) APPOFF=${a#*=} ;; only=*) ONLY=${a#*=} ;; cure=*) CURE=${a#*=} ;; same=*) SAME=${a#*=} ;;
       pre=*) PRE=${a#*=} ;; post=*) POST=${a#*=} ;;
       naam=*) PVU_NAAM=${a#*=}; export PVU_NAAM ;; nr=*) PVU_NUMMER=${a#*=}; export PVU_NUMMER ;;
     esac
@@ -2064,7 +3325,11 @@ main() {
   hold_off            # from a previous time that was broken off halfway
   hold_list
   [ "$MODE" = remove ] && [ -n "$RESTC" ] && [ "$ROLE" != host ] && dk_drop
+  [ "$MODE" = apps ] && app_main
+  case $MODE in uplook | upgrade) up_main ;; esac
   is_alpine && apk_main
+  is_rp && { [ "$PM" = pkg ] && fw_kind; rp_main; }
+  up_wait
   autoremove_rules
 
   if [ "$MODE" = check ]; then
@@ -2130,12 +3395,13 @@ main() {
     fi
     [ "$OLD" = 1 ] && phase "controleren"
     services_step
-    extra_report
     extras_check
+    extra_report
     prune_images
     n=$((N_DOCKER + N_SNAP + N_FLATPAK))
     [ $n -eq 0 ] && [ "$UNKNOWN" = 1 ] && set_s unknown 1
-    set_s extra $n
+    set_s extra $((n + N_APP))
+    set_s apn $N_APP
     reboot_needed && set_s reboot 1
     if [ "$SEC" = 1 ]; then finish ok "$up beveiligingsupdates beschikbaar$clean$(agents_text "te verwijderen")"; fi
     finish ok "$up updates$(extras_text) beschikbaar$clean$(agents_text "te verwijderen")"
@@ -2290,6 +3556,7 @@ main() {
   [ -n "$hold" ] && warn "op hold gezet: $hold"
   cf=$(find "$R/etc" \( -name '*.dpkg-dist' -o -name '*.ucf-dist' \) -cnewer "$W/start" 2>/dev/null | head -n 8 | tr '\n' ' ')
   [ -n "$cf" ] && warn "nieuwe standaardconfig om te vergelijken: $cf"
+  has_extra apps && app_step
   extra_report
   reboot_needed && set_s reboot 1
   health_check "de update"
@@ -2306,16 +3573,22 @@ main() {
 case $1 in
   probe)
     (
-      ID="" PRETTY_NAME="" VERSION_CODENAME="" VERSION_ID=""
+      ID="" PRETTY_NAME="" VERSION_CODENAME="" VERSION_ID="" SUPPORT_END=""
       [ -r "$R/etc/os-release" ] && . "$R/etc/os-release"
       app=""
       have midclt && app="TrueNAS"
+      [ -e "$R/run/ostree-booted" ] && app="${PRETTY_NAME:-$ID} (ostree)"
       case $ID in haos | hassos) app="Home Assistant OS" ;; vyos) app="VyOS" ;; esac
       [ -e "$R/etc/unifi-os" ] && app="UniFi OS"
       fam=other
       have apt-get && have dpkg && fam=debian
       is_alpine && fam=alpine
-      printf 'os=%s\npretty=%s\nappliance=%s\nfamily=%s\nver=%s\n' "$ID" "$PRETTY_NAME" "$app" "$fam" "${VERSION_CODENAME:-$VERSION_ID}"
+      if is_rp; then
+        case $PM in dnf) fam=rpm ;; pacman) fam=arch ;; pkg) fam=bsd
+          fw_kind && { fam=firewall; PRETTY_NAME="$FW $(fw_now)"; ID=$FW; }
+          PRETTY_NAME=${PRETTY_NAME:-FreeBSD $(freebsd-version 2>/dev/null)} ;; esac
+      fi
+      printf 'os=%s\npretty=%s\nappliance=%s\nfamily=%s\nver=%s\nend=%s\n' "$ID" "$PRETTY_NAME" "$app" "$fam" "${VERSION_CODENAME:-$VERSION_ID}" "$SUPPORT_END"
     )
     ;;
   software)       # +name: chosen by hand, -name: came along, !name: belongs to the system
@@ -2323,6 +3596,13 @@ case $1 in
     if is_alpine; then
       sed 's/[=<>~@].*//' "$R/etc/apk/world" 2>/dev/null | tr ' ' '\n' | sort -u >"$D/soft.tmp"
       apk info 2>/dev/null | sort -u | awk 'FILENAME==ARGV[1]{w[$1]=1;next}{print "s=" ($1 in w?"+":"-") $1}' "$D/soft.tmp" -
+    elif is_rp; then
+      case $PM in
+        dnf) dnf_ -q -C repoquery --userinstalled --qf '%{name}\n' 2>/dev/null || dnf_ -q repoquery --userinstalled --qf '%{name}\n' 2>/dev/null ;;
+        pacman) pacman -Qeq 2>/dev/null ;;
+        pkg) pkg query -e '%a = 0' '%n' 2>/dev/null ;;
+      esac | sort -u >"$D/soft.tmp"
+      rp_vers | awk '{print $1}' | sort -u | awk 'FILENAME==ARGV[1]{w[$1]=1;next}{print "s=" ($1 ~ /^(glibc.*|filesystem|setup|basesystem|kernel.*|linux|linux-firmware.*|systemd.*|rpm.*|dnf.*|base|FreeBSD-.*|(fedora|redhat|rocky|almalinux|centos)-.*)$/?"!":$1 in w?"+":"-") $1}' "$D/soft.tmp" -
     else
       apt-mark showmanual 2>/dev/null | sort -u >"$D/soft.tmp"
       dpkg-query -W -f='${db:Status-Abbrev}|${Package}|${Priority}|${Essential}\n' 2>/dev/null |
@@ -2345,6 +3625,8 @@ case $1 in
     elif [ -d /run/systemd/system ] && have systemd-run &&     # before 2018 systemd did not know --collect yet
       systemd-run --quiet -p KillMode=process --unit="pve-update-agent-$(date +%s)b" /bin/sh "$0" main "$@" 2>/dev/null; then
       :
+    elif [ "$(uname -s)" = FreeBSD ] && have daemon; then
+      daemon -f /bin/sh "$0" main "$@"
     elif have setsid; then
       setsid /bin/sh "$0" main "$@" >/dev/null 2>&1 </dev/null &
     else
@@ -2363,6 +3645,7 @@ case $1 in
     [ -n "$dead" ] && oom_hit && echo oom=1
     [ -n "$dead" ] && echo state=dead       # do not save: that fails on a full disk
     [ -s "$W/warn" ] && sed 's/^/warn=/' "$W/warn"
+    [ -e "$W/app.on" ] && echo "beat=$(($(date +%s) / 60))"      # building an app can be silent for a long time; it has a limit of its own
     if [ -s "$W/prog" ]; then
       tail -n 1 "$W/prog" | awk -F: '$1 ~ "^[0-9]+/[0-9]+$" {split($1,a,"/"); if (a[2]>0) print "pct=" int(a[1]*100/a[2]); exit} {
         for(i=3;i<=NF;i++) if ($i ~ /^[0-9]+([.][0-9]+)?$/) {
@@ -2370,7 +3653,7 @@ case $1 in
           exit } }'
     fi
     printf 'log='
-    tail -c +$(($2 + 1)) "$W/log" | head -c 48000 | base64 | tr -d '\n'
+    tail -c +$(($2 + 1)) "$W/log" | head -c 48000 | b64e
     echo
     ;;
   packs)          # r= is ready, d= has changed
@@ -2389,16 +3672,20 @@ case $1 in
     fi
     echo "users=$n"
     ;;
-  bootid) echo "$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)-$(awk '{print $22}' /proc/1/stat 2>/dev/null)" ;;
+  bootid) if [ "$(uname -s)" = FreeBSD ]; then echo "bsd-$(sysctl -n kern.boottime | sed 's/[^0-9]*\([0-9]*\).*/\1/')"; exit 0; fi
+    echo "$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)-$(awk '{print $22}' /proc/1/stat 2>/dev/null)" ;;
   prereboot)      # baseline, and is a restart needed and safe?
     ROLE=${2#role=}
     mkdir -p "$D"
-    if alive || grep -qxE 'dpkg|apt|apt-get|aptitude|apk' "$R"/proc/[0-9]*/comm 2>/dev/null; then echo busy=1; exit 0; fi
+    if alive || grep -qxE 'dpkg|apt|apt-get|aptitude|apk|dnf|dnf5|yum|rpm|pacman' "$R"/proc/[0-9]*/comm 2>/dev/null || { [ "$(uname -s)" = FreeBSD ] && pgrep -qx 'pkg|pkg-static|freebsd-update|pfSense-upgrade|opnsense-update'; }; then echo busy=1; exit 0; fi
+    rp_kind
     snap_health base
+    mkdir -p "$W"
     reboot_needed && echo reboot=1
     echo ready=1
     ;;
   health)
+    rp_kind
     if compare_health; then echo health=ok; else
       echo health=bad
       [ -n "$F" ] && echo "warn=service omgevallen na reboot: $F"

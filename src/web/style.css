@@ -390,3 +390,4 @@ input,select{height:44px}select{background-position:calc(100% - 18px) 20px,calc(
 #map .tl.nee .tn{color:#c6bbca}#map .tl.nee .tx p>span{color:var(--k)}#map .tl.nee em{opacity:.75}#map .tl.nee>.vk{background:none}.tx p>i.wn{order:2}
 /* notice on the front page: cross, on a phone at the top right */
 #rail .rb{position:relative}#rail .rb>.ib{flex:none;margin-left:-6px}@media(max-width:1000px){#rail .rb:has(>.ib) h2{padding-right:40px}#rail .rb>.ib{position:absolute;right:8px;top:8px;margin:0}}
+.d7.dm button{height:34px}.d7 .ld{grid-column:span 4}.dd.tx{display:block;color:var(--mute);max-width:230px}.job>.seg+.d7,.job>.seg+.ch{margin-top:12px}

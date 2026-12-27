@@ -5,7 +5,10 @@ H=os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 with open(F+"/calls","a") as f: f.write(f"{time.time():.2f} {node} {me} {' '.join(x if len(x)<200 else x[:60] for x in a)}\n")
 C=json.load(open(F+"/cluster.json"))
 def die(m,rc=255): print(m,file=sys.stderr); sys.exit(rc)
-def genv(root): return dict(os.environ,PVU_ROOT=root,PVU_PATH=H+("/abin:" if os.path.exists(root+"/etc/alpine-release") else "/gbin:")+"/usr/bin:/bin:/usr/sbin:/sbin",PVU_LOCKWAIT="0",PVU_SETTLE="0")
+def soort(root):
+    k=json.load(open(root+"/state.json")).get("kind") if os.path.exists(root+"/state.json") else None
+    return f"/rpbin/{k}:" if k else "/abin:" if os.path.exists(root+"/etc/alpine-release") else "/gbin:"
+def genv(root): return dict(os.environ,PVU_ROOT=root,PVU_PATH=H+soort(root)+"/usr/bin:/bin:/usr/sbin:/sbin",PVU_LOCKWAIT="0",PVU_SETTLE="0")
 def inroot(root,cmd,**k):
     cmd=[c.replace("/var/lib/pve-update",root+"/var/lib/pve-update") for c in cmd]
     if cmd[0]=="sh": cmd[0]="/bin/dash"
@@ -15,6 +18,7 @@ def inroot(root,cmd,**k):
         q+=cmd[cmd.index("-EncodedCommand"):] if "-EncodedCommand" in cmd else ["-File",H+"/win_mock.ps1",root]+cmd[cmd.index("-File")+2:]
         return subprocess.run(q,env=e,**k)
     if "apt-get install -y -o" in cmd[-1]: open(root+"/qga","w").close(); return subprocess.run(cmd,env=dict(genv(root),PATH=genv(root)["PVU_PATH"]),**k)
+    if "ip -4 route" in cmd[-1]: print("eof" if json.load(open(root+"/state.json")).get("noroute") else "default via 10.0.0.1\neof"); return subprocess.CompletedProcess(cmd,0)
     if cmd[0]=="ha": return subprocess.run([H+"/bin/_ha",root]+cmd[1:],**k)
     if cmd[0]=="cat" and cmd[1].endswith("boot_id"): return subprocess.run(["/bin/bash","-c",f"cat {B} 2>/dev/null || echo 1"],**k)
     if cmd[-1]=="bootid": return subprocess.run(["/bin/bash","-c",f"cat {B} 2>/dev/null || echo 0"],**k)
@@ -22,6 +26,7 @@ def inroot(root,cmd,**k):
     if "systemctl reboot" in cmd[-1]: n=int(open(B).read() or 0) if os.path.exists(B) else 0; open(B,"w").write(str(n+1)); s=json.load(open(root+"/state.json")); s["reboots"]=s.get("reboots",0)+1; s.update(s.get("naboot",{})); os.path.exists(root+"/var/run/reboot-required") and os.remove(root+"/var/run/reboot-required"); s.get("blijftuit") and open(F+"/status/"+root.rsplit("/",1)[1],"w").write("stopped"); json.dump(s,open(root+"/state.json","w")); cmd=["/bin/bash","-c","exit 0"]
     return subprocess.run(cmd,env=genv(root),**k)
 HB=f"{F}/hosts/{node}/bootid"; hb=lambda: int(open(HB).read()) if os.path.exists(HB) else 1
+if me=="sh" and "MemAvailable" in a[-1]: print(f"MemAvailable:   {C.get('vrij',16)*1024*1024} kB\ncpus={C.get('kernen',8)}"); sys.exit()
 if me=="sh" and "boot_id" in a[-1]: print(hb()); sys.exit()
 if me=="sh" and "/sys/class/net" in a[-1]: print("\n".join(["lo",*C.get("nets",{}).get(node,["vmbr0"])])+"\n\nmodel name\t: "+C.get("cpus",{}).get(node,"EPYC")); sys.exit()
 if me=="sh" and "command -v ceph" in a[-1]: sys.exit(0 if "ceph" in C else 1)
@@ -42,8 +47,15 @@ if me=="systemctl":
         n1=str(hb()+1); open(HB,"w").write(n1); open(f"{F}/hosts/{node}/weg","w").write(str(C.get("wegblijven",{}).get(node,3))); os.path.exists(F+"/cephziek") or "ceph" in C and open(F+"/cephziek","w").write("3")
         if node=="pve1": import signal; os.kill(os.getppid(),signal.SIGKILL)
     sys.exit()
+if me=="sh" and "Setup/Debian.pm" in a[-1]: print(C.get("debianpm","")); sys.exit()
 if me=="sh": sys.exit(inroot(f"{F}/hosts/{node}",["sh"]+a).returncode)
 if me=="ssh":
+    for to,w in C.get("buiten",{}).items():        # machines outside Proxmox: {"root@10.9.8.7": folder, or the error}
+        if to in a:
+            import shlex; x=shlex.split(a[-1]); x=x[2:] if x[:2]==["sudo","-n"] else x
+            if to[:5]!="root@" and shlex.split(a[-1])[0]!="sudo": die("no sudo")
+            if w.startswith("!"): die(w[1:])
+            sys.exit(inroot(F+"/"+w,x).returncode)
     if "beheer@10.9.9.9" in a:
         import shlex; w=shlex.split(a[-1])
         if w[:2]!=["sudo","-n"]: die("geen sudo")
@@ -75,7 +87,7 @@ if me=="pvesh":
         print(json.dumps(r))
     elif p.endswith("/agent/ping"): sys.exit(1 if int(p.split("/")[4]) in C.get("doofagent",[]) else 0)
     elif p.endswith("/agent/get-fsinfo"): print(json.dumps({"result":[{"mountpoint":"/","total-bytes":3e10,"used-bytes":C.get("vol",{}).get(p.split("/")[4],1e9)}]}))
-    elif p.endswith("/status/current"): print(json.dumps({"status":open(st(p.split("/")[4])).read()}))
+    elif p.endswith("/status/current"): print(json.dumps({"status":open(st(p.split("/")[4])).read(),"uptime":int(__import__("time").time()-os.path.getmtime(st(p.split("/")[4])))}))
     elif a[0]=="create" and "/status/" in p:
         id,w=p.split("/")[4],p.split("/")[6]
         if w=="start" and int(id) in C.get("nostart",[]) or w=="start" and os.path.exists(f"{F}/nostart{id}"): die("start failed: org.freedesktop.systemd1.UnitExists")
@@ -140,6 +152,12 @@ elif me in("pct","qm"):
         if int(id) in C.get("doof",[]): die("VM quit/powerdown failed - got timeout")
         p=root+"/pending"
         if os.path.exists(p): t=re.sub(r"(?m)^agent: .*\n","",open(c).read()); open(c,"w").write(f"agent: {open(p).read()}\n"+t); os.remove(p)
+    elif a[0]=="set" and me=="pct":
+        t=open(c).read(); w=a[2:]; h,sep,rest=t.partition("\n["); h=h.rstrip("\n")+"\n"
+        for k,v in zip(w[::2],w[1::2]):
+            k=v if k=="--delete" else k[2:]; h=re.sub(rf"(?m)^{k}: .*\n","",h)
+            if w[w.index(v)-1]!="--delete": h+=f"{k}: {v}\n"
+        open(c,"w").write(h+(sep+rest if sep else ""))
     elif a[0]=="set":
         slot,v=a[2][2:],a[3]; t=open(c).read(); assert re.search(rf"(?m)^{slot}: ",t); vol=v.split(",")[0]
         if vol in C.get("isostuk",[]): die("storage 'local' is not online")
@@ -148,8 +166,8 @@ elif me in("pct","qm"):
     elif a[0]=="start": open(st(id),"w").write("running")
     elif a[0]=="shutdown": open(st(id),"w").write("stopped")
     elif a[0]=="snapshot":
-        shutil.copy(root+"/state.json",f"{root}/snap-{a[2]}"); open(c,"a").write(f"\n[{a[2]}]\nostype: debian\n")
-    elif a[0]=="rollback": shutil.copy(f"{root}/snap-{a[2]}",root+"/state.json"); open(st(id),"w").write("stopped")
+        shutil.copy(root+"/state.json",f"{root}/snap-{a[2]}"); os.path.isdir(root+"/root") and shutil.copytree(root+"/root",f"{root}/snaproot-{a[2]}"); open(c,"a").write(f"\n[{a[2]}]\nostype: debian\n")
+    elif a[0]=="rollback": os.path.isdir(f"{root}/snaproot-{a[2]}") and (shutil.rmtree(root+"/root"),shutil.copytree(f"{root}/snaproot-{a[2]}",root+"/root")); shutil.copy(f"{root}/snap-{a[2]}",root+"/state.json"); open(st(id),"w").write("stopped")
     elif a[0]=="delsnapshot": t=open(c).read(); open(c,"w").write(t.replace(f"\n[{a[2]}]\nostype: debian\n",""))
     elif a[0]=="restore": pass
 elif me=="qmrestore": pass

@@ -21,6 +21,8 @@ That gives you the command `nightshift`, a check every morning at 06:00 and a we
 nightshift check all            # look only, changes nothing
 nightshift run linux            # update every Linux guest
 nightshift run all --snapshot   # every guest, with a snapshot first
+nightshift run all --extras apps   # and the apps in them
+nightshift upgrade 103          # Debian 12 to 13, with a way back
 nightshift watch                # follow along; closing it does not stop the run
 ```
 
@@ -44,10 +46,15 @@ It looks once a day whether a new version was released and tells you in the menu
 
 <table>
 <tr><td><b>Whole cluster</b></td><td>Finds every guest on every node by itself. Nothing to list, nothing to install in advance.</td></tr>
-<tr><td><b>Linux</b></td><td>Debian, Ubuntu and Alpine, in containers and VMs. Optionally Docker, Snap and Flatpak.</td></tr>
+<tr><td><b>Linux and BSD</b></td><td>Debian, Ubuntu, Alpine, Fedora, Red Hat, Rocky, AlmaLinux, CentOS Stream, Arch and FreeBSD, in containers and VMs. Optionally Docker, Snap and Flatpak.</td></tr>
+<tr><td><b>Apps</b></td><td>Everything you installed with <a href="https://github.com/community-scripts/ProxmoxVE">community-scripts</a>, with its own updater. Also Pi-hole, AdGuard Home, ioBroker, OctoPrint, Pterodactyl and UniFi. Always behind a snapshot or backup, and put back if the app does not return.</td></tr>
+<tr><td><b>Next Debian</b></td><td>From 11 to 12 and from 12 to 13, one machine at a time. Calculated first, a snapshot before, a check after, and back by itself if it goes wrong.</td></tr>
 <tr><td><b>Windows</b></td><td>Straight from Microsoft or through your WSUS server. Reads the error code when an update fails and repairs step by step.</td></tr>
 <tr><td><b>Home Assistant OS</b></td><td>Core, OS and add-ons, from the same screen.</td></tr>
 <tr><td><b>Proxmox hosts</b></td><td>Updates them, and restarts them one by one after moving the guests away. Checks quorum, storage and Ceph in between.</td></tr>
+<tr><td><b>Firewalls</b></td><td>Checks pfSense and OPNsense. Updates them only if you allow it, and never without a snapshot or backup.</td></tr>
+<tr><td><b>Outside Proxmox</b></td><td>A VPS or a Raspberry Pi joins in over SSH.</td></tr>
+<tr><td><b>Schedules</b></td><td>Every week, on the second Tuesday or on the last day of the month. Powered-off machines can be turned on for a moment and off again.</td></tr>
 <tr><td><b>Safety net</b></td><td>Snapshot or backup first if you want it, rollback when services or ports do not come back.</td></tr>
 <tr><td><b>Patch round</b></td><td>One weekend a month, in waves: test group first, then the rest, then what matters most, then the hosts.</td></tr>
 <tr><td><b>Reports</b></td><td>A clear mail afterwards, or ntfy, Teams, Slack, Discord, Mattermost and webhooks.</td></tr>
@@ -72,7 +79,7 @@ It looks once a day whether a new version was released and tells you in the menu
 
 Nightshift changes systems, so start with `nightshift check all` and one machine you can miss. The interface speaks English and Dutch (`language = "nl"`). The texts in the source are Dutch and serve as the keys for the translation; comments, tests and documentation are English.
 
-Nightshift is an independent project and is not affiliated with or endorsed by Proxmox Server Solutions GmbH or Microsoft.
+Nightshift is an independent project and is not affiliated with or endorsed by Proxmox Server Solutions GmbH, Microsoft, community-scripts or the makers of the apps it updates.
 
 [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 

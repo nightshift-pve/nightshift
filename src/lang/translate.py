@@ -25,6 +25,7 @@ SOURCE = [
      "D=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],DN=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],DL=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'],MND=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']"),
     ("'vandaag '+t:days===1?'gisteren '+t:days===-1?'morgen '+t", "'today '+t:days===1?'yesterday '+t:days===-1?'tomorrow '+t"),
     ("{d:['dag','dagen'],h:['uur','uur'],m:['minuut','minuten']}", "{d:['day','days'],h:['hour','hours'],m:['minute','minutes']}"),
+    ("NT={1:'eerste',2:'tweede',3:'derde',4:'vierde','-1':'laatste'}", "NT={1:'first',2:'second',3:'third',4:'fourth','-1':'last'}"),
     ("[['m','minuten'],['h','uur'],['d','dagen']]", "[['m','minutes'],['h','hours'],['d','days']]"),
     ("cap(j.t||'bezig')", "cap(j.t||'busy')"),
     ("m.at||/opnieuw/.test(m.t)", "m.at||/again/.test(m.t)"),

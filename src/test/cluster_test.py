@@ -128,7 +128,7 @@ def s_quick():
     s.pu("check","lxc","--parallel","1"); s.t("check --parallel 1",top()==1); time.sleep(1)
     for i,n in((201,"tenable"),(202,"gewoon"),(203,"rocky"),(204,"win")): s.g(i,n,"pve2","vm",ostype="win11" if i==204 else None)
     s.pu("run","all","--max-failures","1"); s.t("run: at most 2 per node",top()<=2)
-    s.t("disabled guest-exec does not count as a failure",[s.r(i) for i in(201,202,203,204)]==["skipped","ok","skipped","skipped"] and "guest-exec is uitgezet" in s.j["201"]["msg"] and "nog niet ondersteund" in s.j["203"]["msg"] and s.rc==0)
+    s.t("disabled guest-exec does not count as a failure",[s.r(i) for i in(201,202,203,204)]==["skipped","ok","skipped","skipped"] and "guest-exec is uitgezet" in s.j["201"]["msg"] and "guest-exec is uitgezet" in s.j["203"]["msg"] and s.rc==0)
 def s_options():
     s=Cl("bron",osid={"301":"mswindows","303":"mswindows"}); s.g(301,"win","pve2","vm",ostype="win11",state={"win":{"rounds":[["KB1"]]}}); A=lambda: json.load(open(f"{s.d}/guests/301/state.json"))["args"]
     s.pu("check","301"); s.t("Windows source: Microsoft by default","source=microsoft" in A()); time.sleep(1); s.pu("run","301","--windows-source","wsus"); s.t("Windows source: wsus",s.r(301)=="ok" and "source=wsus" in A())
@@ -258,7 +258,7 @@ def s_layout():
     k=m.report(st([J(1,"a","failed","kapot",snapshot="s"),J(2,"b","unhealthy","3 pakketten",w=["service omgevallen sinds de update: x.service"])],"run"),False,120,short=True); s.out=k
     s.t("notice on a phone: most important first, without a table","OPMERKING" not in k and k.index("1 mislukt")<k.index("MISLUKT (1)\n  1 a   kapot\n    terugdraaien: nightshift rollback 1")<k.index("MAAR CONTROLEREN (1)\n  2 b   gestopt: x.service"))
     f=m.color_help(m.HELP["opties"]); s.t("help: colour does not change the text",kaal(f)==m.HELP["opties"].replace("  - ","  • ") and "\033[1;36mOPTIES" in f and "\033[32m  --snapshot" in f)
-    s.pu(); kort=s.out; s.pu("help"); s.t("short overview and full help, without colour in a pipe","MEER HULP" in kort and "INSTELLINGEN" not in kort and "INSTELLINGEN" in s.out and "\033" not in kort+s.out and len(kort.split("\n"))<=77)
+    s.pu(); kort=s.out; s.pu("help"); s.t("short overview and full help, without colour in a pipe","MEER HULP" in kort and "INSTELLINGEN" not in kort and "INSTELLINGEN" in s.out and "\033" not in kort+s.out and len(kort.split("\n"))<=80)
 def s_chain():
     if "PWSH" not in os.environ: print("  --   chain with real PowerShell skipped (set PWSH)"); return
     s=Cl("keten",osid={"401":"mswindows","402":"mswindows","403":"mswindows"})
@@ -316,7 +316,7 @@ def s_all():
     s=Cl("alles",osid={"202":"mswindows","203":"freebsd"},deadagent=[204])
     s.g(101,"pihole"); s.g(102,"web","pve2"); s.g(103,"cloud","pve3",backup=30); s.g(104,"klaar","pve2",state={},backup=None)
     s.g(105,"uit",status="stopped"); s.g(106,"nooit",tags="noupdate"); s.g(107,"tmpl",extra="template: 1\n")
-    s.g(201,"docker","pve2","vm"); s.g(202,"win","pve2","vm",ostype="win11",state={"win":{"rounds":[["KB1"]]}}); s.g(203,"opnsense","pve1","vm"); s.g(204,"stil","pve3","vm"); s.g(205,"dbvm","pve3","vm",backup=None)
+    s.g(201,"docker","pve2","vm"); s.g(202,"win","pve2","vm",ostype="win11",state={"win":{"rounds":[["KB1"]]}}); s.g(203,"opnsense","pve1","vm",state={"kind":"opn","up":["x"]}); s.g(204,"stil","pve3","vm"); s.g(205,"dbvm","pve3","vm",backup=None)
     s.pu("run","all")
     s.t("guests on 3 nodes updated",all(s.r(k)=="ok" for k in(101,102,103,201,202,205)))
     s.t("no snapshot and no backup by default",not s.calls("pct snapshot") and not s.calls("qm snapshot") and not s.calls("vzdump") and s.j["205"]["net"]=="geen" and s.j["101"]["net"].startswith("backup"))
