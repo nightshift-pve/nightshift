@@ -37,4 +37,8 @@ On GitHub every change also runs on real systems: `src/test/real_linux.sh` updat
 - No names, numbers or habits of one environment in the code: recognise, do not list.
 - Every fix comes with a test that fails without it.
 
+## Releasing
+
+Raise `VERSION` in `src/main.py`, add the changes to `CHANGELOG.md`, merge, and push the tag `v<version>`. The workflow makes a draft. `./release.sh <version>` compares it with the source, signs it and publishes it. Making your own version that updates from your own repository? Change `RELEASES` and `SIGNERS` in `src/newer.py`.
+
 By contributing you agree that your work is published under the AGPL-3.0-or-later.

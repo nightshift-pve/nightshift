@@ -1,6 +1,7 @@
 # Nightshift updating itself from a release: looking, fetching, refusing what is not right, and placing it.
 import os; os.environ.setdefault("PVU_LANG","nl")
-import hashlib,http.server,threading
+import base64,hashlib,http.server,threading
+REAL="pl9R80k0T063cQWh7l9aXHZb2M2fkJsDhVBGM2IRXr7h/UF649Qv448kiYHT5N9eh6u0/AnSuq9E3V4Ul6+ZhtE2LwQ1gDdiuM+nvIwLQ1LlYHb8Io84ZaEtxAR5+l/pqvvM6gZlYkXyPOhzBJ9fTHEQdSOuyCIZ/g1t7fUAa/OXKeZuqcYMFkhtKI4VSsZvaS8wSx7zEqvqgI7HQeo0Ds7Iw2eEqlDzV/InSd4tFnFNqUd4p3CuxJdSeFjlGiMfnNZVg3xJc+7LxU/vAVrLWNKN5C5H3B6SY/FGoF1NTXA6FTHclURvwCt8QiSev7XvsBIHOsIpkDmrVau7n7UXxNPpn+/Wc/sRk00QNnze+pA0QxdFgN24spY7jM/Y19QH8lAH9IwFTaXHc03z4jeDBmbXczuv91UN8C5BKXajVYCoWg2TL9AxUg6Gb4ihE8rv2Xddp2nb6W9p32f/SFDSX3GPpwvrJP4ADvjXxFuw1LkhAdcjULP8u/Os1U3Bz10X"       # the word nightshift, signed with the real key
 H0=os.path.dirname(os.path.abspath(__file__)); src0=open(H0+"/install_test.py").read(); exec(compile(src0[:src0.index("\ntry:\n")].replace("os.path.abspath(__file__)",repr(H0+"/x")).replace('Cl("inst")','Cl("nieuwer")'),"inst","exec"))
 goed=open(PU).read(); NU=re.search(r'^VERSION = "(.*?)"',goed,re.M)[1]; V=lambda v: goed.replace(f'VERSION = "{NU}"',f'VERSION = "{v}"',1).encode()
 R={"latest":None,"files":{},"to":None}; heads=[]
@@ -16,7 +17,12 @@ class Hub(http.server.BaseHTTPRequestHandler):
         if p.startswith("/r/download/") and R["to"]: return q.send(302,Location=R["to"]+p)
         f=R["files"].get(p.replace("/store/r/","/r/").replace("/r/download/","")); q.send(200,f) if f is not None else q.send(404)
 hub=http.server.ThreadingHTTPServer(("127.0.0.1",0),Hub); threading.Thread(target=hub.serve_forever,daemon=True).start(); ROOT=f"http://127.0.0.1:{hub.server_address[1]}"; B=ROOT+"/r"; E["PVU_RELEASES"]=B
-def zet(v,raw=None,som=None): raw=V(v) if raw is None else raw; R["latest"]=v; R["files"]={f"v{v}/nightshift":raw,f"v{v}/nightshift.sha256":(som or hashlib.sha256(raw).hexdigest()).encode()+b"  nightshift\n"}
+def keypair(n):
+    f=f"{s.d}/{n}.pem"; subprocess.run(["openssl","genrsa","-out",f,"3072"],check=True,capture_output=True)
+    return f,"".join(subprocess.run(["openssl","rsa","-in",f,"-pubout"],check=True,capture_output=True,text=True).stdout.split("\n")[1:-2])
+OWN,E["PVU_SIGNER"]=keypair("own"); OTHER,_=keypair("other")
+def sign(raw,key=OWN): return subprocess.run(["openssl","dgst","-sha256","-sign",key],input=raw,check=True,capture_output=True).stdout
+def zet(v,raw=None,som=None): raw=V(v) if raw is None else raw; R["latest"]=v; R["files"]={f"v{v}/nightshift":raw,f"v{v}/nightshift.sha256":(som or hashlib.sha256(raw).hexdigest()).encode()+b"  nightshift\n",f"v{v}/nightshift.sig":sign(raw)}
 def cli(*a):
     z=subprocess.run([P,"self-update",*a],env=E,capture_output=True,text=True,timeout=120); s.out=z.stdout+z.stderr; s.rc=z.returncode; return s.out
 ver=lambda: subprocess.run([P,"version"],env=E,capture_output=True,text=True).stdout.strip()
@@ -36,7 +42,8 @@ try:
     s.t("nothing about this node goes along",all(set(k.lower() for k in h)<={"host","user-agent","accept-encoding","connection"} and h["User-Agent"]=="Nightshift" for _,h in heads))
     a=do(op="newer",user="jan@pve")["newest"]; s.out=str(a); s.t("page: what is newer and where to read about it",a["version"]=="99.1.0" and a["page"]==B+"/latest" and not a["error"] and time.time()-a["at"]<60)
     z=[do(op="newer",user="piet@pve")["code"],do(op="renew",user="piet@pve",version="99.1.0")["code"],do(op="renew",user="jan@pve",version="99.2.0")["code"],do(op="renew",user="jan@pve")["code"],do(op="renew",user="jan@pve",version="../x")["code"]]; s.out=str(z); s.t("only managing, and only that version",z==[403,403,409,409,409])
-    slecht={"damaged":lambda: zet("99.1.0",som="0"*64),"another version inside":lambda: zet("99.1.0",V("99.0.0")),"no checksum":lambda: R["files"].pop("v99.1.0/nightshift.sha256"),"no file":lambda: R["files"].pop("v99.1.0/nightshift"),"checksum is nonsense":lambda: zet("99.1.0",som="<html>"),"does not compile":lambda: zet("99.1.0",V("99.1.0")+b"\n(((\n"),"far too large":lambda: zet("99.1.0",V("99.1.0")+b"#"*8_100_000),"points elsewhere":lambda: R.update(to="http://localhost:9/x")}
+    slecht={"damaged":lambda: zet("99.1.0",som="0"*64),"another version inside":lambda: zet("99.1.0",V("99.0.0")),"no signature":lambda: R["files"].pop("v99.1.0/nightshift.sig"),"signed by somebody else":lambda: R["files"].update({"v99.1.0/nightshift.sig":sign(V("99.1.0"),OTHER)}),"signature of another version":lambda: R["files"].update({"v99.1.0/nightshift.sig":sign(V("99.2.0"))}),"signature is nonsense":lambda: R["files"].update({"v99.1.0/nightshift.sig":b"<html>"}),"signature of zeros":lambda: R["files"].update({"v99.1.0/nightshift.sig":b"\0"*384}),
+        "file and checksum replaced, signature left":lambda: R["files"].update({"v99.1.0/nightshift":V("99.1.0")+b"#x\n","v99.1.0/nightshift.sha256":hashlib.sha256(V("99.1.0")+b"#x\n").hexdigest().encode()}),"no checksum":lambda: R["files"].pop("v99.1.0/nightshift.sha256"),"no file":lambda: R["files"].pop("v99.1.0/nightshift"),"checksum is nonsense":lambda: zet("99.1.0",som="<html>"),"does not compile":lambda: zet("99.1.0",V("99.1.0")+b"\n(((\n"),"far too large":lambda: zet("99.1.0",V("99.1.0")+b"#"*8_100_000),"points elsewhere":lambda: R.update(to="http://localhost:9/x")}
     for n,f in slecht.items():
         zet("99.1.0"); R["to"]=None; f(); a=do(op="renew",user="jan@pve",version="99.1.0"); s.out=str(a); s.t("web: "+n+": nothing changed",a["code"] in(400,502) and open(P).read()==was)
         if n!="does not compile": cli(); s.t("command: "+n+": nothing changed",s.rc==1 and open(P).read()==was and "Traceback" not in s.out)
@@ -46,6 +53,10 @@ try:
     subprocess.run([P,"web","off"],env=E,capture_output=True); zet("99.3.0"); cli(); s.t("web interface off stays off",s.rc==0 and ver()=="99.3.0" and not os.path.exists(U+"nightshift-web.socket") and not up())
     # the daily look
     os.environ.update({k:v for k,v in E.items() if k.startswith("PVU_")}); l=importlib.machinery.SourceFileLoader("nsn",PU); sp=importlib.util.spec_from_loader("nsn",l); M=importlib.util.module_from_spec(sp); sys.modules["nsn"]=M; l.exec_module(M)
+    raw=V("99.1.0"); s.t("signature: ours, and only ours",M.signed(raw,sign(raw)) and not M.signed(raw+b"x",sign(raw)) and not M.signed(raw,sign(raw,OTHER)) and not M.signed(raw,b"") and not M.signed(raw,b"\xff"*384))
+    env=os.environ.pop("PVU_SIGNER"); l=importlib.machinery.SourceFileLoader("nse",PU); N=importlib.util.module_from_spec(importlib.util.spec_from_loader("nse",l)); sys.modules["nse"]=N; l.exec_module(N); os.environ["PVU_SIGNER"]=env
+    s.t("the real key: a signature made with it is accepted",N.signed(b"nightshift",base64.b64decode(REAL)) and not N.signed(b"nightshifT",base64.b64decode(REAL)) and not N.signed(b"nightshift",sign(b"nightshift")))
+    pub=H0+"/../../release.pub"; s.t("release.pub is the key inside the program",not os.path.exists(pub) or "".join(open(pub).read().split("\n")[1:-2])==N.SIGNERS[0])
     class Uit(BaseException): pass
     def dag(oud,**c):
         json.dump({"at":time.time()-oud,"version":None,"error":""},open(M.NEWER,"w")); n=len(heads); slaap=iter([0]); M.calm_config=lambda: {"look_for_new":True,**c}

@@ -15,8 +15,8 @@ SPLIT = {
     "hosts_test.py": "h_good h_wrong h_gone h_service h_ceph h_ha h_choice h_plan",
     "round_test.py": "r_dates r_good r_wrong r_choose r_forecast r_busy r_mail",
     "follow_test.py": "f_notice f_silent f_restored f_catchup f_round f_ahead",
-    "api_test.py": "keys look do limits notify leaks",
-    "steady_test.py": "z_power z_reboot z_undo z_killed z_round z_hosts z_follow z_mail z_language z_secret",
+    "api_test.py": "keys maker look do limits notify leaks",
+    "steady_test.py": "z_power z_reboot z_undo z_killed z_round z_hosts z_follow z_keys z_mail z_language z_secret",
     "promises_test.py": "b_report b_at_once b_round b_wave b_end b_test b_cmk b_mail b_cli b_hold b_many",
 }
 

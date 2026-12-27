@@ -3,6 +3,15 @@
 RELEASES = os.environ.get("PVU_RELEASES", "https://github.com/nightshift-pve/nightshift/releases")
 NEWER = LOGDIR / "nieuwste.json"
 VERSION_RE = r"\d{1,3}(?:\.\d{1,3}){1,2}"
+# The public half of the key that every released version is signed with; the same as release.pub in the repository. The other half is not on
+# GitHub, so whoever gets in there still cannot make a version that installs itself. A second key can be added here before changing to it.
+SIGNERS = os.environ["PVU_SIGNER"].split() if "PVU_SIGNER" in os.environ else ["".join((
+    "MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAvM2tQcwA9jEQC+HLJFPDsSgnKVRpn0iI+HJ4epLdvhZ2nTclzu4W95nQp5RuJG6lxswPIbHyMZsWfaw36CSTyvQLKmEUwgVc"
+    "Mc9ienQeu4uoWZ8A8YUUcc53xMgZtPk1n8wYxPyzF2tub4vcVaHWG7Ky+A/y3MncvkLZVZWpFhdxqbi47Mzrlt+mZcGt/48P5yTsGLMiXpYNJ13NI+bQCzJM52soY4FgbG54qJALdv0x"
+    "idpnrKCf35uEn2QsvTHfSsBhi2e1OPtYl0eb+0/qPT1iZIpXv6RbomgLuwYRvAQWQidogViz7yauL+bscgMv0M1bKW2Sp+Pc52QcIeCR0ruxCYEv5+yG+K83S6YJvsB8e83JmwAyBzOW"
+    "CZRA4hyI9Nt7ZydOibBIHtcrxCEobUpmCIqJY7JwAyyfalFlv75kw8PkaCoiYjkMRnbTmkz++RupB1YTdffDWeM2IAHNuNhnBLEHWyY0yE6C7X7ne4rzFG2xhsm6qlqSeoeyAIiPAgMB"
+    "AAE="))]
+RSA_SIZE = 384              # 3072 bits
 
 
 def version_key(v):
@@ -73,8 +82,20 @@ def newest_shown(d):
     return {"at": d.get("at"), "error": T(d.get("error") or ""), "version": newer_version(), "page": f"{RELEASES}/latest"}
 
 
+def signed(raw, sig):
+    """RSA with SHA-256 (PKCS#1 v1.5), as made by: openssl dgst -sha256 -sign. Compares the whole block, so there is nothing to get around."""
+    want = b"\0" + bytes.fromhex("3031300d060960864801650304020105000420") + hashlib.sha256(raw).digest()
+    want = b"\0\1" + b"\xff" * (RSA_SIZE - 2 - len(want)) + want
+    for key in SIGNERS:
+        der = base64.b64decode(key)
+        n, s = int.from_bytes(der[-RSA_SIZE - 5:-5], "big"), int.from_bytes(sig, "big")
+        if len(sig) == RSA_SIZE and s < n and pow(s, 65537, n).to_bytes(RSA_SIZE, "big") == want:
+            return True
+    return False
+
+
 def fetch_newer(version):
-    """The released file, only if it is whole and really is that version."""
+    """The released file, only if it is whole, signed by us, and really is that version."""
     code, _, sums = from_github(f"download/v{version}/nightshift.sha256", GitHubHop, 1000)
     want = re.match(rb"[0-9a-f]{64}\b", sums)
     if code != 200 or not want:
@@ -82,6 +103,9 @@ def fetch_newer(version):
     code, _, raw = from_github(f"download/v{version}/nightshift", GitHubHop, UPLOAD_MAX)
     if code != 200 or hashlib.sha256(raw).hexdigest().encode() != want[0]:
         raise Fail("het bestand kwam beschadigd binnen, er is niets veranderd")
+    code, _, sig = from_github(f"download/v{version}/nightshift.sig", GitHubHop, 1000)
+    if code != 200 or not signed(raw, sig):
+        raise Fail(f"versie {version} heeft geen geldige handtekening van Nightshift, er is niets veranderd")
     text = raw.decode("utf-8", "replace")
     if version_in(text) != version:
         raise Fail("het bestand op GitHub is een andere versie, er is niets veranderd")

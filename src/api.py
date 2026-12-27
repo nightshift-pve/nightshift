@@ -2,7 +2,7 @@
 # Off until someone turns it on. Every key has its own role, its own machines, its own addresses and an end date. The executing part
 # checks that once more. Creating keys and placing a new version is never possible here: those operations are not in it.
 API_FILE = ETC_PVE / "priv/nightshift-api.json"      # only readable for root, on all nodes; of a key only a hash is stored
-API_USED, API_ONCE, API_NEWS, API_SENT = (LOGDIR / f"api-{x}.json" for x in ("gebruikt", "eenmalig", "nieuws", "verstuurd"))
+API_USED, API_ONCE, API_NEWS, API_SENT, API_TOLD = (LOGDIR / f"api-{x}.json" for x in ("gebruikt", "eenmalig", "nieuws", "verstuurd", "rechten"))
 API_KEY = re.compile(r"nsk_([0-9a-f]{12})_([A-Za-z0-9_-]{43})")
 API_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,31}")
 API_ROLES = ("view", "operate", "admin")
@@ -32,10 +32,17 @@ def api_live(k):
     return not k.get("until") or time.time() < k["until"]
 
 
+def api_may(k, who=None):
+    """What a key may do right now: never more than the person who answers for it. If that person loses their rights, the key stops too."""
+    return min(k["role"], (access_list() if who is None else who).get(k.get("by") or "", 0))
+
+
 def api_key(user):
-    """The valid key behind this name, or None."""
+    """The valid key behind this name with the role it has right now, or None."""
     conf = api_conf()
-    return next((k for k in conf["keys"].values() if conf["on"] and f"api!{k['name']}" == user and api_live(k)), None)
+    k = next((k for k in conf["keys"].values() if conf["on"] and f"api!{k['name']}" == user and api_live(k)), None)
+    may = api_may(k) if k else 0
+    return {**k, "role": may} if may else None
 
 
 def role_of(user):
@@ -561,6 +568,10 @@ class Api:
         if k["from"] and not any(ipaddress.ip_address(self.gate.here.ip) in ipaddress.ip_network(n) for n in k["from"]):
             self.gate.audit(f"api!{k['name']}", "API: geweigerd, verkeerd adres", True)
             raise Deny("deze sleutel mag niet vanaf dit adres")
+        may = api_may(k)
+        if not may:
+            self.gate.audit(f"api!{k['name']}", f"API: geweigerd, {k.get('by') or 'de maker'} heeft geen rechten meer", True)
+            raise Deny("de maker van deze sleutel heeft geen rechten meer, een beheerder kan de sleutel overnemen")
         with self.lock:
             t = [x for x in self.pace.get(i, []) if now - x < 60]
             if len(t) >= API_RATE:
@@ -574,7 +585,7 @@ class Api:
                     write_atomic(API_USED, json.dumps(self.used))
         if first:
             self.gate.audit(f"api!{k['name']}", "API: sleutel in gebruik")
-        return k, i
+        return {**k, "role": may}, i
 
     def work(self, q, k, i):
         method, path, body = str(q.get("method")), str(q.get("path") or "").strip("/"), q.get("body")
@@ -628,7 +639,7 @@ class Api:
 class News:
     """Keeps track of what is finished, in the executing part. Every message has a number that only goes up."""
     def __init__(self, doer):
-        self.doer, self.lock, self.runs = doer, threading.RLock(), Runs()
+        self.doer, self.lock, self.runs, self.looked = doer, threading.RLock(), Runs(), 0
 
     def change(self, do):
         with self.lock:
@@ -659,6 +670,7 @@ class News:
                 if api_conf()["on"]:
                     self.step()
                     self.send()
+                    self.rights()
             except Exception:       # again next time; nothing gets lost
                 traceback.print_exc()
 
@@ -701,16 +713,33 @@ class News:
                 self.add(d, f"{t['type']}.finished", ok, order=n, order_by=t["by"], message="" if ok else (text.splitlines() or ["?"])[-1][:300], machines=[{"id": k, "name": name.get(k, k)} for k in t["keys"]], **({"bad": bad} if bad else {}))
         return self.change(change)
 
+    def rights(self):
+        """Tells once that a key stopped, or may do less, because its maker lost rights. Only the node where the key is used does that."""
+        if time.time() - self.looked < 60 * min(1, POLL):
+            return
+        self.looked = time.time()
+        used, told, who, lines, new = read_json(API_USED, {}), read_json(API_TOLD, {}), access_list(), [], {}
+        for i, k in api_conf()["keys"].items():
+            if i in used and api_live(k):
+                new[i] = may = api_may(k, who)
+                if may < min(k["role"], told.get(i, k["role"])):
+                    lines.append(f"{k['name']}: mag nu alleen nog {ROLE_NAMES[may - 1]}, net als {k['by']}" if may else f"{k['name']}: gestopt, {k.get('by') or 'de maker'} heeft geen rechten meer")
+        if new != told:
+            write_atomic(API_TOLD, json.dumps(new))
+        if lines:
+            print("API: " + "; ".join(lines), flush=True)
+            notify(load_config()["notify"], {"run": "", "jobs": []}, "\n".join(lines[:20]), "API-sleutel mag minder")
+
     def send(self):
         """Sends every key with an address its messages, in order. If that fails, again later, for up to a day."""
         conf, sent, now = api_conf(), read_json(API_SENT, {}), time.time()
-        news, was = read_json(API_NEWS, {}), json.dumps(sent)
+        news, was, who = read_json(API_NEWS, {}), json.dumps(sent), access_list()
         for i in [i for i in sent if i not in conf["keys"]]:
             del sent[i]
         for i, k in conf["keys"].items():
             if json.dumps(sent) != was:     # save per key: what was sent never goes out again
                 write_atomic(API_SENT, was := json.dumps(sent))
-            if not k.get("hook") or not api_live(k):
+            if not k.get("hook") or not api_live(k) or not api_may(k, who):
                 sent.pop(i, None)
                 continue
             s = sent.setdefault(i, {"n": news.get("n", 0), "tries": 0, "next": 0, "why": "", "at": None})
@@ -851,13 +880,16 @@ def api_edit(q, user, inv):
         conf["on"] = do == "on"
         return save("API aangezet" if do == "on" else "API uitgezet")
     i = q.get("id")
-    if do in ("edit", "del", "renew", "try"):
+    if do in ("edit", "del", "renew", "try", "take"):
         key = conf["keys"].get(i) if isinstance(i, str) else None
         if not key:
             raise Deny("deze sleutel bestaat niet meer", 404)
     if do == "del":
         del conf["keys"][i]
         return save(f"API-sleutel ingetrokken: {key['name']}")
+    if do == "take":
+        key["by"] = user
+        return save(f"API-sleutel overgenomen: {key['name']}")
     if do == "try":
         if not key.get("hook"):
             raise Deny("deze sleutel heeft geen adres voor terugmelden", 409)
@@ -909,6 +941,7 @@ def api_edit(q, user, inv):
         key = conf["keys"][i] = {**new, "made": round(time.time()), "by": user, "sign": "nsw_" + secrets.token_urlsafe(32) if new["hook"] else ""}
         if key["sign"]:
             out["sign"] = key["sign"]
+    key["by"] = user            # whoever holds the new key also answers for it
     key["hash"] = hashlib.sha256(word.encode()).hexdigest()
     out.update(id=i, secret=f"nsk_{i}_{word}")
     return save(f"API-sleutel {'gemaakt' if do == 'new' else 'vernieuwd'}: {key['name']}, {ROLE_NAMES[key['role'] - 1]}")
@@ -916,8 +949,8 @@ def api_edit(q, user, inv):
 
 def api_view():
     """For the screen and the command line; without hashes and without secrets."""
-    conf, used, sent = api_conf(), read_json(API_USED, {}), read_json(API_SENT, {})
-    keys = [{"id": i, "name": k["name"], "role": k["role"], "only": k["only"], "from": k["from"], "until": k["until"], "over": not api_live(k), "made": k.get("made"), "by": k.get("by", ""),
+    conf, used, sent, who = api_conf(), read_json(API_USED, {}), read_json(API_SENT, {}), access_list()
+    keys = [{"id": i, "name": k["name"], "role": k["role"], "only": k["only"], "from": k["from"], "until": k["until"], "over": not api_live(k), "may": api_may(k, who), "made": k.get("made"), "by": k.get("by", ""),
              "hook": k.get("hook", ""), "loose": bool(k.get("loose")), "last": used.get(i, {}).get("at"), "ip": used.get(i, {}).get("ip", ""),
              "sent": {"at": sent[i]["at"], "why": sent[i]["why"]} if i in sent and k.get("hook") else None} for i, k in conf["keys"].items()]
     return {"on": conf["on"], "keys": sorted(keys, key=lambda k: k["name"].lower()), "url": f"{web_url()}/api/v1", "version": VERSION, "node": cluster_node(),
@@ -945,7 +978,7 @@ def api_document():
 
 def cmd_api(argv):
     p = parser("api")
-    p.add_argument("what", nargs="?", choices=("on", "off", "new", "renew", "remove", "test", "docs"))
+    p.add_argument("what", nargs="?", choices=("on", "off", "new", "renew", "take", "remove", "test", "docs"))
     p.add_argument("name", nargs="?")
     p.add_argument("--role", choices=API_ROLES)
     p.add_argument("--only")
@@ -954,7 +987,7 @@ def cmd_api(argv):
     p.add_argument("--hook")
     p.add_argument("--no-check", action="store_true")
     a = p.parse_args(argv)
-    if a.what in ("new", "renew", "remove", "test") and not a.name or a.what != "new" and (a.role or a.only or a.begin or a.until or a.hook or a.no_check):
+    if a.what in ("new", "renew", "take", "remove", "test") and not a.name or a.what != "new" and (a.role or a.only or a.begin or a.until or a.hook or a.no_check):
         raise Usage("zo werkt dat niet, zie: nightshift help api")
     v = api_view()
     if a.what == "docs":
@@ -991,6 +1024,8 @@ def cmd_api(argv):
         where = T("alle machines") if k["only"] is None else ", ".join(k["only"][:6]) + (" ..." if len(k["only"]) > 6 else "")
         last = T("verlopen") if k["over"] else T(f"gebruikt {time.strftime('%d-%m-%Y %H:%M', time.localtime(k['last']))}") if k["last"] else T("nog niet gebruikt")
         print(Said(f"  {k['name']:<20}{T(ROLE_NAMES[k['role'] - 1]):<12}{cut(where, 24):<26}{last}"))
+        if k["may"] < k["role"] and not k["over"]:
+            print(f"    mag nu alleen nog {ROLE_NAMES[k['may'] - 1]}, net als {k['by']}" if k["may"] else f"    gestopt: {k['by'] or 'de maker'} heeft geen rechten meer. Overnemen: nightshift api take {k['name']}")
         if k["sent"] and k["sent"]["why"]:
             print(f"    terugmelden lukt niet: {k['sent']['why']}")
     if not v["keys"]:
