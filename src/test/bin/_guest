@@ -164,7 +164,7 @@ elif me=="apt-get":
             if s.get("overwrite") and not any("force-overwrite" in x for x in a): out("dpkg: error: trying to overwrite '/usr/bin/x', which is also in package y"); sys.exit(100)
             s["deps"]=0; save()
 elif me=="systemctl":
-    if "list-units" in a: [out(u+" loaded failed failed x") for u in s.get("failed",[])]
+    if "list-units" in a and "--state=running" not in a: [out(u+" loaded failed failed x") for u in s.get("failed",[])]
     if "--state=running" in a: [out(u+" loaded active running x") for u in s.get("runs",[])]
     if "start" in a and a[-1] in s.get("stopt",[]): s["runs"]=s.get("runs",[])+[a[-1]]; s["stopt"]=[x for x in s["stopt"] if x!=a[-1]]; save()
     if "is-active" in a: sys.exit(0)

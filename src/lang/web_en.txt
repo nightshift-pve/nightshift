@@ -1268,3 +1268,10 @@ Toch niet|Undo
 Week|Week
 Maand|Month
 Hier draait|This is
+Dubbele machines sparen|Spare pairs of machines
+is dns02 al stuk of uit, dan blijft dns01 zoals hij is|if dns02 is already broken or off, dns01 stays as it is
+zonder weg terug|without a way back
+Machines hebben een weg terug|Machines have a way back
+hosts niet|hosts do not
+Overal een weg terug|A way back everywhere
+verse backup of snapshot|recent backup or snapshot

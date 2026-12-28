@@ -11,7 +11,7 @@ NL=set("de het een van niet geen er bij om dat dit deze wordt worden naar nog me
 nl=lambda x: [w for w in re.findall(r"[a-zà-ÿ]+",re.sub(r"'[^']*'|nightshift[- ]\w+","",x.lower())) if w in NL]
 m.Lang.fixed="en"; V=m.T
 # Every Dutch sentence from the source code, with something filled in
-over=[]; n=0
+over=[]; n=0; ADV={rx.pattern for rx,_ in m.ADVICE}      # what a message is recognised by, nobody reads that
 for f in sorted(x for x in os.listdir(B) if x.endswith(".py") and x not in ("build.py","lang.py")):
     tree=ast.parse(re.sub(r"@@(\w+)@@",r"M_\1",open(B+"/"+f).read())); weg=set()
     for x in ast.walk(tree):
@@ -23,6 +23,7 @@ for f in sorted(x for x in os.listdir(B) if x.endswith(".py") and x not in ("bui
         if isinstance(x,ast.JoinedStr): z="".join(v.value if isinstance(v,ast.Constant) else "X7" for v in x.values)
         elif isinstance(x,ast.Constant) and isinstance(x.value,str): z=x.value
         else: continue
+        if z in ADV: continue
         # patterns, HTML, names of files and groups, and lines in configuration are no text for the user
         if len(z)>1500 or re.search(r"^\^|\\[sdwbS(]|\|.*\||</?\w+|^[\w.-]+$|kort commando|\{1\}|\[Unit\]|^#!|^maandag dinsdag|^gestopt door$|SSH_ORIGINAL",z) or not re.search(r"[a-z]{2,} [a-z]{2,}",z): continue
         for r in z.split("\n"):

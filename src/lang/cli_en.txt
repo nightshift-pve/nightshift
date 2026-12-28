@@ -213,6 +213,14 @@ niet aangeraakt, want {}|not touched, because {}
 kwam niet goed terug|did not come back properly
 is niet goed bijgewerkt|was not updated properly
 draait niet goed|is not running well
+van een paar een al stuk: de ander niet|if one of a pair is already broken, not the other
+de andere van het paar nakijken|looking at the other one of the pair
+wacht op de andere van het paar|waiting for the other one of the pair
+staat op {}, en die is offline|is on {}, which is offline
+geeft geen antwoord|does not answer
+mist poort {} sinds {}|lacks port {} since {}
+mist service {} sinds {}|lacks service {} since {}
+een van een paar, en deze {}|one of a pair, and this one {}
 {} minuten|{} minutes
 hangt: al {} geen voortgang bij '{}'. Kijk op de machine zelf, daar loopt het mogelijk nog|hangs: no progress for {} during '{}'. Look on the machine itself, it may still be running there
 opgegeven, de machine hangt|given up, the machine is stuck
@@ -1589,3 +1597,21 @@ versie {} start hier niet ({}). Versie {} is teruggezet, maar die start ook niet
 run {} is al klaar, er is niets gestopt|run {} is already done, nothing was stopped
 van de monitors van Ceph ontbreken er {}|{} of the monitors of Ceph are missing
 {}. Staat nog op een andere host: {}|{}. Still on another host: {}
+Stand nu|State now
+Wat te doen|What to do
+Bekijk in het logboek wat er misging voordat je het opnieuw probeert|See in the log what went wrong before you try again
+Kijk in Proxmox op de console van deze machine of daar iets op antwoord wacht|Look at the console of this machine in Proxmox, something may be waiting for an answer there
+Kijk in Proxmox op de console waarom deze machine niet opstart|Look at the console in Proxmox to see why this machine does not start
+Maak ruimte vrij of vergroot de schijf, en werk daarna opnieuw bij|Make room or enlarge the disk, then update again
+Wacht tot dat klaar is en probeer het opnieuw|Wait until that is done and try again
+Kijk of de machine bij haar pakketbron kan: internet, DNS en proxy|See whether the machine can reach its package source: internet, DNS and proxy
+Kijk in het logboek welke pakketten zouden verdwijnen, en werk deze machine zelf bij|See in the log which packages would disappear, and update this machine yourself
+Kijk je eigen opdracht na, die staat bij de vaste regels van deze machine|Check your own command, it is with the fixed rules of this machine
+Vanzelf repareren lukte niet. In het logboek staat wat er al is geprobeerd|Repairing by itself did not work. The log shows what was already tried
+Kies Repareren, en daarna opnieuw Bijwerken|Choose Repair, and then Update again
+Kijk waarom de service niet start, of ga terug naar de snapshot als die er is|See why the service does not start, or go back to the snapshot if there is one
+Teruggezet naar de snapshot, de updates zijn er weer af|Put back to the snapshot, the updates are gone again
+Bijgewerkt, maar niet alles draait zoals ervoor|Updated, but not everything runs as before
+Er is niets veranderd|Nothing was changed
+Een deel van de updates kan al geïnstalleerd zijn|Some of the updates may already be installed
+Kijk in het logboek wat er misging en probeer het opnieuw|See in the log what went wrong and try again

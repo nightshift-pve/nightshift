@@ -1,9 +1,10 @@
 #!/bin/bash
 # Builds a real Proxmox VE cluster of three nodes on one throwaway computer, with shared storage, containers and a VM, and lets Nightshift loose on it.
-# Usage: real_cluster.sh DIR FILE (DIR: room for the disks, FILE: the built nightshift). Needs root, /dev/kvm, qemu, genisoimage, nfs-kernel-server, dnsmasq.
+# Usage: real_cluster.sh DIR FILE PART (DIR: room for the disks, FILE: the built nightshift, PART: hosts = update everything and restart every host,
+# safety = what happens when something goes wrong). Needs root, /dev/kvm, qemu, genisoimage, nfs-kernel-server, dnsmasq.
 # Changes the network and the exports of the computer it runs on: only for a throwaway one.
 set -u
-dir=$1; file=$(realpath "$2"); bad=0; t0=$SECONDS
+dir=$1; file=$(realpath "$2"); part=${3:-hosts}; bad=0; t0=$SECONDS
 [ "$(id -u)" = 0 ] && [ -w /dev/kvm ] || { echo "needs root and /dev/kvm"; exit 2; }
 mkdir -p "$dir/share" && cd "$dir" || exit 2
 say() { printf '\n=== %s (%s s)\n' "$1" $((SECONDS - t0)); }
@@ -108,16 +109,74 @@ N() { n 1 "nightshift $*" 2>&1; }
 N list
 o=$(N check all --plain); echo "$o" | tail -n 25; has "$o" 'web01.*[0-9]+ updates?|web01.*up to date'; t "it finds and checks the machines" $?
 
+left() { n "$1" "pct exec $2 -- sh -c 'apt-get update -q >/dev/null; apt-get -s full-upgrade | grep -c ^Inst'"; }
+rest() { # node, container: until nothing in it is updating any more
+  for _ in $(seq 80); do n "$1" "pct exec $2 -- sh -c 'pgrep -x dpkg || pgrep -x apt-get || pgrep -f \"[p]ve-update/agent.sh\"'" >/dev/null || return 0; sleep 3; done
+}
+whole() { [ "$(left "$1" "$2")" = 0 ] && [ -z "$(n "$1" "pct exec $2 -- dpkg --audit")" ]; }
+finish() { echo; [ "$bad" = 0 ] && echo "all good"; exit "$bad"; }
+
+if [ "$part" = safety ]; then
 say "one of a pair goes wrong"
 # a service on dns01 that does not survive the update
 n 2 'pct exec 102 -- sh -c "printf \"[Unit]\nDescription=demo\n[Service]\nExecStart=/bin/sleep infinity\n[Install]\nWantedBy=multi-user.target\n\" >/etc/systemd/system/demo.service; systemctl enable -q --now demo
   echo \"DPkg::Post-Invoke {\\\"systemctl kill -s KILL demo || true\\\";};\" >/etc/apt/apt.conf.d/99demo"'
-left() { n "$1" "pct exec $2 -- sh -c 'apt-get update -q >/dev/null; apt-get -s full-upgrade | grep -c ^Inst'"; }
 was=$(left 3 103); echo "dns02 has $was updates"; [ "${was:-0}" -gt 0 ]; t "there is something to update" $?
 o=$(N run 102 103 --plain); echo "$o" | tail -n 30
 has "$o" 'dns02.*(not touched|dns01)'; t "dns01 goes wrong: dns02 is left alone, and it says why" $?
 [ "$(left 3 103)" = "$was" ]; t "nothing changed on dns02" $?
 n 2 'pct exec 102 -- sh -c "rm -f /etc/apt/apt.conf.d/99demo; systemctl restart demo"'
+
+say "one of a pair was already broken"
+N check all --plain >/dev/null; N check all --plain | grep dns01
+n 2 'pct exec 102 -- systemctl stop demo'
+o=$(N run linux --not 101 104 --plain); echo "$o" | tail -n 25
+has "$o" 'dns02.*(not touched|misses|lacks)' && [ "$(left 3 103)" = "$was" ]; t "dns01 was broken before the run: dns02 stays as it is" $?
+n 2 'pct exec 102 -- systemctl start demo'
+o=$(N run linux --not 101 104 --plain); echo "$o" | tail -n 25
+[ "$(left 3 103)" = 0 ]; t "dns01 works again: dns02 is updated" $?
+
+say "back to the snapshot, and back to a backup"
+n 1 'truncate -s 6G /var/tank.img && zpool create -f tank /var/tank.img && pvesm add zfspool tank --pool tank --content rootdir,images --nodes pve1
+pct create 105 "$(pveam list shared | awk "/debian/{print \$1}")" --hostname app01 --memory 256 --cores 1 --rootfs tank:2 --unprivileged 1 --features nesting=1 --net0 name=eth0,bridge=vmbr0,ip=10.9.0.105/24,gw=10.9.0.1 --nameserver 1.1.1.1 >/dev/null && pct start 105 && sleep 8
+pct exec 105 -- sh -c "echo mine >/root/mine; printf \"[Unit]\nDescription=demo\n[Service]\nExecStart=/bin/sleep infinity\n[Install]\nWantedBy=multi-user.target\n\" >/etc/systemd/system/demo.service; systemctl enable -q --now demo
+  echo \"DPkg::Post-Invoke {\\\"systemctl kill -s KILL demo || true\\\";};\" >/etc/apt/apt.conf.d/99demo"' 2>&1 | tail -n 5
+was=$(left 1 105); echo "app01 has $was updates"
+o=$(N run 105 --snapshot --auto-rollback --plain); echo "$o" | tail -n 25
+up 1 'pct exec 105 -- true'; [ "${was:-0}" -gt 0 ] && [ "$(left 1 105)" = "$was" ] && n 1 'pct exec 105 -- systemctl is-active -q demo'; t "the update broke app01: it is put back by itself, and runs again" $?
+n 1 'pct exec 105 -- rm /etc/apt/apt.conf.d/99demo'
+o=$(N run 105 --backup --plain); echo "$o" | tail -n 25
+[ "$(left 1 105)" = 0 ] && n 1 'pvesm list shared --content backup --vmid 105 | grep -q vzdump'; t "backup first, then updated" $?
+n 1 'pct exec 105 -- rm /root/mine'; N rollback 105 --from-backup | tail -n 5
+n 1 'pct start 105 2>/dev/null'; up 1 'pct exec 105 -- true'; sleep 5
+[ "$(n 1 'pct exec 105 -- cat /root/mine')" = mine ] && [ "$(left 1 105)" = "$was" ]; t "back to the backup: everything is there again" $?
+
+say "Nightshift itself is killed halfway"
+echo "web01 has $(left 1 101) updates"
+n 1 'nightshift run 101 --plain >/dev/null 2>&1 </dev/null &'
+up 1 'pct exec 101 -- pgrep -x dpkg'; n 1 'pgrep -af "[n]ightshift.* _worker" && pkill -9 -f "[n]ightshift.* _worker"'; k=$?; sleep 2
+[ "$k" = 0 ] && [ -z "$(n 1 'pgrep -f "[n]ightshift.* _worker"')" ] && n 1 'pct exec 101 -- pgrep -x dpkg' >/dev/null; t "Nightshift is gone, the update in web01 goes on" $?
+o=$(N report); echo "$o" | tail -n 12; has "$o" 'web01.*cut off'; t "the report says web01 was cut off" $?
+rest 1 101; whole 1 101; t "web01 finished its update without Nightshift" $?
+o=$(N run 101 --plain); echo "$o" | tail -n 8; has "$o" 'web01.*(up to date|updated)'; t "the next run just works" $?
+
+say "no room for a machine on the other hosts"
+n 1 'qm stop 201 && qm migrate 201 pve2' | tail -n 1; n 2 'qm set 201 --memory 6000 && qm start 201 && qm status 201'; n 2 'cat /proc/sys/kernel/random/boot_id' >boot.old
+o=$(N hosts); echo "$o"; has "$o" 'memory of the other hosts'; t "it says beforehand that the VM fits nowhere" $?
+N hosts restart pve2 --skip-fixed
+for _ in $(seq 60); do sleep 5; o=$(N hosts); has "$o" 'RESTARTING HOSTS *$' || break; done; echo "$o" | tail -n 15
+[ "$(n 2 'cat /proc/sys/kernel/random/boot_id')" = "$(cat boot.old)" ] && n 2 'qm status 201 | grep -q running && pct status 102 | grep -q running'; t "the host is not restarted, and its machines stay on" $?
+n 2 'qm stop 201; qm set 201 --memory 256 >/dev/null'
+
+say "the power fails on the host with Nightshift, halfway an update elsewhere"
+n 3 'pct stop 103; pct destroy 103; pct create 103 "$(pveam list shared | awk "/debian/{print \$1}")" --hostname dns02 --memory 256 --cores 1 --rootfs shared:2 --unprivileged 1 --features nesting=1 --onboot 1 --net0 name=eth0,bridge=vmbr0,ip=10.9.0.103/24,gw=10.9.0.1 --nameserver 1.1.1.1 >/dev/null && pct start 103 && sleep 8'
+n 1 'nightshift run 103 --plain >/dev/null 2>&1 </dev/null &'
+up 3 'pct exec 103 -- pgrep -x dpkg'; kill -9 "$(cat pid1)"; echo "pve1 has no power"
+rest 3 103; whole 3 103; t "dns02 finished its update" $?
+vm 1 disk1.qcow2 3700; up 1 'pvecm status | grep -q "Quorate: *Yes" && touch /etc/pve/writable && rm /etc/pve/writable && systemctl is-active nightshift-web' 80
+o=$(N run 103 --plain); echo "$o" | tail -n 8; has "$o" 'dns02.*(up to date|updated)'; t "after the power is back the next run just works" $?
+finish
+fi
 
 say "updating everything"
 o=$(N run linux --plain); echo "$o" | tail -n 30
@@ -146,4 +205,4 @@ say "a node drops out"
 kill -9 "$(cat pid3)"; up 1 'pvesh get /nodes --output-format json | grep -q "\"offline\""'
 o=$(N check all --plain); echo "$o" | tail -n 25
 has "$o" 'web01.*up to date' && has "$o" 'node pve3 is offline'; t "a node drops out: the rest is still checked" $?
-echo; [ "$bad" = 0 ] && echo "all good"; exit "$bad"
+finish

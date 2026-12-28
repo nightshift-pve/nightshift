@@ -1269,6 +1269,11 @@ switch ($verb) {
         if (Test-RebootPending) { Write-Raw 'reboot=1' }
         Write-Raw 'ready=1'
     }
+    'pulse' {
+        Get-OpenPorts | ForEach-Object { Write-Raw "port=$_" }
+        Get-RunningServices | ForEach-Object { Write-Raw "unit=$($_ -replace '\s', '_')" }
+        Write-Raw 'pulse=1'
+    }
     'health' {
         $problems = @(Get-HealthProblems)
         if ($problems.Count) { Write-Raw 'health=bad'; $problems | ForEach-Object { Write-Raw "warn=$_" } }

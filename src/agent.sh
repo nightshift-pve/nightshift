@@ -3741,6 +3741,17 @@ case $1 in
     reboot_needed && echo reboot=1
     echo ready=1
     ;;
+  pulse)          # what runs here now, to compare later: ports and services
+    mkdir -p "$D"
+    snap_health pulse
+    sed 's/^/port=/' "$D/ports.pulse"
+    if have systemctl; then
+      systemctl list-units --type=service --state=running --plain --no-legend 2>/dev/null | awk '{print $1}' |
+        grep -vE '^(user|[a-z-]*getty|session)[@-]|^(systemd-|packagekit|polkit|udisks2|upower|fwupd|apt-|dbus|nightshift|pve-update)' | sed 's/^/unit=/'
+    elif have rc-status; then rc-status -a 2>/dev/null | awk '/started/{print "unit=" $1}' | sort -u; fi
+    rm -f "$D/ports.pulse" "$D/failed.pulse"
+    echo pulse=1
+    ;;
   health)
     rp_kind
     if compare_health; then echo health=ok; else
@@ -3749,6 +3760,6 @@ case $1 in
       [ -n "$P" ] && echo "warn=poort luistert niet meer na reboot: $P"
     fi
     ;;
-  *) echo "gebruik: agent.sh probe|start|poll|users|prereboot|health" >&2; exit 2 ;;
+  *) echo "gebruik: agent.sh probe|start|poll|users|prereboot|pulse|health" >&2; exit 2 ;;
 esac
 exit 0

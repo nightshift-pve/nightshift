@@ -29,6 +29,7 @@ SETTINGS = {
     "fix_keys": "verlopen sleutels van repo's vernieuwen",
     "fix_dead_repos": "repo's die niet meer bestaan uitzetten",
     "security_only": "alleen beveiligingsupdates",
+    "pair_check": "van een paar een al stuk: de ander niet",
     "restart_services": "diensten op een oude versie herstarten",
     "fstrim": "vrije ruimte teruggeven aan de opslag",
     "docker_prune": "oude Docker-images opruimen",
@@ -93,6 +94,7 @@ DEFAULTS = {
     "fix_keys": True,
     "fix_dead_repos": True,
     "security_only": False,
+    "pair_check": True,           # dns02 already broken? then dns01 stays as it is, see pairs.py
     "restart_services": False,
     "fstrim": False,
     "docker_prune": False,

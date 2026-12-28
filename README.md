@@ -71,7 +71,7 @@ It looks once a day whether a new version was released and tells you in the menu
 
 ## Careful by design
 
-- **Pairs never go together.** `dns01` and `dns02` are recognised by name, and `primary-dns` and `secondary-dns` with one click. If one goes wrong, the other stays as it is.
+- **Pairs never go together.** `dns01` and `dns02` are recognised by name, and `primary-dns` and `secondary-dns` with one click. If one goes wrong or is already broken, the other stays as it is.
 - **A run finishes on its own.** Close the terminal, lose the connection, update the guest agent itself: the work continues.
 - **Hangs do not block.** A silent machine is reported and the next one starts.
 - **It stops when it should.** After a few failures nothing new is started.
@@ -89,7 +89,7 @@ Nightshift changes systems, so start with `nightshift check all` and one machine
 
 Nightshift is an independent project and is not affiliated with or endorsed by Proxmox Server Solutions GmbH, Microsoft, community-scripts or the makers of the apps it updates.
 
-[Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+[When something goes wrong, and removing](docs/recovery.md) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 ## Free, all of it
 

@@ -29,6 +29,7 @@ class Job:
         self.beat = None            # CPU time of Windows Update: shows that it is still going, even without a log
         self.group = {t for t in target.tags if t.startswith("group-")} | series(target)
         self.extra_args = []
+        self.waited, self.ill = False, None       # one of a pair: let the other go first; was something wrong here already?
         self.saved = 0              # last backup of a machine outside Proxmox, according to the machine itself
         self.d = {"key": target.key, "name": target.name, "node": target.node.name, "kind": target.kind,
                   "phase": "wacht", "pct": None, "result": None, "msg": "", "net": "", "btime": None, "backup": None, "warnings": [],
@@ -63,7 +64,10 @@ def clock_after(clock_, since):
 @@GUEST@@
 
 
-class Worker(Inside, SafetyNet, Apps, Reach, Restart, GuestWork):
+@@PAIRS@@
+
+
+class Worker(Inside, SafetyNet, Apps, Reach, Restart, GuestWork, Pairs):
     """Background process that carries out the run. The screen only reads state.json."""
 
     def __init__(self, rundir):
@@ -74,7 +78,7 @@ class Worker(Inside, SafetyNet, Apps, Reach, Restart, GuestWork):
         self.cluster = Cluster(self.cfg)
         self.jobs = [Job(t) for t in self.cluster.select([*self.plan["targets"], *self.plan["cfg"].get("also", [])], self.plan["not"])]
         self.lamps = threading.Semaphore(max(1, self.cfg["parallel"]))       # how many machines may be switched on at once for a check
-        self.cond = threading.Condition()
+        self.cond, self.pulses = threading.Condition(), threading.Lock()
         self.stop_reason = None
         self.started = time.time()
         self.done = False
@@ -236,6 +240,9 @@ class Worker(Inside, SafetyNet, Apps, Reach, Restart, GuestWork):
         """True: did not answer and may try again later."""
         self.set(job, start=job.d["start"] or time.time(), phase="starten")
         try:
+            if job.t.kind != "host" and self.spare(job):
+                self.set(job, phase="wacht op de andere van het paar")
+                return True
             (self.host if job.t.kind == "host" else self.guest)(job)
         except (Skip, Fail) as e:
             res, msg = "skipped" if isinstance(e, Skip) else "failed", str(e)
@@ -257,6 +264,8 @@ class Worker(Inside, SafetyNet, Apps, Reach, Restart, GuestWork):
         if self.mode == "run" and job.d["result"] in ("ok", "uptodate") and job.t.key in held():    # someone chose this by hand and it went well
             with contextlib.suppress(OSError):
                 hold_back(lambda d: d.pop(job.t.key, None))
+        with contextlib.suppress(Fail, Skip, OSError, ValueError):
+            self.fine(job)
         self.set(job, end=time.time(), phase="klaar", stalled=False)
         self.log(job, f"resultaat: {job.d['result']} {job.d['msg']}")
         return False

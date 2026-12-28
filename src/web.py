@@ -1239,7 +1239,7 @@ class Gate:
         hint = next((HINTS[t] for t in HINTS if row["why"] and explain(row["why"], SKIPS)[2] == t), [])
         mine = next((g for g in inv if g["key"] == key), {})
         return {**changes(key, [a["run"] for a, _ in past]), "soft": soft and sum(1 for x in soft["p"] if x[2]), "win": bool(soft and soft.get("win")), "row": row, "snaps": mine.get("snaps", []),
-                "ownsnaps": sorted(([k, t] for k, t in mine.get("times", {}).items() if not snapshot_time(k)), key=lambda x: -x[1])[:10], "notes": notes, "log": re.sub(r"[^\n\t\x20-\x7e\xa0-\uffff]", "", log), "hint": hint,
+                "ownsnaps": sorted(([k, t] for k, t in mine.get("times", {}).items() if not snapshot_time(k)), key=lambda x: -x[1])[:10], "notes": notes, "log": re.sub(r"[^\n\t\x20-\x7e\xa0-\uffff]", "", log), "hint": hint, "next": advice(j, st["mode"]) if j and row["s"] in ("bad", "fix") else [],
                 "removed": {k: j[k] for k in ("removed", "upremoved")} if j else {},
                 "live": bool(st and running(st) and not j["result"]), "last": st and {"run": st["run"], "mode": st["mode"], "start": st["start"]},
                 "cmk": {"name": cmk_name(c, row)[0], "services": [[x[0], x[1], x[3]] for x in services(c, row, time.time())]},

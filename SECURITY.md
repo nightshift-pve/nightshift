@@ -8,7 +8,7 @@ Only the latest version gets fixes.
 
 ## Signed versions
 
-Every version from 5.34.0 on is signed. The key is not on GitHub. Nightshift only installs a new version by itself, with one click or with `self-update`, if the signature is right. The very first install has no older version to do that check, so do it yourself if you want to be sure:
+Every version from 5.34.0 on is signed. Only the maintainer has the key to sign with, and it is kept off GitHub: someone who gets into the repository still cannot make a version that Nightshift accepts. Nightshift only installs a new version by itself, with one click or with `self-update`, if the signature is right. The very first install has no older version to do that check, so do it yourself if you want to be sure:
 
 ```bash
 U=https://github.com/nightshift-pve/nightshift/releases/latest/download

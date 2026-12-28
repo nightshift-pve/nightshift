@@ -1,5 +1,6 @@
-# Runs the real agent.ps1 on a real Windows with Windows PowerShell 5.1. It only looks: nothing is installed.
-# Usage, as administrator on a throwaway machine: powershell -File src\test\real_windows.ps1
+# Runs the real agent.ps1 on a real Windows with Windows PowerShell 5.1: looks for updates, and with -Install puts them on as well.
+# Usage, as administrator on a throwaway machine: powershell -File src\test\real_windows.ps1 [-Install]
+param([switch]$Install)
 $ErrorActionPreference = 'Stop'
 if ($PSVersionTable.PSVersion.Major -ne 5) { throw "this is PowerShell $($PSVersionTable.PSVersion), use powershell.exe" }
 $dir = Join-Path $env:ProgramFiles 'pve-update'
@@ -18,18 +19,43 @@ $apps = @((ConvertFrom-Answer (Invoke-Agent software)) -split "`n" | Where-Objec
 "software: $($apps.Count) programs"
 if (-not $apps.Count) { throw 'no software found' }
 
-$began = Invoke-Agent start check role=vm maxrem=20 autoremove=1 eula=0 source=microsoft
-"start: $began"
-if ($began -ne 'started') { throw 'the scheduled task did not start' }
-$state = ''
-for ($i = 0; $i -lt 150; $i++) {
-    Start-Sleep -Seconds 4
-    $answer = ConvertFrom-Answer (Invoke-Agent poll 0)
-    $state = [regex]::Match($answer, '(?m)^state=(\w+)').Groups[1].Value
-    if ($state -in 'done', 'dead') { break }
+function Invoke-Round([string]$Mode, [int]$Minutes) {
+    $began = Invoke-Agent start $Mode role=vm maxrem=20 autoremove=1 eula=0 source=microsoft
+    Write-Host "start ${Mode}: $began"
+    if ($began -ne 'started') { throw 'the scheduled task did not start' }
+    $state = ''; $end = (Get-Date).AddMinutes($Minutes)
+    while ((Get-Date) -lt $end) {
+        Start-Sleep -Seconds 5
+        $answer = ConvertFrom-Answer (Invoke-Agent poll 0)
+        $state = [regex]::Match($answer, '(?m)^state=(\w+)').Groups[1].Value
+        if ($state -in 'done', 'dead') { break }
+    }
+    $log = [regex]::Match($answer, '(?m)^log=(.*)$').Groups[1].Value.Trim()
+    Write-Host ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($log)))
+    Write-Host ($answer -replace '(?m)^log=.*$', '')
+    if ($state -ne 'done' -or $answer -notmatch '(?m)^result=(ok|uptodate)') { throw "$Mode ended with state '$state'" }
+    return $answer
 }
-$log = [regex]::Match($answer, '(?m)^log=(.*)$').Groups[1].Value.Trim()
-[System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($log))
-$answer -replace '(?m)^log=.*$', ''
-if ($state -ne 'done' -or $answer -notmatch '(?m)^result=ok') { throw "check ended with state '$state'" }
+function Get-Number([string]$Answer, [string]$Name) { return [int]('0' + [regex]::Match($Answer, "(?m)^$Name=(\d+)").Groups[1].Value) }
+
+$first = Invoke-Round check 10
+if ($Install) {
+    $ready = (Get-Number $first 'inst') + (Get-Number $first 'defs')
+    if (-not $ready) {      # nothing to do: take the definitions of Defender away, so Windows Update has something to offer
+        Set-MpPreference -SignatureScheduleDay Never -ErrorAction SilentlyContinue
+        & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -RemoveDefinitions -All
+        $first = Invoke-Round check 10
+        $ready = (Get-Number $first 'inst') + (Get-Number $first 'defs')
+    }
+    if (-not $ready) { throw 'nothing to install, so nothing was tried' }
+    "ready: $ready"
+    $before = @(Get-HotFix).Count
+    $done = Invoke-Round update 75
+    "installed: $(Get-Number $done 'updated'), hotfixes $before -> $(@(Get-HotFix).Count)"
+    if (-not (Get-Number $done 'updated')) { throw 'there were updates, and none was installed' }
+    $again = Invoke-Round check 10
+    $left = (Get-Number $again 'inst') + (Get-Number $again 'defs')
+    "left: $left"
+    if ($left -ge $ready) { throw 'the same updates are still waiting' }
+}
 'all good'
