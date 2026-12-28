@@ -73,8 +73,10 @@ class Restart:
             t.ha.reboot()
         else:
             r = ask()
-            if t.win and r.rc and r.rc not in (124, 255):
+            if t.win and "shutdown.exe" in r.out:
                 raise Fail(f"Windows weigert de herstart: {r.error}")
+            if t.win and r.rc:      # right after a big update Windows may be too busy to answer: it restarts after all, or is asked again below
+                self.log(job, f"geen antwoord op de vraag om te herstarten: {r.error}")
         # Windows may restart one extra time while processing updates
         limit, settle = (5400, 60 if POLL >= 1 else 0.3) if t.win else (600, 0)
         job.patience = limit + 900

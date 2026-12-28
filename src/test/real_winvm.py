@@ -104,6 +104,13 @@ sc start QEMU-GA >>C:\\prep\\log.txt 2>&1
 """
 
 
+# What Windows itself says about every service that ran before the update
+SERVICES = r"""Get-Content "$env:ProgramFiles\pve-update\services.base" | Where-Object { $_ } | ForEach-Object {
+$s = Get-CimInstance Win32_Service -Filter "Name='$_'"; $k = "HKLM:\SYSTEM\CurrentControlSet\Services\$_"
+"service $_ $($s.State) $($s.StartMode) exit=$($s.ExitCode) ondemand=$(Test-Path "$k\TriggerInfo")" }
+Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Service Control Manager'; Level=1,2,3} -MaxEvents 15 -ErrorAction SilentlyContinue | ForEach-Object { "$($_.TimeCreated.ToString('s')) $($_.Id) $($_.Message -replace '\s+', ' ')" }"""
+
+
 def sh(*a, **k):
     return subprocess.run(a, check=True, **k)
 
@@ -165,17 +172,18 @@ def main(work, image, iso):
     def inside(*argv):
         r = subprocess.run([work + "/bin/qm", "guest", "exec", "101", "--timeout", "60", "--", *argv], env={**os.environ, **env}, capture_output=True, text=True)
         return json.loads(r.stdout).get("out-data", "").strip() if r.returncode == 0 else ""
+    power = lambda text: inside("powershell.exe", "-NoProfile", "-EncodedCommand", base64.b64encode(("$ProgressPreference = 'SilentlyContinue'\n" + text).encode("utf-16-le")).decode())
+    version = lambda: inside("cmd.exe", "/c", "ver").rpartition("Version ")[2].rstrip("]")
+    booted = lambda: power("(Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToString('s')")
     try:
         for _ in range(180):
-            if vm.poll() is None and inside("cmd.exe", "/c", "ver"):
+            if vm.poll() is None and version() and booted():     # PowerShell itself is ready later than the guest agent
                 break
             time.sleep(10)
         else:
             look("screen")
             t("Windows starts and the guest agent answers", False)
             return 1
-        version = lambda: inside("cmd.exe", "/c", "ver").rpartition("Version ")[2].rstrip("]")
-        booted = lambda: inside("powershell.exe", "-NoProfile", "-Command", "(Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToString('s')")
         first, began = version(), booted()
         t(f"Windows starts and the guest agent answers: {first}", bool(first and began))
         code = open(HERE + "/cluster_test.py").read()
@@ -191,12 +199,13 @@ def main(work, image, iso):
             return r.stdout, json.load(open(sorted(x.path for x in os.scandir(s.d + "/log") if x.is_dir())[-1] + "/state.json"))["jobs"][0]
         say("looking for updates")
         _, j = nightshift("check", "101", "--plain")
-        t(f"it finds updates: {j['msg']}", j["result"] == "ok" and j["left"] > 0)
+        t(f"it finds updates: {j['msg']}", j["result"] == "ok" and j["updated"] > 0)
         say("updating, with restarts")
         text, j = nightshift("run", "101", "--reboot", "--plain")
         for f in sorted(x.path for x in os.scandir(sorted(x.path for x in os.scandir(s.d + "/log") if x.is_dir())[-1]) if x.name.endswith(".log")):
             print(open(f, errors="replace").read()[-9000:])
         now, again = version(), booted()
+        print(power(SERVICES), flush=True)
         t(f"updated: {j['msg']}", j["result"] == "ok" and j["updated"] > 0)
         t(f"Windows restarted: {began} -> {again}", bool(again) and again != began)
         t(f"and it really is a newer one: {first} -> {now}", bool(now) and [int(x) for x in now.split(".")] > [int(x) for x in first.split(".")])

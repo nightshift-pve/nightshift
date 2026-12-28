@@ -203,6 +203,9 @@ def u_haos():
     s=cl("thuis",osid={"120":"haos"}); s.g(120,"home","pve1","vm",state={"ha":{"core":"1","supervisor":"1","os":"1","nieuw":{"core":"2"},"ongezond":["docker"],"straks":["docker"],"slikfout":1}}); open(s.d+"/pve/nightshift.toml","w").write("auto_rollback = true\n"); s.pu("run","120"); s.t("Home Assistant that was already unwell: the good update stays",s.r(120)=="ok" and json.load(open(s.d+"/guests/120/state.json"))["ha"]["core"]=="2")
 def u_windows():
     s=cl("blijft",osid={"301":"mswindows"}); s.g(301,"rds","pve1","vm",ostype="win11",state={"win":{"rounds":[],"altijd":1,"pend":1}}); s.pu("run","301","--reboot"); s.t("Windows that keeps asking for a restart gets one, not two",open(s.d+"/guests/301/bootid").read()=="1")
+    s=cl("bezet",osid={"301":"mswindows","302":"mswindows"},hik={"301":[1,"agent.ps1 reboot",11]}); [s.g(i,n,"pve1","vm",ostype="win11",state={"win":{"rounds":[["KB1"]],"nee":i==302}}) for i,n in((301,"druk"),(302,"nee"))]; s.pu("run","301","302","--reboot")
+    s.t("Windows too busy to answer the request to restart: asked again, restarted once",s.r(301)=="ok" and open(s.d+"/guests/301/bootid").read()=="1" and "nog een keer vragen" in "".join(open(f).read() for f in glob.glob(s.d+"/log/2*/301.log")))
+    s.t("Windows that really refuses to restart is reported",s.r(302)=="failed" and "weigert de herstart" in s.j["302"]["msg"] and "code 5" in s.j["302"]["msg"])
 if __name__=="__main__":
     try:
         for n in sys.argv[1:] or [x for x in dir() if x.startswith("u_")]: globals()[n]()

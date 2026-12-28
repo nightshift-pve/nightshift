@@ -93,6 +93,8 @@ def g():
     r=mk("gpo",wsus=WS,directErr="8024002E",updates=[U("KB1")]); d=go(r,"update","source=microsoft"); t("policy forbids: report, repair or change nothing",d.get("fatal")=="1" and "beleid" in d["msg"] and "stop " not in calls(r) and "changed" not in d,d)
 def e():
     d=go(mk("svc",breaks="MSSQL",updates=[U("KB1")]),"update"); t("service and port gone reported",d.get("health")=="bad" and W(d,"MSSQL") and W(d,"80") and not W(d,"edgeupdate"),d)
+    for k in ("ondemand","manual"): d=go(mk("svc"+k,updates=[U("KB1")],**{"to_"+k:"MSSQL"}),"update"); t("a service that now starts another way but runs is fine: "+k,d.get("result")=="ok" and d.get("health")!="bad" and not W(d,"MSSQL"),d)
+    d=go(mk("svcboth",breaks="MSSQL",to_manual="MSSQL",updates=[U("KB1")]),"update"); t("a service that starts another way and does not run is reported",d.get("health")=="bad" and W(d,"MSSQL"),d)
     r=mk("vol",free=2,freeAfter=2,updates=[U("KB1")]); d=go(r,"update"); t("full disk: install nothing",d.get("result")=="failed" and "vol" in d["msg"] and "install " not in calls(r),d)
     d=go(mk("vol2",free=4,freeAfter=9,updates=[U("KB1")]),"update"); t("tight: clean up first, then update",d.get("result")=="ok" and d["updated"]=="1",d)
     r=mk("eerst",rebootFirst=1,updates=[U("KB1")]); d=go(r,"check"); t("restart first: check reports it",d.get("prereboot")=="1",d)

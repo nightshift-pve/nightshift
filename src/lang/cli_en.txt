@@ -1453,6 +1453,7 @@ deze machine is in Proxmox beveiligd (protection), er is niets teruggezet. Zet d
 deze run is afgebroken en loopt niet meer. Opruimen kan met: nightshift stop --force|this run was cut off and is no longer active. Clean up with: nightshift stop --force
 afgebroken bij '{}'|cut off during '{}'
 run is afgebroken|run was cut off
+geen antwoord op de vraag om te herstarten: {}|no answer to the request to restart: {}
 de herstart is niet begonnen, nog een keer vragen|the restart has not started, asking once more
 notify: in een adres mag geen spatie staan|notify: an address cannot contain a space
 de instellingen kloppen niet, beheer kan zien wat er mis is|the settings are not valid, an administrator can see what is wrong

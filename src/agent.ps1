@@ -807,11 +807,12 @@ function Test-RebootPending {
     $root = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion'
     return (Test-Path "$root\Component Based Servicing\RebootPending") -or (Test-Path "$root\WindowsUpdate\Auto Update\RebootRequired")
 }
+function Test-OnDemand([string]$Name) { return Test-Path "HKLM:\SYSTEM\CurrentControlSet\Services\$Name\TriggerInfo" }
 function Get-RunningServices {
     # Services that Windows itself starts and stops on demand say nothing
     $noise = '^(edgeupdate|gupdate|GoogleUpdater|sppsvc|TrustedInstaller|wuauserv|BITS|UsoSvc|MapsBroker|WaaSMedicSvc|RemoteRegistry|clr_optimization)|_[0-9a-f]{4,8}$'
     Get-CimInstance Win32_Service -Filter "StartMode='Auto' and State='Running'" |
-        Where-Object { $_.Name -notmatch $noise -and -not (Test-Path "HKLM:\SYSTEM\CurrentControlSet\Services\$($_.Name)\TriggerInfo") } |
+        Where-Object { $_.Name -notmatch $noise -and -not (Test-OnDemand $_.Name) } |
         ForEach-Object { $_.Name } | Sort-Object -Unique
 }
 function Get-OpenPorts {
@@ -824,9 +825,11 @@ function Save-Baseline {
 }
 function Get-HealthProblems {
     $problems = @()
-    $nowServices = @(Get-RunningServices)
+    # Everything that runs, whatever its way of starting: an update may change that while the service is fine
+    $nowServices = @(Get-CimInstance Win32_Service -Filter "State='Running'" | ForEach-Object { $_.Name })
     $nowPorts = @(Get-OpenPorts)
-    $lost = @((Read-SharedText (Join-Path $BaseDir 'services.base')) -split "`n" | Where-Object { $_ -and $nowServices -notcontains $_ })
+    $lost = @((Read-SharedText (Join-Path $BaseDir 'services.base')) -split "`n" | Where-Object {
+            $_ -and $nowServices -notcontains $_ -and -not (Test-OnDemand $_) })
     $closed = @((Read-SharedText (Join-Path $BaseDir 'ports.base')) -split "`n" | Where-Object { $_ -and $nowPorts -notcontains $_ })
     if ($lost.Count) { $problems += "service draait niet meer: $($lost -join ' ')" }
     if ($closed.Count) { $problems += "poort luistert niet meer: $($closed -join ' ')" }

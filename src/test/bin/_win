@@ -37,5 +37,6 @@ elif v[0]=="prereboot": out("busy=1" if w.get("bezig") else "ready=1"+("\r\nrebo
 elif v[0]=="users": n=w.get("users",0); w["users"]=max(0,n-w.get("weg",0)); save(); out(f"users={n}")
 elif v[0]=="health": out("health="+("bad\r\nwarn=service weg" if w.get("badboot") else "ok"))
 elif v[0]=="reboot" and w.get("kwijt"): w["kwijt"]-=1; save(); sys.exit(255)
+elif v[0]=="reboot" and w.get("nee"): out("shutdown.exe gaf code 5"); sys.exit(1)
 elif v[0]=="reboot":
     B=root+"/bootid"; n=int(open(B).read()) if os.path.exists(B) else 0; open(B,"w").write(str(n+1)); w["pre"]=0; w["pend"]=w.get("altijd",0); save()
