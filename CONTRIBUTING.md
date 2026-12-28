@@ -50,4 +50,13 @@ On GitHub every change also runs on real systems: `src/test/real_linux.sh` updat
 
 Raise `VERSION` in `src/main.py`, add the changes to `CHANGELOG.md`, merge, and push the tag `v<version>`. The workflow makes a draft. `./release.sh <version>` compares it with the source, signs it and publishes it. Making your own version that updates from your own repository? Change `RELEASES` and `SIGNERS` in `src/newer.py`.
 
-By contributing you agree that your work is published under the AGPL-3.0-or-later.
+## Your code stays yours
+
+You keep the copyright on what you write. By contributing you agree to two things:
+
+1. Your contribution is published here under the AGPL-3.0-or-later, and stays available that way.
+2. You give the maintainer, Mark Frelink, a permanent, worldwide, royalty-free, non-exclusive right to use, change and pass on your contribution under other terms as well, including in a paid edition of Nightshift, and to let a successor of the project do the same.
+
+You also confirm that you wrote it yourself, or may pass it on like this. If you work on it for an employer, check that they agree.
+
+To confirm, put this line in your pull request: `I agree with "Your code stays yours" in CONTRIBUTING.md.` Without that line it cannot be merged. Rather not? An issue with a clear description helps just as much.
