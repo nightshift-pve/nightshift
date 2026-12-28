@@ -131,7 +131,7 @@ say "one of a pair was already broken"
 N check all --plain >/dev/null; N check all --plain | grep dns01
 n 2 'pct exec 102 -- systemctl stop demo'
 o=$(N run linux --not 101 104 --plain); echo "$o" | tail -n 25
-has "$o" 'dns02.*(not touched|misses|lacks)' && [ "$(left 3 103)" = "$was" ]; t "dns01 was broken before the run: dns02 stays as it is" $?
+has "$o" 'not touched, because dns01 lacks service demo.service since' && [ "$(left 3 103)" = "$was" ]; t "dns01 was broken before the run: dns02 stays as it is" $?
 n 2 'pct exec 102 -- systemctl start demo'
 o=$(N run linux --not 101 104 --plain); echo "$o" | tail -n 25
 [ "$(left 3 103)" = 0 ]; t "dns01 works again: dns02 is updated" $?
@@ -161,7 +161,7 @@ rest 1 101; whole 1 101; t "web01 finished its update without Nightshift" $?
 o=$(N run 101 --plain); echo "$o" | tail -n 8; has "$o" 'web01.*(up to date|updated)'; t "the next run just works" $?
 
 say "no room for a machine on the other hosts"
-n 1 'qm stop 201 && qm migrate 201 pve2' | tail -n 1; n 2 'qm set 201 --memory 6000 && qm start 201 && qm status 201'; n 2 'cat /proc/sys/kernel/random/boot_id' >boot.old
+n 1 'qm stop 201 && qm migrate 201 pve2' | tail -n 1; n 2 'qm set 201 --memory 2800 && qm start 201 && qm status 201'; n 2 'cat /proc/sys/kernel/random/boot_id' >boot.old
 o=$(N hosts); echo "$o"; has "$o" 'memory of the other hosts'; t "it says beforehand that the VM fits nowhere" $?
 N hosts restart pve2 --skip-fixed
 for _ in $(seq 60); do sleep 5; o=$(N hosts); has "$o" 'RESTARTING HOSTS *$' || break; done; echo "$o" | tail -n 15

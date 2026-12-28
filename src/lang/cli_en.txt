@@ -216,6 +216,17 @@ draait niet goed|is not running well
 van een paar een al stuk: de ander niet|if one of a pair is already broken, not the other
 de andere van het paar nakijken|looking at the other one of the pair
 wacht op de andere van het paar|waiting for the other one of the pair
+updaten|updating
+nacontrole|checking afterwards
+simuleren|simulating
+pakketlijsten|package lists
+apps bekijken|looking at the apps
+terugdraaien|rolling back
+niet aangeraakt, want {} mist service {} sinds {}|not touched, because {} lacks service {} since {}
+niet aangeraakt, want {} mist poort {} sinds {}|not touched, because {} lacks port {} since {}
+niet aangeraakt, want {} staat op {}, en die is offline|not touched, because {} is on {}, which is offline
+niet aangeraakt, want {} geeft geen antwoord|not touched, because {} does not answer
+niet aangeraakt, want {} staat uit|not touched, because {} is off
 staat op {}, en die is offline|is on {}, which is offline
 geeft geen antwoord|does not answer
 mist poort {} sinds {}|lacks port {} since {}
