@@ -18,7 +18,14 @@ On GitHub every change also runs on real systems: `src/test/real_linux.sh` updat
 
 | File | What |
 |---|---|
-| `src/main.py` | command line, cluster, runs |
+| `src/main.py` | the frame: version, start, and the place of every part |
+| `src/cluster.py`, `src/lock.py` | nodes, guests and how to reach them; one run at a time, back to a snapshot |
+| `src/worker.py` | carries out a run: order, pairs, test group, when to stop |
+| `src/guest.py`, `src/inside.py` | one guest from start to finish, and talking to the agent in it |
+| `src/net.py`, `src/restart.py`, `src/reach.py` | the way back, restarting and looking whether all is well, getting into a machine |
+| `src/apps.py` | apps from community-scripts |
+| `src/settings.py`, `src/config.py`, `src/software.py` | settings and their explanation, reading and checking them, names of software |
+| `src/commands.py`, `src/report.py`, `src/help.py` | command line, what a run looks like, help |
 | `src/agent.sh`, `src/agent.ps1` | what runs inside a guest or host |
 | `src/hosts.py`, `src/round.py`, `src/haos.py` | hosts, patch round, Home Assistant |
 | `src/web.py`, `src/web/` | web interface |
@@ -27,7 +34,7 @@ On GitHub every change also runs on real systems: `src/test/real_linux.sh` updat
 | `src/external.py`, `src/door.sh` | machines outside Proxmox: confirming a backup, and the restricted account |
 | `src/lang.py`, `src/lang/` | languages: every text with its translation |
 
-`build.py` joins everything into one file.
+`build.py` joins everything into one file, in the order of `PARTS`. The parts share one namespace, so nothing is imported between them.
 
 ## House rules
 

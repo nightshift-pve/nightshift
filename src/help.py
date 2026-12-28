@@ -1,0 +1,497 @@
+HELP = {
+    "commando's": """COMMANDO'S
+ Uitvoeren
+  check DOEL...            tonen wat er zou gebeuren, wijzigt niets
+  run DOEL...              bijwerken
+  reboot DOEL...           herstarten, alleen waar nodig
+  repair DOEL...           kapot pakketbeheer, repo's of Windows Update fixen
+  remove WAT DOEL...       software verwijderen
+  upgrade MACHINE...       Debian naar de volgende hoofdversie
+  agent DOEL...            guest agent installeren en aanzetten in VM's
+  hosts                    Proxmox-hosts één voor één herstarten
+  power on|off DOEL...     aanzetten (en controleren), uitzetten, of restart
+ Volgen
+  watch                    meekijken met de lopende run
+  stop                     lopende run netjes stoppen
+  report                   tabel van de laatste run
+  changes [MACHINE]        welke versies er veranderden of klaarstaan
+ Beheer
+  list [DOEL...]           alle guests, met status en backup
+  software [ZOEKTERM]      welke software op welke machines staat
+  rollback ID              terug naar de snapshot
+  cleanup                  oude eigen snapshots en logs verwijderen
+  timer                    run op vaste dagen instellen
+  round                    patchronde: elke maand één weekend, in golven
+  config                   actieve instellingen
+  external                 machines buiten Proxmox: backup en toegang
+  mail                     mailserver instellen en een testbericht sturen
+  install                  installeren of bijwerken op deze node
+  self-update              nieuwste versie plaatsen (--check: alleen kijken)
+  uninstall                alles weer weghalen
+  web                      webinterface (on, off)
+  api                      andere programma's toegang geven (on, off)
+  checkmk                  updates van alle machines in Checkmk (on, off)
+  version                  versienummer
+  help [ONDERWERP]         alles, of één onderwerp
+""",
+    "doel": """DOEL (meer dan één mag)
+  103  pihole  'web*'      op nummer, naam of patroon
+  linux  windows           op besturingssysteem (niet herkend: onbekend)
+  lxc  vm  external        op soort; external = buiten Proxmox
+  all                      alle guests, zonder de hosts
+  node:pve1                alles op één node
+  tag:web                  alles met deze Proxmox-tag
+  host                     alle Proxmox-hosts
+  host:pve1                één Proxmox-host
+""",
+    "opties": """OPTIES (run, check, repair)
+ Selectie
+  --not DOEL...            overslaan; zet het doel ervoor: run all --not 105 106
+  --start-stopped          uitgezette guests ook doen, daarna weer uit
+ Vangnet
+  --snapshot               eerst een snapshot maken
+  --backup                 eerst een nieuwe backup maken
+  --backup-always          ook een backup als er niets bij te werken is
+  --auto-rollback          bij problemen vanzelf terug naar de snapshot
+  --no-safety-net KEUZE    als die snapshot niet kan en er geen verse backup is:
+    backup                 eerst een backup maken [standaard: deze]
+    skip                   guest overslaan
+    continue               toch bijwerken
+  --with-backup            guests zonder verse backup overslaan
+  --backup-max-age TIJD    zo oud mag die backup zijn [standaard: 24h]
+ Wat er meegaat (de eerste drie: niet bij repair)
+  --extras LIJST           docker,snap,flatpak of all, en apps [standaard: none]
+                           en apps, zie: nightshift help apps
+  --security-only          alleen beveiliging; hosts en --extras wachten dan
+  --remove LIJST           deze software verwijderen [standaard: none]
+  --windows-source BRON    waar Windows-updates vandaan komen:
+    microsoft              rechtstreeks bij Microsoft [standaard: deze]
+    wsus                   via je eigen WSUS-server
+  --no-autoremove          ongebruikte pakketten laten staan
+  --on LIJST  --off LIJST  schakelaars voor deze keer, zie: nightshift config
+  --reboot                 daarna herstarten waar nodig, hosts nooit
+ Verloop
+  --parallel N             zoveel tegelijk per node [standaard: 2, check 8]
+  --max-failures N         stoppen na zoveel mislukkingen [standaard: 3 of 5%]
+  --rest-now               run: niet wachten op de testgroep (tag canary)
+  --until UU:MM            daarna begint er niets nieuws meer
+  --preview                alleen tonen hoe lang het duurt en wie herstart
+  --plain                  tekstregels in plaats van het live scherm
+ Volgorde
+  --sort KOLOM             id, naam, node, soort, status, reboot, backup of
+                           opmerking [standaard: id]
+  --reverse                omgekeerde volgorde
+""",
+    "herstarten": """HERSTARTEN (reboot DOEL...)
+  - alleen guests met 'reboot nodig', Linux en Windows
+  - werkt niets bij
+  - controleert daarna diensten en poorten
+  - dns01 en dns02 nooit tegelijk; gaat één mis, dan blijft de ander staan
+  - Windows: wie is aangemeld, wordt afgemeld
+  - na een update en volgens schema wacht een herstart op wie nog werkt,
+    zie wait_users bij: nightshift help config
+  - Proxmox-hosts herstart je met: nightshift hosts restart
+ Opties
+  --not DOEL...            overslaan; zonder doel telt dan al het andere mee
+  --also DOEL...           deze erbij, ook als het daar niet nodig is
+  --always                 alles herstarten, ook als het niet nodig is
+  --parallel  --max-failures  --until  --plain  --sort  --reverse
+""",
+    "verwijderen": """VERWIJDEREN (remove WAT DOEL...)
+  zabbix-agent             elk programma uit: nightshift software
+  'zabbix*'                alles wat zo begint
+  zabbix                   ook zabbix-agent, nooit de server
+  all                      de lijst uit de instellingen
+  old-libraries            oude bibliotheken van een vorige Linux-versie, alleen
+                           wat niets meer gebruikt; er blijft een kopie bewaard
+  leftover-containers      Docker-containers die in geen compose-bestand meer
+                           staan en die niets meer gebruikt; volumes blijven
+  - werkt niets bij en herstart niets
+  - verdwijnt er dan ook iets anders, dan gebeurt er niets
+  - kan nooit: SSH, guest agent, kernel, databases, Docker en Proxmox
+  - een eigen repo gaat ook uit, als niets anders die nog gebruikt
+  - eerst kijken kan met: check DOEL... --remove WAT
+ Opties
+  --containers ID:NAAM...  precies deze restcontainers, ook als er nog iets naar
+                           verwijst
+  --not  --snapshot  --backup  --start-stopped
+  --parallel  --max-failures  --until
+  --plain  --sort  --reverse
+""",
+    "agent": """GUEST AGENT (agent DOEL...)
+  - zet de optie aan in Proxmox
+  - installeert het programma via SSH, als dat adres bij [ssh] staat
+  - Windows: legt de virtio-win-ISO in het cd-station, het bestand
+    guest-agent\\qemu-ga-x86_64.msi open je daar één keer zelf
+  - werkt de agent, dan volgt meteen een controle en gaat de cd er weer uit
+  - containers hebben geen agent nodig
+ Opties
+  --restart                nu uit en weer aan; anders werkt de agent pas na de
+                           volgende keer uit en aan (herstarten telt niet)
+  --not  --parallel  --max-failures  --until  --plain  --sort  --reverse
+""",
+    "hosts": """HOSTS HERSTARTEN (één voor één)
+  hosts                    wat er per host gebeurt, en hoe het nu staat
+  hosts restart            alle hosts waar dat nodig is
+  hosts restart pve1 ...   deze hosts, ook als het niet nodig is
+  hosts stop               de host die bezig is afmaken, daarna stoppen
+ Per host
+  1  machines eraf         VM's zonder onderbreking, containers met een korte
+                           herstart; wat niet weg kan, gaat zolang uit
+  2  herstarten            en wachten tot hij terug is
+  3  nakijken              diensten, opslag, quorum en Ceph
+  4  machines terug
+  - gaat er iets mis, dan stopt het en blijven de andere hosts zoals ze zijn
+  - de host waar Nightshift op draait gaat als laatste en gaat zelf verder
+  - niet weg kan: lokale opslag, hardware of mappen van de host
+ Opties
+  --skip-fixed             host overslaan als er iets niet weg kan
+  --leave                  machines daarna niet terugzetten
+""",
+    "overig": """OPTIES VAN ANDERE COMMANDO'S
+  list --not DOEL...       guests weglaten
+  list --sort KOLOM        ook op os, bereikbaar of tags
+  report --full            alle details en uitleg van de laatste run
+  report --sort KOLOM      tabel op een andere volgorde
+  report --json            alles van de laatste run, voor eigen scripts
+  watch --sort KOLOM       live scherm op een andere volgorde
+  watch --plain            tekstregels in plaats van het live scherm
+  stop --force             meteen stoppen; een update die al loopt gaat door in
+                           de machine zelf, zonder controle; geeft ook de lock
+                           vrij van een node die is uitgevallen
+  rollback ID --from-backup
+                           nieuwste backup terugzetten; alles van daarna is weg.
+                           Een backup van een andere machine wordt geweigerd
+  rollback ID --to NAAM    een bepaalde eigen snapshot in plaats van de nieuwste
+  rollback ID --release    weer meenemen in de planning; die slaat een
+                           teruggezette machine over tot je hem vrijgeeft
+  cleanup --all            ook recente eigen snapshots verwijderen
+  timer 06:00 run DOEL...  elke dag om 06:00, met alle opties van run
+  timer 06:00 DAGEN run DOEL...
+                           alleen dan: mon,thu of 1,15,last (van de maand) of
+                           2-tue (tweede dinsdag) of last-sun
+  timer                    alle schema's, ook die uit de webinterface
+  timer off                alle schema's weg
+  - loopt er al een run, dan wacht een schema tot die klaar is
+""",
+    "ronde": """PATCHRONDE (elke maand één weekend alles bijwerken)
+  round                    wat er wanneer gebeurt, en hoe het nu staat
+  round on                 aanzetten, met de opties hieronder
+  round set                alleen opties aanpassen
+  round off                uitzetten
+ Golven, na elkaar
+  1  Testgroep             tag canary, een paar dagen eerder
+  2  Gewoon                alles zonder tag
+  3  Belangrijk            tag important
+  4  Proxmox-hosts         één voor één, herstarten met: nightshift hosts
+  - gaat er in de testgroep iets mis, dan blijft de rest staan tot jij kiest
+ Opties bij on en set
+  --week N                 1 t/m 4, of 5 = laatste weekend [standaard: 3]
+  --from UU:MM             begin op zaterdag [standaard: 22:00]
+  --to UU:MM               daarna niets nieuws meer [standaard: 12:00]
+  --test-days N            testgroep zoveel dagen eerder [standaard: 2]
+  --test-to UU:MM          zo laat mag die nog beginnen [standaard: 06:00]
+  --approve on|off         pas verder na jouw akkoord [standaard: off]
+  --hosts  --reboot  --snapshot  --backup  --auto-rollback  --extras  --apps
+                           ook on of off
+  --ahead on|off           de dag ervoor een mail met wat er in de weg staat
+                           [standaard: on]
+  --mail end|waves         bericht na afloop of na elke golf [standaard: end]
+ Kiezen
+  round ok                 akkoord na de testgroep
+  round again              opnieuw proberen wat misging
+  round go                 toch doorgaan met de rest
+  round test               testgroep nu meteen
+  round pause  resume      stilzetten en weer verder
+  round skip  unskip       deze maand niet, of toch wel
+  round move 2027-01-23    deze keer een andere zaterdag
+""",
+    "tags": """PROXMOX-TAGS (op een guest)
+  noupdate                 overslaan, behalve als je hem zelf noemt
+  canary                   testgroep, als eerste; gaat het mis, dan stopt de run
+                           met test_days wacht de rest zoveel dagen
+  important                in de patchronde na de gewone machines
+  last                     als laatste, één voor één
+  snapshot                 altijd eerst een snapshot
+  backup-first             altijd eerst een nieuwe backup
+  group-xyz                zelfde group-tag: nooit tegelijk
+  - dns01 en dns02 gaan ook zonder tag nooit tegelijk
+  - gaat het bij de eerste mis, dan blijft de tweede zoals hij is
+""",
+    "apps": """APPS (--extras apps)
+  - apps uit een script van community-scripts.org: met hun eigen updater, zonder
+    vragen, precies zoals het commando 'update' in die machine
+  - ook Pi-hole, AdGuard Home, ioBroker, OctoPrint, Pterodactyl en UniFi
+  - 'all' neemt apps niet mee; samen mag wel: --extras all,apps
+  - check laat altijd zien welke apps een nieuwere versie hebben
+ Zo blijft het veilig
+  1  altijd eerst een eigen snapshot, of een backup als dat niet kan
+  2  daarna moeten versie, diensten, poorten en webpagina kloppen
+  3  mislukt het? Terug, de oorzaak wegnemen en nog één keer
+  4  mislukt het weer? Terug, en de planning laat die versie een week met rust
+  - te weinig geheugen of processor: de container krijgt tijdelijk meer
+ Wordt niet gedaan
+  - apps die iets willen vragen, of waarvan de maker zegt: met de hand
+  - apps op een machine buiten Proxmox, want daar is geen vangnet
+""",
+    "systemen": """SYSTEMEN
+ Bijwerken
+  Debian, Ubuntu en familie, Alpine, Windows, Home Assistant OS
+  Fedora, Red Hat, Rocky, AlmaLinux, CentOS Stream, Oracle, Amazon Linux
+  Arch Linux
+  FreeBSD, ook het systeem zelf; een nieuwe hoofdversie niet
+ Firewalls: pfSense en OPNsense
+  - altijd gecontroleerd, alleen bijgewerkt met de instelling firewalls
+  - met de updater van de maker, en nooit zonder snapshot of backup
+  - herstart als dat bij de update hoort, en kijkt daarna of alles klaar is
+ Alleen gemeld
+  openSUSE, SLES, Gentoo, NixOS, VyOS en appliances met een eigen interface
+""",
+    "buiten": """MACHINES BUITEN PROXMOX (via SSH)
+ Zet in nightshift.toml:
+    [external]
+    vps = "root@203.0.113.5"
+    nas = "beheer@nas.lan:2222 canary"
+  - de naam kies je zelf, achter het adres mogen dezelfde tags als in Proxmox
+  - deze node moet er met een sleutel in kunnen: ssh-copy-id root@203.0.113.5
+  - een andere gebruiker dan root heeft sudo zonder wachtwoord nodig
+  - alleen Linux en FreeBSD
+  - kiezen met: vps, ext:vps of external; ze horen ook bij all en linux
+ Eerst een backup
+  - Nightshift kan er zelf geen maken, daarom werkt hij pas bij als jij
+    zegt dat er een is: nightshift external confirm vps
+  - dat geldt 7 dagen, instellen met: external_backup = "14d", of "off"
+  - of laat je eigen backupscript dit doen als het klaar is:
+      touch /var/lib/nightshift-backup
+ Een account dat alleen Nightshift mag starten
+    nightshift external setup vps
+  - maakt daar de gebruiker nightshift, die alleen kan controleren,
+    bijwerken, repareren en herstarten; op de machine moet sudo staan
+  - geen eigen commando's, geen software verwijderen of toevoegen
+  - een nieuwe versie neemt de machine alleen aan met onze handtekening
+  --via GEBRUIKER@ADRES    langs deze weg naar binnen om het te maken
+  --close-old              daarna de sleutels van dit cluster daar weghalen
+  --print                  alleen het script tonen, om daar zelf te draaien
+""",
+    "hoofdversie": """NIEUWE HOOFDVERSIE (upgrade MACHINE...)
+  Debian 11 naar 12, en 12 naar 13
+  - alleen met de hand, en je noemt elke machine zelf
+ Zo gaat het
+  1  eerst uitrekenen of het past, zonder iets te veranderen
+  2  een snapshot, of een backup als dat niet kan
+  3  bijwerken binnen de oude versie, dan de repo's om, dan de upgrade
+  4  herstarten en nakijken: diensten, poorten en netwerk
+  - gaat er iets mis, dan komt de snapshot vanzelf terug
+  - repo's van anderen gaan mee als zij de nieuwe versie hebben
+  - eigen instellingen blijven, de nieuwe standaard komt ernaast te staan
+  - de snapshot blijft staan: nightshift rollback ID
+ Dit houdt het tegen
+  vastgezette pakketten, een kapotte apt, te weinig ruimte, of een Proxmox die
+  de nieuwe Debian nog niet in een container kan starten
+""",
+    "docker": """DOCKER (--extras docker)
+  - check laat altijd zien welke containers een nieuwere versie hebben
+  - haalt nieuwe images op en vernieuwt draaiende Compose-containers
+  - start de nieuwe versie niet, dan komt de vorige terug
+ Wordt overgeslagen
+  - containers van 'docker run', Swarm of Portainer
+  - zelf gebouwde images en images met @sha256
+  - containers met label nightshift.enable=false
+""",
+    "windows": """WINDOWS
+  - beveiligings- en kwaliteitsupdates, rechtstreeks van Microsoft
+  - geen drivers, previews of nieuwe Windows-versies
+  - herstart alleen met --reboot of het commando reboot
+  - via je eigen WSUS-server: --windows-source wsus
+ Update mislukt: leest de foutcode en herstelt stap voor stap
+  - services, updatecache, DISM en sfc, passend bij de fout
+  - mist DISM bestanden: van een Windows-ISO in je Proxmox-opslag
+  - repair loopt alles na en werkt daarna meteen bij
+  - lukt het niet: noemt het kapotte onderdeel en de volgende stap
+  - nodig: QEMU guest agent van de virtio-win-iso
+""",
+    "config": """INSTELLINGEN
+ Bestand
+  {cfg:<30} hele cluster
+  {local:<30} alleen deze node, gaat voor
+  - opties op de commandoregel gaan altijd voor
+ Instelling en standaardwaarde
+{settings} Voorbeeld van het bestand
+    extras = ["docker"]
+    notify = "ntfy:https://ntfy.sh/mijn-kanaal"
+    remove = ["zabbix-agent"]
+    hold = ["mariadb*"]
+    [ssh]
+    "120" = "root@10.0.0.5"
+    [machines.120]
+    fix_packages = false
+    before = "systemctl stop mijn-app"
+ Voor en na een update (before, after)
+  - alleen op Linux-machines, en alleen als er iets wordt bijgewerkt
+  - elk hoogstens 15 minuten
+  - gaat 'before' mis, dan wordt de machine niet bijgewerkt
+  - 'after' draait altijd als 'before' aan de beurt was
+""",
+    "mail": """MAIL EN MELDINGEN
+  mail to ADRES[,ADRES]    wie het verslag krijgt
+  mail to ntfy:URL         liever naar ntfy, of met webhook:URL naar Teams,
+                           Slack, Discord, Mattermost of eigen software
+  mail test                testbericht sturen, met het antwoord van de server
+  mail                     hoe het nu staat, en hoe het laatste bericht afliep
+ Hoe mail de deur uit gaat
+  mail server ADRES        je eigen mailserver
+    --port N               standaard 587, 465 of 25, past bij de beveiliging
+    --security KEUZE       starttls [standaard: deze], tls of none
+    --user NAAM            het wachtwoord wordt daarna gevraagd
+    --from ADRES           afzender [standaard: die van Proxmox]
+    --no-check             ook een eigen, onbekend certificaat goedvinden
+  mail proxmox [NAAM]      het SMTP-doel dat in Proxmox al is ingesteld
+  mail host                het mailprogramma van deze host
+  mail auto                Proxmox als daar SMTP staat, anders deze host
+  - het wachtwoord staat apart in /etc/pve/priv, alleen leesbaar voor root
+  - lukt versturen niet, dan staat dat ook in de webinterface
+""",
+    "installeren": """INSTALLEREN (één node per cluster is genoeg)
+  python3 nightshift install      vanuit de map waar het bestand staat
+ Dat regelt
+  - het script op /usr/local/sbin/nightshift, dus overal te gebruiken
+  - het korte commando update: 'update run linux' = 'nightshift run linux'
+  - een oude pve-update verhuist helemaal, het oude commando blijft werken
+  - elke dag om 06:00 een controle; een eigen planning blijft staan
+  - de webinterface, en Checkmk als de agent op deze node staat
+ Nieuwere versie? nightshift self-update, of dit commando met het nieuwe bestand
+  --time UU:MM             andere tijd voor de dagelijkse controle
+  --no-timer               geen dagelijkse controle instellen
+  --no-web                 geen webinterface
+ Verwijderen
+  uninstall                haalt alles hierboven weer weg
+  uninstall --purge        ook instellingen en logs, niet terug te halen
+""",
+    "web": """WEBINTERFACE (bijwerken, herstarten, planning en instellingen)
+  web on                   aanzetten als service, op https poort 8008
+  web on POORT             op een andere poort
+  web                      status en adres
+  web off                  uitzetten, iedereen is dan afgemeld
+ Veilig
+  - versleuteld, met het certificaat van Proxmox zelf
+  - alleen bereikbaar vanaf het eigen netwerk (privé-adressen)
+  - aanmelden met je Proxmox-account, met 2FA als dat daar aanstaat
+  - rechten komen uit Proxmox, voor wie ze op het hele cluster heeft:
+    Administrator beheert, PVEVMAdmin voert uit, PVEAuditor kijkt
+  - of zet iemand in Proxmox in een van deze groepen:
+    nightshift-view        alleen kijken
+    nightshift-operate     ook controleren, bijwerken en herstarten
+    nightshift-admin       ook hosts, planning, instellingen, terugzetten
+  - wie wat deed staat in het logboek, bij Toegang
+  - het adres zie je ook bij het inloggen op deze node
+  - nieuwe versie: Instellingen, Versie en update. Een bestand uploaden
+    kan alleen als root@pam
+  - toont runs die op deze node zijn gestart
+
+CHECKMK (via piggyback)
+  checkmk on               de Checkmk-agent op deze node geeft alles door
+  checkmk show             precies wat Checkmk krijgt
+  checkmk names            hoe elke machine in Checkmk heet
+  checkmk off              uitzetten
+ Per machine
+  Updates                  WARN bij updates, CRIT als het misging,
+                           UNKNOWN als hij niet uit te lezen is
+  Herstart                 WARN als dat nodig is
+  Backup                   CRIT zonder backup, WARN na 8 dagen
+ Heet een machine daar anders? Zet dit in nightshift.toml:
+    [checkmk]
+    name = "{{name}}.klant.nl"
+    lower = true
+    [checkmk.names]
+    "112" = "web02.klant.nl"
+ Verder onder [checkmk]
+  warn = 1                 WARN vanaf zoveel updates
+  reboot = true            WARN als een herstart nodig is
+  backup = "8d"            WARN als de backup ouder is
+  max_age = "26h"          UNKNOWN als de controle ouder is
+  unreadable = true        ook machines die niet uit te lezen zijn
+  stopped = false          ook uitgezette machines
+""",
+    "api": """API (andere programma's laten kijken en opdrachten geven)
+  api                      staat hij aan, en welke sleutels zijn er
+  api on, off              aan- of uitzetten [standaard: uit]
+  api new NAAM             sleutel maken, die zie je maar één keer
+    --role ROL             view kijkt, operate voert uit, admin beheert
+    --only WAT             alleen deze machines of tags: 101,web,tag:klant
+    --from ADRES           alleen vanaf dit adres: 10.0.0.5 of 10.0.0.0/24
+    --until DATUM          geldig tot en met: 2027-01-23
+    --hook ADRES           hierheen melden wat klaar of mislukt is
+    --no-check             daar ook een eigen certificaat goedvinden
+  api renew NAAM           nieuwe sleutel, de oude werkt meteen niet meer
+  api take NAAM            overnemen van wie hem maakte
+  api remove NAAM          intrekken
+  api test NAAM            proefbericht naar het adres voor terugmelden
+  api docs                 alle adressen; ook op /api/v1/openapi.json
+  - sleutels maken en een nieuwe versie plaatsen kan nooit via de API
+  - een sleutel mag nooit meer dan wie hem maakte of overnam
+  - wat een sleutel laat doen staat met zijn naam in het logboek
+  - in een rustperiode doet de API alleen controles
+""",
+    "voorbeelden": """VOORBEELDEN
+ Eerst kijken
+  nightshift check all host                 alle machines en Proxmox-hosts
+ Machines bijwerken
+  nightshift run 103                        één machine
+  nightshift run 103 105 pihole             meer machines, op nummer of naam
+  nightshift run linux                      alleen Linux
+  nightshift run windows                    alleen Windows
+  nightshift run all                        Linux en Windows
+ Machines overslaan
+  nightshift run all --not 105              alles behalve één
+  nightshift run linux --not 105 106 110    alles behalve een paar
+ Proxmox-hosts bijwerken
+  nightshift run host:pve1                  één host
+  nightshift run host                       alle hosts
+ Herstarten waar nodig
+  nightshift reboot 103 105                 deze machines
+  nightshift reboot all                     Linux en Windows
+  nightshift reboot --not 105 106           alles behalve deze
+  nightshift run windows --reboot           bijwerken en daarna herstarten
+ Meer
+  nightshift run all --security-only        alleen beveiligingsupdates
+  nightshift software zabbix                waar staat dit programma
+  nightshift remove zabbix-agent all        dit programma overal weghalen
+  nightshift run 103 --extras docker        ook Docker-containers bijwerken
+  nightshift timer 06:00 run linux          elke dag om 06:00
+""",
+    "scherm": """TIJDENS EEN RUN
+ Muis en toetsen
+  pijltjes  PgUp  PgDn     scrollen
+  Home  End                begin of einde van de lijst
+  klik op een kolomkop     sorteren, nog een keer = omdraaien
+  muiswiel                 scrollen
+  Shift + slepen           tekst selecteren
+  s                        sorteren zonder muis: volgende kolom (S = vorige)
+  r                        volgorde omdraaien
+  Esc                      gewone weergave, actieve machines vooraan
+  Ctrl+C                   scherm sluiten, de run gaat door
+  q                        scherm sluiten als de run klaar is
+ Als een machine hangt
+  20 minuten stil          de volgende machine begint alvast (Windows: 40)
+  40 minuten stil          en verder niets meer bezig: 'mislukt' (Windows: 80)
+  - bij check is dat al na 5 en 10 minuten (Windows: 10 en 20)
+ Exitcode
+  0                        goed
+  1                        iets mislukt, te controleren of voortijdig gestopt
+  2                        verkeerd gebruikt
+  130                      scherm gesloten met Ctrl+C
+ Logs
+  {log}
+""",
+}
+@@HELP_EN@@
+SHORT_HELP = ("commando's", "doel", "voorbeelden")
+HELP_FOR = {    # command or topic -> parts of the help
+    **dict.fromkeys(("run", "check", "repair"), ("doel", "opties", "tags", "voorbeelden", "scherm")),
+    "reboot": ("doel", "herstarten", "tags", "voorbeelden"),
+    "upgrade": ("hoofdversie",), "apps": ("apps",), "extras": ("docker", "apps"), "systems": ("systemen",), "external": ("buiten",),
+    "remove": ("doel", "verwijderen", "tags", "voorbeelden"), "agent": ("doel", "agent"), "hosts": ("hosts",),
+    "power": ("commando's", "doel"), "changes": ("doel",),
+    "list": ("doel", "overig"), "software": ("verwijderen",),
+    **dict.fromkeys(("watch", "stop", "report", "rollback", "cleanup", "timer"), ("overig",)),
+    "round": ("ronde",), "ronde": ("ronde",), "mail": ("mail",), "api": ("api",), "notify": ("mail",), **dict.fromkeys(("install", "uninstall", "self-update", "version"), ("installeren",)), "web": ("web",), "checkmk": ("web",), "config": ("config",), "tags": ("tags",), "docker": ("docker",), "windows": ("windows",)}
