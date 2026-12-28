@@ -1,0 +1,149 @@
+#!/bin/bash
+# Builds a real Proxmox VE cluster of three nodes on one throwaway computer, with shared storage, containers and a VM, and lets Nightshift loose on it.
+# Usage: real_cluster.sh DIR FILE (DIR: room for the disks, FILE: the built nightshift). Needs root, /dev/kvm, qemu, genisoimage, nfs-kernel-server, dnsmasq.
+# Changes the network and the exports of the computer it runs on: only for a throwaway one.
+set -u
+dir=$1; file=$(realpath "$2"); bad=0; t0=$SECONDS
+[ "$(id -u)" = 0 ] && [ -w /dev/kvm ] || { echo "needs root and /dev/kvm"; exit 2; }
+mkdir -p "$dir/share" && cd "$dir" || exit 2
+say() { printf '\n=== %s (%s s)\n' "$1" $((SECONDS - t0)); }
+t() { if [ "$2" = 0 ]; then echo "ok    $1"; else echo "FAIL  $1"; bad=$((bad + 1)); fi; }
+has() { grep -qE -- "$2" <<<"$1"; }
+SSH=(-q -A -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 -o ServerAliveInterval=10)
+n() { local h=$1; shift; ssh "${SSH[@]}" "root@10.9.0.1$h" "$@"; }
+up() {
+  for _ in $(seq "${3:-40}"); do n "$1" "$2" >/dev/null 2>&1 && return 0; sleep 3; done
+  echo "FAIL  no answer from $1: $2"; ping -c 1 -W 2 "10.9.0.1$1" | tail -n 2; n "$1" "$2; echo rc=\$?" 2>&1 | tail -n 5; ssh "${SSH[@]}" -v "root@10.9.0.1$1" true 2>&1 | grep -v "^debug1: \(Reading\|identity\|/etc\)" | tail -n 12
+  tr -d '\r' <"$dir/console$1" | grep -aE "Linux version|FAILED|^tell" | head -n 130; exit 1
+}
+trap 'jobs -p | xargs -r kill 2>/dev/null' EXIT
+
+say "network and shared storage"
+ssh-keygen -q -t ed25519 -N '' -f key; eval "$(ssh-agent)" >/dev/null; ssh-add -q key
+ip link add br0 type bridge && ip addr add 10.9.0.1/24 dev br0 && ip link set br0 up
+sysctl -qw net.ipv4.ip_forward=1 net.bridge.bridge-nf-call-iptables=0 2>/dev/null
+iptables -t nat -A POSTROUTING -s 10.9.0.0/24 ! -o br0 -j MASQUERADE; iptables -I FORWARD -i br0 -j ACCEPT; iptables -I FORWARD -o br0 -j ACCEPT
+echo "$dir/share 10.9.0.0/24(rw,async,no_root_squash,no_subtree_check)" >/etc/exports; exportfs -ra; systemctl restart nfs-kernel-server
+dnsmasq --interface=br0 --bind-interfaces --except-interface=lo --port=0 --dhcp-range=10.9.0.100,10.9.0.200 --dhcp-option=6,1.1.1.1,8.8.8.8 --dhcp-host=bc:24:11:00:00:c9,10.9.0.201 --dhcp-range=10.9.0.201,static
+vm() { # number, disk, memory, more
+  ip tuntap add "tap$1" mode tap 2>/dev/null; ip link set "tap$1" master br0 up
+  qemu-system-x86_64 -enable-kvm -cpu host -smp 3 -m "$3" -drive "file=$2,if=virtio,cache=unsafe" -netdev "tap,id=n,ifname=tap$1,script=no,downscript=no" \
+    -device "virtio-net-pci,netdev=n,mac=52:54:00:00:00:0$1" -smbios "type=1,serial=node$1" -display none -serial "file:$dir/console$1" "${@:4}" &
+  echo $! >"$dir/pid$1"
+}
+
+say "one Debian with Proxmox VE"
+curl -sfL --retry 3 -o base.qcow2 https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2 || exit 2
+qemu-img resize -q base.qcow2 14G
+printf 'instance-id: base\nlocal-hostname: base\n' >meta-data
+printf 'version: 2\nethernets:\n  a:\n    match: {name: "e*"}\n    addresses: [10.9.0.19/24]\n    routes: [{to: default, via: 10.9.0.1}]\n    nameservers: {addresses: [1.1.1.1, 8.8.8.8]}\n' >network-config
+printf '#cloud-config\ndisable_root: false\nmanage_etc_hosts: false\nusers:\n  - name: root\n    ssh_authorized_keys:\n      - %s\n' "$(cat key.pub)" >user-data
+genisoimage -quiet -output seed.iso -volid cidata -joliet -rock user-data meta-data network-config
+vm 9 base.qcow2 6000 -cdrom seed.iso
+up 9 true
+n 9 bash -s "$(cat key.pub | base64 -w0)" <<'X' || { echo "FAIL  installing Proxmox VE"; exit 1; }
+set -e; export DEBIAN_FRONTEND=noninteractive
+echo "10.9.0.19 base.test base" >>/etc/hosts
+wget -qO /usr/share/keyrings/proxmox-archive-keyring.gpg https://enterprise.proxmox.com/debian/proxmox-archive-keyring-trixie.gpg
+printf 'Types: deb\nURIs: http://download.proxmox.com/debian/pve\nSuites: trixie\nComponents: pve-no-subscription\nSigned-By: /usr/share/keyrings/proxmox-archive-keyring.gpg\n' >/etc/apt/sources.list.d/pve.sources
+printf 'postfix postfix/main_mailer_type select Local only\ngrub-pc grub-pc/install_devices multiselect /dev/vda\n' | debconf-set-selections
+apt-get update -q >/dev/null; apt-get full-upgrade -y -q >/dev/null 2>&1
+apt-get install -y -q proxmox-ve postfix open-iscsi chrony >/root/install.log 2>&1 || { tail -n 40 /root/install.log; exit 1; }
+rm -f /etc/apt/sources.list.d/pve-enterprise.sources /etc/apt/sources.list.d/ceph.sources
+# every node becomes itself at its first start: the serial number says which one it is
+mkdir -p /etc/ssh/sshd_config.d; echo "$1" | base64 -d >/etc/ssh/own_keys
+printf 'AuthorizedKeysFile .ssh/authorized_keys /etc/ssh/own_keys\nPermitRootLogin prohibit-password\n' >/etc/ssh/sshd_config.d/00-test.conf
+cat >/usr/local/sbin/become <<'Y'
+#!/bin/sh
+i=$(sed 's/node//' /sys/class/dmi/id/product_serial)
+rm -f /etc/network/interfaces.new
+hostname "pve$i"; echo "pve$i" >/etc/hostname
+{ echo "127.0.0.1 localhost"; for x in 1 2 3; do echo "10.9.0.1$x pve$x.test pve$x"; done; } >/etc/hosts
+printf 'auto lo\niface lo inet loopback\n\niface eth0 inet manual\n\nauto vmbr0\niface vmbr0 inet static\n\taddress 10.9.0.1%s/24\n\tgateway 10.9.0.1\n\tbridge-ports eth0\n\tbridge-stp off\n\tbridge-fd 0\n' "$i" >/etc/network/interfaces
+rm -f /etc/resolv.conf; printf 'search test\nnameserver 1.1.1.1\nnameserver 8.8.8.8\n' >/etc/resolv.conf
+rm -f /etc/ssh/ssh_host_*; ssh-keygen -A
+systemctl disable become
+Y
+chmod 755 /usr/local/sbin/become
+printf '[Unit]\nDefaultDependencies=no\nAfter=local-fs.target systemd-udev-settle.service pvenetcommit.service\nBefore=network-pre.target networking.service ssh.service pve-cluster.service\nWants=network-pre.target\n[Service]\nType=oneshot\nExecStart=/usr/local/sbin/become\n[Install]\nWantedBy=multi-user.target\n' >/etc/systemd/system/become.service
+printf '[Unit]\nAfter=multi-user.target\n[Service]\nType=oneshot\nExecStart=/bin/sh -c "sleep 5; ip -br a | grep -q ^vmbr0 || { ls -la /etc/network; cat /etc/network/interfaces; cat /etc/default/networking; dpkg -l ifupdown2; ifreload -a -v; } 2>&1 | tail -n 90 | sed s/^/tell:/ >/dev/ttyS0; { uname -r; ip -br a; ip r; systemctl --failed --no-legend; journalctl -b -q -u networking -u ssh -u become --no-pager | tail -n 25; } 2>&1 | sed s/^/tell:/ >/dev/ttyS0"\n[Install]\nWantedBy=graphical.target\n' >/etc/systemd/system/tell.service
+systemctl enable -q become networking tell; systemctl disable -q systemd-networkd systemd-networkd.socket systemd-resolved 2>/dev/null || true
+touch /etc/cloud/cloud-init.disabled; rm -f /etc/netplan/*
+sed -i 's/^GRUB_CMDLINE_LINUX=.*/GRUB_CMDLINE_LINUX="net.ifnames=0 console=ttyS0"/' /etc/default/grub; rm -f /etc/default/grub.d/*cloud*; update-grub >/dev/null 2>&1
+systemctl stop pve-ha-lrm pve-ha-crm pvestatd pvedaemon pveproxy pvescheduler pve-cluster 2>/dev/null
+rm -rf /var/lib/pve-cluster/config.db* /root/.ssh/* /var/lib/pve-manager/apl-info/*; : >/etc/machine-id
+pveversion; ls /boot/vmlinuz-*; df -h / | tail -n 1
+X
+n 9 'systemctl poweroff' ; for _ in $(seq 60); do kill -0 "$(cat pid9)" 2>/dev/null || break; sleep 1; done; kill "$(cat pid9)" 2>/dev/null
+
+say "three nodes, one cluster"
+for i in 1 2 3; do qemu-img create -q -f qcow2 -b base.qcow2 -F qcow2 "disk$i.qcow2"; vm "$i" "disk$i.qcow2" 3700; done
+for i in 1 2 3; do up "$i" 'uname -r | grep -q pve && pvesh get /version'; done
+n 1 'uname -r; pvecm create test' | tail -n 3
+for i in 2 3; do
+  up 1 'pvecm status | grep -q "Quorate: *Yes" && touch /etc/pve/writable && rm /etc/pve/writable'       # right after a change the cluster files are read-only for a moment
+  n "$i" 'cat /root/.ssh/id_rsa.pub' | n 1 'cat >>/etc/pve/priv/authorized_keys'
+  n "$i" 'ssh-keyscan -H 10.9.0.11 >>/root/.ssh/known_hosts 2>/dev/null; pvecm add 10.9.0.11 --use_ssh </dev/null' 2>&1 | tail -n 4
+  up "$i" 'pvecm status | grep -q "Quorate: *Yes" && touch /etc/pve/writable && rm /etc/pve/writable'
+done
+n 1 'pvecm nodes; pvesm add nfs shared --server 10.9.0.1 --export '"$dir"'/share --content rootdir,images,vztmpl,backup,iso --prune-backups keep-last=2'
+[ "$(n 1 'pvecm nodes | grep -c " pve[123]"')" = 3 ]; t "three real Proxmox nodes in one cluster" $?
+
+say "machines"
+up 1 'pvesm status | grep -q "shared.*active"'
+n 1 'pveam update >/dev/null; for x in debian-13-standard alpine; do pveam download shared "$(pveam available --section system | awk "/$x.*amd64/{print \$2}" | tail -n 1)" | tail -n 1; done; pveam list shared'
+n 1 'D=$(pveam list shared | awk "/debian/{print \$1}"); A=$(pveam list shared | awk "/alpine/{print \$1}")
+ct() { pct create "$1" "$3" --hostname "$2" --memory 256 --cores 1 --rootfs shared:2 --unprivileged 1 --features nesting=1 --onboot 1 --net0 "name=eth0,bridge=vmbr0,ip=10.9.0.$1/24,gw=10.9.0.1" --nameserver 1.1.1.1 >/dev/null && echo "made $2"; }
+ct 101 web01 "$D"; ct 102 dns01 "$D"; ct 103 dns02 "$D"; ct 104 files "$A"
+curl -sfL -o /tmp/c.img https://download.cirros-cloud.net/0.6.3/cirros-0.6.3-x86_64-disk.img
+qm create 201 --name tiny --memory 256 --cpu qemu64 --kvm 0 --net0 virtio=BC:24:11:00:00:C9,bridge=vmbr0 --serial0 socket --vga serial0 --onboot 1 && qm set 201 --scsihw virtio-scsi-pci --scsi0 shared:0,import-from=/tmp/c.img,format=qcow2 >/dev/null && qm set 201 --boot order=scsi0 >/dev/null
+for x in 101 104; do pct start $x; done; qm start 201; pct migrate 102 pve2; pct migrate 103 pve3; pct migrate 104 pve2 --restart' 2>&1 | grep -v '^$' | tail -n 30
+n 2 'pct start 102'; n 3 'pct start 103'; sleep 10; o=$(n 1 'pvesh get /cluster/resources --type vm --output-format json' | python3 -c 'import json,sys; [print(x["vmid"],x["name"],x["node"],x["status"]) for x in json.load(sys.stdin)]'); echo "$o"
+[ "$(grep -c running <<<"$o")" = 5 ] || { echo "FAIL  not every machine is on"; exit 1; }
+
+say "Nightshift"
+scp "${SSH[@]}" "$file" root@10.9.0.11:/root/nightshift
+n 1 'python3 /root/nightshift install </dev/null' | tail -n 25
+N() { n 1 "nightshift $*" 2>&1; }
+N list
+o=$(N check all --plain); echo "$o" | tail -n 25; has "$o" 'web01.*[0-9]+ updates?|web01.*up to date'; t "it finds and checks the machines" $?
+
+say "one of a pair goes wrong"
+# a service on dns01 that does not survive the update
+n 2 'pct exec 102 -- sh -c "printf \"[Unit]\nDescription=demo\n[Service]\nExecStart=/bin/sleep infinity\n[Install]\nWantedBy=multi-user.target\n\" >/etc/systemd/system/demo.service; systemctl enable -q --now demo
+  echo \"DPkg::Post-Invoke {\\\"systemctl kill -s KILL demo || true\\\";};\" >/etc/apt/apt.conf.d/99demo"'
+left() { n "$1" "pct exec $2 -- sh -c 'apt-get update -q >/dev/null; apt-get -s full-upgrade | grep -c ^Inst'"; }
+was=$(left 3 103); echo "dns02 has $was updates"; [ "${was:-0}" -gt 0 ]; t "there is something to update" $?
+o=$(N run 102 103 --plain); echo "$o" | tail -n 30
+has "$o" 'dns02.*(not touched|dns01)'; t "dns01 goes wrong: dns02 is left alone, and it says why" $?
+[ "$(left 3 103)" = "$was" ]; t "nothing changed on dns02" $?
+n 2 'pct exec 102 -- sh -c "rm -f /etc/apt/apt.conf.d/99demo; systemctl restart demo"'
+
+say "updating everything"
+o=$(N run linux --plain); echo "$o" | tail -n 30
+for x in "1 101" "2 102" "3 103"; do c=$(left $x); [ "$c" = 0 ]; t "machine ${x#* } has nothing left to update ($c)" $?; done
+
+say "restarting all hosts, one by one"
+for i in 1 2 3; do n "$i" 'cat /proc/sys/kernel/random/boot_id'; done >boot.old
+where() { n 1 'pvesh get /cluster/resources --type vm --output-format json' | python3 -c 'import json,sys; print(sorted((x["vmid"],x["node"],x["status"]) for x in json.load(sys.stdin)))'; }
+n 2 'pct set 104 --onboot 0; pct shutdown 104'          # what is off has to stay off; with onboot Proxmox itself would start it again
+for _ in $(seq 20); do where | grep -q "104, 'pve2', 'stopped'" && break; sleep 3; done
+where | tee where.old; N hosts
+watching=(); for a in 101 102 103 201; do (while :; do ping -c 1 -W 1 "10.9.0.$a" >/dev/null 2>&1 && date +%s.%N; sleep .5; done >"seen$a") & watching+=($!); done
+N hosts restart pve1 pve2 pve3
+for _ in $(seq 150); do sleep 6; o=$(N hosts); [ -z "$o" ] || has "$o" 'RESTARTING HOSTS *$' || break; done      # no answer: pve1 is restarting itself
+sleep 10; kill "${watching[@]}" 2>/dev/null; echo "$o"; n 1 'cat /var/log/nightshift/hosts.json 2>/dev/null || ls /var/log/nightshift' | head -c 1500; echo
+for i in 1 2 3; do n "$i" 'cat /proc/sys/kernel/random/boot_id'; done >boot.new
+[ "$(sort boot.old boot.new | uniq | wc -l)" = 6 ]; t "every host really restarted" $?
+where | tee where.new; cmp -s where.old where.new && [ "$(grep -o running where.new | wc -l)" = 4 ]; t "every machine is home again, and what was off is still off" $?
+n 2 'dmesg | grep -i mmp | tail -n 3'
+gap() { awk 'NR>1 && $1-p>m {m=$1-p} {p=$1} END {printf "%d\n", m+.5}' "seen$1"; }
+for a in 101 102 103 201; do echo "10.9.0.$a: away for at most $(gap $a) s"; done
+[ "$(gap 201)" -lt 15 ]; t "the VM stayed on while it moved" $?
+[ "$(gap 102)" -gt 0 ] && [ "$(gap 102)" -lt 90 ]; t "a container was only away for a moment" $?
+
+say "a node drops out"
+kill -9 "$(cat pid3)"; up 1 'pvesh get /nodes --output-format json | grep -q "\"offline\""'
+o=$(N check all --plain); echo "$o" | tail -n 25
+has "$o" 'web01.*up to date' && has "$o" 'node pve3 is offline'; t "a node drops out: the rest is still checked" $?
+echo; [ "$bad" = 0 ] && echo "all good"; exit "$bad"

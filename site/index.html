@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Nightshift: one quiet night, every machine up to date</title>
+<title>Nightshift: automated patch management for Proxmox VE</title>
 <meta name="description" content="Security starts with updates. Nightshift keeps the containers, VMs and hosts of a whole Proxmox VE cluster up to date. One Python file, open source.">
 <meta name="theme-color" content="#0d0a16">
 <link rel="canonical" href="https://nightshift-pve.app/">
@@ -64,7 +64,7 @@
   </div></div>
   <div class="step" style="--h:360"><div class="card">
     <h2>Then the hosts, one by one.</h2>
-    <p>VMs move to the other nodes while they run. Containers start again over there, away for about 20 seconds. Then the host restarts, is checked, and everyone comes home.</p>
+    <p>VMs move to the other nodes while they run. Containers start again over there, usually within a minute. Then the host restarts, is checked, and everyone comes home.</p>
   </div></div>
   <div class="step last" style="--h:190"><div class="card">
     <h2>Good morning.</h2>
@@ -99,7 +99,7 @@
     <li class="glow"><h3>Apps</h3><p>What you installed with <a href="https://github.com/community-scripts/ProxmoxVE">community-scripts</a>, plus Pi-hole, AdGuard Home, UniFi and more. Always a snapshot or backup first, and back if the app doesn’t return.</p></li>
     <li class="glow"><h3>The next Debian</h3><p>From 11 to 12, and from 12 to 13. Calculated first, checked afterwards, and put back by itself when it goes wrong.</p></li>
     <li class="glow"><h3>Beyond the cluster</h3><p>A VPS or a Raspberry Pi joins in over SSH, with an account that can only do updates. pfSense and OPNsense are watched, and updated if you allow it.</p></li>
-    <li class="glow"><h3>Proxmox hosts</h3><p>Updated, then restarted one at a time. VMs keep running on another host, containers are away for about 20 seconds while they move.</p></li>
+    <li class="glow"><h3>Proxmox hosts</h3><p>Updated, then restarted one at a time. VMs keep running on another host, containers are usually away for less than a minute while they move.</p></li>
     <li class="glow"><h3>Your other tools</h3><p>Reports by mail, Teams, Slack, Discord, Mattermost, ntfy or webhook. Status in Checkmk. An API with a key per program.</p></li>
   </ul>
 </section>
@@ -112,8 +112,22 @@
     <li><h3>Your own sign-in</h3><p>Proxmox accounts, their rights and two-factor. Only reachable from your own network, over HTTPS.</p></li>
     <li><h3>It knows when to stop</h3><p>If one of a pair goes wrong, the other stays as it is. After a few failures nothing new is started.</p></li>
     <li><h3>There is a way back</h3><p>Snapshot or backup first, if you want. Then it can put a machine back by itself when services don’t return.</p></li>
-    <li><h3>Tested on real systems</h3><p>Every version is tried on real Linux, FreeBSD and Windows Server before it is released. <a href="tested.html">See what was tested</a></p></li>
+    <li><h3>Tested on real systems</h3><p>Every version is tried on a real Proxmox VE cluster, and on real Linux, FreeBSD and Windows Server, before it is released. <a href="tested.html">See what was tested</a></p></li>
   </ul>
+</section>
+
+<section id="faq" class="band">
+  <h2>Good to know first.</h2>
+  <div class="faq">
+    <details name="faq"><summary>Can it break my cluster?</summary><p>An update can always go wrong, with or without Nightshift. That is why it can make a snapshot or backup first, checks every machine afterwards, leaves the second of a pair alone when the first one goes wrong, and stops after a few failures.</p></details>
+    <details name="faq"><summary>Does it work with a single host?</summary><p>Yes. Only moving machines away is not possible then, so they are down for a moment when the host itself restarts.</p></details>
+    <details name="faq"><summary>Does it work with HA and Ceph?</summary><p>Yes. Machines under HA are restarted by HA. While a host restarts, Ceph is told not to move data around, and it has to be in order before the next host goes.</p></details>
+    <details name="faq"><summary>Does it need the internet?</summary><p>Your machines need the sources they already use, and that can be a mirror or WSUS server of your own. Nightshift itself only asks GitHub for a new version once a day, and you can turn that off.</p></details>
+    <details name="faq"><summary>What happens when an update fails?</summary><p>It repairs what it knows how to repair and tries again. If that doesn’t help, you see on which machine it went wrong and why, with the whole log. With a snapshot or backup it can go back by itself.</p></details>
+    <details name="faq"><summary>What if Nightshift itself stops halfway?</summary><p>A machine that is being updated finishes that on its own. Nothing new is started, and you see that the run was broken off. Your cluster never needs Nightshift to keep running.</p></details>
+    <details name="faq"><summary>Can I use it at work?</summary><p>Yes, also for customers, and it stays free. Only if you change Nightshift and let others use your version, you share those changes too. That is the AGPL.</p></details>
+    <details name="faq"><summary>How do I get rid of it?</summary><p><code>nightshift uninstall</code> removes the program, the web interface and the schedules. With <code>--purge</code> the settings and logs go too. Updates that were installed stay.</p></details>
+  </div>
 </section>
 
 <section id="free" class="band">
@@ -129,12 +143,12 @@
 <div id="end">
 <div id="dusk" aria-hidden="true"></div>
 <section id="install" class="band">
-  <h2>One line, and the shift begins.</h2>
-  <p class="lead">Run this as root on one node. It only looks, until you ask for more.</p>
-  <div class="term"><div class="tb"><div class="pick" role="group" aria-label="How to install"><button aria-pressed="true" data-how="quick">Quick</button><button aria-pressed="false" data-how="check">Check signature first</button></div><button id="copy">Copy</button></div><pre><code id="cmd">curl -fLO https://github.com/nightshift-pve/nightshift/releases/latest/download/nightshift &amp;&amp; python3 nightshift install</code><code id="cmd2" hidden>U=https://github.com/nightshift-pve/nightshift/releases/latest/download
+  <h2>One command, and the shift begins.</h2>
+  <p class="lead">Run this as root on one node. You get the web interface and a check every morning. Nothing is updated until you ask.</p>
+  <div class="term"><div class="tb"><div class="pick" role="group" aria-label="How to install"><button aria-pressed="true" data-how="check">With signature check</button><button aria-pressed="false" data-how="quick">Short</button></div><button id="copy">Copy</button></div><pre><code id="cmd">U=https://github.com/nightshift-pve/nightshift/releases/latest/download
 curl -fLO $U/nightshift &amp;&amp; curl -fLO $U/nightshift.sig &amp;&amp; curl -fLO https://nightshift-pve.app/release.pub &amp;&amp;
-openssl dgst -sha256 -verify release.pub -signature nightshift.sig nightshift &amp;&amp; python3 nightshift install</code></pre>
-  <ul class="facts"><li>One file, nothing else to install</li><li>Sign in with your Proxmox account</li><li>New versions in one click</li></ul></div>
+openssl dgst -sha256 -verify release.pub -signature nightshift.sig nightshift &amp;&amp; python3 nightshift install</code><code id="cmd2" hidden>curl -fLO https://github.com/nightshift-pve/nightshift/releases/latest/download/nightshift &amp;&amp; python3 nightshift install</code></pre>
+  <ul class="facts"><li>One file, nothing else to install</li><li><a href="https://github.com/nightshift-pve/nightshift/blob/main/SECURITY.md">Fingerprint of the key</a></li><li>Sign in with your Proxmox account</li><li>New versions in one click</li></ul></div>
 </section>
 <footer role="contentinfo"><a class="brand" href="#top"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mark"/></svg><b>NIGHTSHIFT</b></a>
   <p>Open source under the AGPL 3.0 or later. An independent project, not affiliated with Proxmox Server Solutions GmbH or Microsoft.</p>
