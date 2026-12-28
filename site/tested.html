@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>What was tested: Nightshift</title>
-<meta name="description" content="What Nightshift was tried on, when, with which version, and whether it was real or imitated.">
+<title>Tested systems: Nightshift</title>
+<meta name="description" content="The systems Nightshift was tested with: Proxmox VE, Linux, Windows Server, FreeBSD and Home Assistant OS.">
 <meta name="theme-color" content="#0d0a16">
 <link rel="canonical" href="https://nightshift-pve.app/tested.html">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
@@ -21,40 +21,35 @@
   <g id="mark" clip-path="url(#disc)" fill="url(#gold)"><rect x="1" y="1" width="22" height="5.95"/><rect x="1" y="7.99" width="22" height="4.66"/><rect x="1" y="13.88" width="22" height="3.49"/><rect x="1" y="18.79" width="22" height="2.33"/><rect x="1" y="22.74" width="22" height="1.23"/></g>
 </defs></svg>
 <main class="band tested">
-  <h1>What was tested</h1>
-  <p class="lead">What Nightshift was tried on, and what went wrong on purpose.</p>
-  <p class="round" id="round"></p>
+  <h1>Tested systems</h1>
+  <p class="lead">Nightshift was tested with these.</p>
 
-  <h2>On real systems</h2>
-  <p class="lead">Real updates on real systems, nothing imitated.</p>
+  <h2>Proxmox</h2>
   <ul class="proof">
-    <li data-job="Real Proxmox VE cluster"><div><h3>A Proxmox VE cluster with three nodes</h3><p>Containers and a VM on shared storage. Everything updated, every host restarted in turn while the machines move out of the way and come home, and a node that drops out.</p></div><span>Tested</span></li>
-    <li data-job="Trouble on"><div><h3>Trouble on that cluster</h3><p>One of a pair goes wrong, or was already broken. Back to the snapshot, back to a backup. No room to move a machine. Nightshift killed halfway, and the power off on its node.</p></div><span>Tested</span></li>
-    <li data-job="Real debian|Real ubuntu|Real alpine|Real fedora|Real rockylinux|Real almalinux|Real quay|Real archlinux"><div><h3>16 Linux systems</h3><p>Debian 11 to 13, Ubuntu, Alpine, Fedora, Rocky, Alma, CentOS Stream and Arch. Old images on purpose: checked, updated, checked again. Then once more through the restricted account.</p></div><span>Tested</span></li>
-    <li data-job="Real FreeBSD"><div><h3>FreeBSD 14 and 15</h3><p>In a virtual machine, with a restart in between.</p></div><span>Tested</span></li>
-    <li data-job="Real windows"><div><h3>Windows Server 2022 and 2025</h3><p>Looks for updates and installs them, with Windows PowerShell 5.1.</p></div><span>Tested</span></li>
-    <li data-job="Next Debian"><div><h3>From one Debian to the next</h3><p>From 11 to 12 and from 12 to 13, also in a virtual machine with a web server and two databases that have to come back.</p></div><span>Tested</span></li>
-    <li data-job="Real app"><div><h3>An app from community-scripts</h3><p>An old Gotify, updated by its own updater, that has to answer afterwards.</p></div><span>Tested</span></li>
-    <li><div><h3>Home Assistant OS</h3><p>The system itself, updated from Nightshift.</p></div><span>Tested</span></li>
+    <li><h3>Proxmox VE</h3><span>9, as a cluster</span></li>
   </ul>
 
-  <h2>On an imitated cluster</h2>
-  <p class="lead">Things that are hard, or a shame, to try on a real one. The programs of Proxmox and of the machines are imitated here, Nightshift itself is real.</p>
+  <h2>Linux</h2>
   <ul class="proof">
-    <li data-job="Suite"><div><h3>A node drops out</h3><p>The rest goes on, and you hear about it when it is back.</p></div><span>Tested</span></li>
-    <li data-job="Suite"><div><h3>A host does not come back after its restart</h3><p>It stops there. No other host is touched.</p></div><span>Tested</span></li>
-    <li data-job="Suite"><div><h3>Moving a machine away fails</h3><p>The host is not restarted and everything goes home.</p></div><span>Tested</span></li>
-    <li data-job="Suite"><div><h3>No quorum</h3><p>Nothing starts.</p></div><span>Tested</span></li>
-    <li data-job="Suite"><div><h3>Ceph is not healthy</h3><p>The next host waits until it is.</p></div><span>Tested</span></li>
-    <li data-job="Suite"><div><h3>One of a pair goes wrong</h3><p>The other stays as it is, on every kind of run.</p></div><span>Tested</span></li>
-    <li data-job="Suite"><div><h3>A service does not return after an update</h3><p>Back to the snapshot, if you allowed that.</p></div><span>Tested</span></li>
-    <li data-job="Suite"><div><h3>A Docker container does not run on its new image</h3><p>It goes back to the image it had.</p></div><span>Tested</span></li>
-    <li data-job="Suite"><div><h3>No snapshot possible</h3><p>A backup first, or the machine is left alone.</p></div><span>Tested</span></li>
-    <li data-job="Suite"><div><h3>Windows Update is broken</h3><p>Every repair once, then it says what to do next.</p></div><span>Tested</span></li>
-    <li data-job="Suite"><div><h3>The power goes out halfway a major upgrade</h3><p>The old sources are back and nothing goes on at night.</p></div><span>Tested</span></li>
-    <li data-job="Suite"><div><h3>Nightshift itself is killed halfway</h3><p>It never starts the same update twice, and does not call it a good run.</p></div><span>Tested</span></li>
-    <li data-job="Suite"><div><h3>pfSense and OPNsense</h3><p>Checked, updated and restarted through their own updater.</p></div><span>Tested</span></li>
-    <li data-job="Suite"><div><h3>A machine hangs</h3><p>The rest goes on. After too many, nothing new starts.</p></div><span>Tested</span></li>
+    <li><h3>Debian</h3><span>11, 12, 13</span></li>
+    <li><h3>Ubuntu</h3><span>22.04, 24.04</span></li>
+    <li><h3>Fedora</h3><span>43, 45</span></li>
+    <li><h3>Rocky Linux</h3><span>8, 9</span></li>
+    <li><h3>AlmaLinux</h3><span>10</span></li>
+    <li><h3>CentOS Stream</h3><span>10</span></li>
+    <li><h3>Alpine</h3><span>3.20, 3.22 and newest</span></li>
+    <li><h3>Arch Linux</h3><span>newest</span></li>
+  </ul>
+
+  <h2>Windows</h2>
+  <ul class="proof">
+    <li><h3>Windows Server</h3><span>2022, 2025</span></li>
+  </ul>
+
+  <h2>Other systems</h2>
+  <ul class="proof">
+    <li><h3>FreeBSD</h3><span>14, 15</span></li>
+    <li><h3>Home Assistant OS</h3><span>newest</span></li>
   </ul>
 </main>
 <footer role="contentinfo"><a class="brand" href="./"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mark"/></svg><b>NIGHTSHIFT</b></a>

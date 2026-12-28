@@ -5,8 +5,6 @@ One Python file. No dependencies, no agents to manage, no database.</p>
 
 <p align="center"><a href="https://nightshift-pve.app/"><b>See it live</b></a> &nbsp;·&nbsp; <a href="#install">Install</a> &nbsp;·&nbsp; <a href="#what-it-does">What it does</a> &nbsp;·&nbsp; <a href="#careful-by-design">Careful by design</a> &nbsp;·&nbsp; <a href="CHANGELOG.md">Changes</a></p>
 
-<p align="center"><a href="https://github.com/nightshift-pve/nightshift/actions/workflows/test.yml"><img src="https://github.com/nightshift-pve/nightshift/actions/workflows/test.yml/badge.svg?branch=main" alt="Tests"></a> <a href="https://github.com/nightshift-pve/nightshift/actions/workflows/lint.yml"><img src="https://github.com/nightshift-pve/nightshift/actions/workflows/lint.yml/badge.svg?branch=main" alt="Lint"></a></p>
-
 ## Install
 
 On one node of the cluster, as root:

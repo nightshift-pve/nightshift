@@ -88,10 +88,8 @@ footer{position:absolute;inset:auto 0 0;display:flex;flex-wrap:wrap;gap:12px 40p
 .card::before{content:"";position:absolute;z-index:-1;left:-14vw;right:-7vw;top:14vh;bottom:14vh;background:radial-gradient(closest-side,#0d0a16b8,#0d0a1670 55%,transparent);pointer-events:none}.last .card::before{background:radial-gradient(closest-side,#241326a8,#24132660 55%,transparent)}.hero .card::before{opacity:.5}
 @media(max-width:900px){.card::before{display:none}}
 
-.tested{padding-top:clamp(130px,13vw,190px)}.tested h1{font-size:clamp(40px,4.8vw,72px)}.tested h2{font-size:clamp(28px,2.7vw,40px);padding-top:clamp(64px,7vw,104px)}.tested .lead a{color:var(--ink);text-underline-offset:3px}
-.round:not(:empty){margin-top:28px;font-size:17px}.round a{text-underline-offset:3px}
-.proof{margin-top:32px;max-width:1040px}.proof li{display:grid;grid-template-columns:1fr auto;gap:28px;align-items:baseline;border-top:1px solid #ffffff26;padding:20px 0}
-.proof h3{font-size:20px;font-weight:500;letter-spacing:-.012em}.proof p{color:var(--mute);padding-top:4px;max-width:44em}.proof a{color:var(--mute);text-underline-offset:3px;white-space:nowrap}.proof span{color:#bfe8c5}.proof a.bad{color:#ff9b94}
+.tested{padding-top:clamp(130px,13vw,190px)}.tested h1{font-size:clamp(40px,4.8vw,72px)}.tested h2{font-size:clamp(28px,2.7vw,40px);padding-top:clamp(44px,4.6vw,68px)}
+.proof{margin-top:20px;max-width:760px}.proof li{display:flex;justify-content:space-between;gap:28px;align-items:baseline;border-top:1px solid #ffffff26;padding:16px 0}
+.proof h3{font-size:20px;font-weight:500;letter-spacing:-.012em}.proof span{color:var(--mute);text-align:right}
 .doc footer{position:static;border-top:1px solid #ffffff1a}
-@media(max-width:640px){.proof li{grid-template-columns:1fr;gap:8px}}
 .faq{margin-top:44px;border-top:1px solid #ffffff14}.faq details{border-bottom:1px solid #ffffff14}.faq summary{display:flex;justify-content:space-between;align-items:center;gap:20px;min-height:64px;padding:10px 0;font-size:19px;cursor:pointer;list-style:none}.faq summary::-webkit-details-marker{display:none}.faq summary::after{content:'';flex:none;width:9px;height:9px;margin-right:5px;border:solid var(--mute);border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg);transition:transform .2s}.faq [open] summary::after{transform:translateY(2px) rotate(225deg)}.faq p{max-width:68ch;padding:0 40px 24px 0;color:var(--mute)}#install code#cmd{display:block}#install code#cmd[hidden]{display:none}
