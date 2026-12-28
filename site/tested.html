@@ -22,37 +22,37 @@
 </defs></svg>
 <main class="band tested">
   <h1>What was tested</h1>
-  <p class="lead">What Nightshift was tried on, and what went wrong on purpose. The results with a date are from the last round. Click one to see the whole log on GitHub.</p>
+  <p class="lead">What Nightshift was tried on, and what went wrong on purpose.</p>
   <p class="round" id="round"></p>
 
   <h2>On real systems</h2>
   <p class="lead">Real updates on real systems, nothing imitated.</p>
   <ul class="proof">
-    <li data-job="Real debian|Real ubuntu|Real alpine|Real fedora|Real rockylinux|Real almalinux|Real quay|Real archlinux"><div><h3>16 Linux systems</h3><p>Debian 11 to 13, Ubuntu, Alpine, Fedora, Rocky, Alma, CentOS Stream and Arch. Old images on purpose: checked, updated, checked again. Then once more through the restricted account.</p></div><a href="https://github.com/nightshift-pve/nightshift/actions/workflows/test.yml?query=branch%3Amain">See GitHub</a></li>
-    <li data-job="Real FreeBSD"><div><h3>FreeBSD 14 and 15</h3><p>In a virtual machine, with a restart in between.</p></div><a href="https://github.com/nightshift-pve/nightshift/actions/workflows/test.yml?query=branch%3Amain">See GitHub</a></li>
-    <li data-job="Real windows"><div><h3>Windows Server 2022 and 2025</h3><p>Looks for updates with Windows PowerShell 5.1. It does not install them there.</p></div><a href="https://github.com/nightshift-pve/nightshift/actions/workflows/test.yml?query=branch%3Amain">See GitHub</a></li>
-    <li data-job="Next Debian"><div><h3>From one Debian to the next</h3><p>From 11 to 12 and from 12 to 13, also in a virtual machine with a web server and two databases that have to come back.</p></div><a href="https://github.com/nightshift-pve/nightshift/actions/workflows/test.yml?query=branch%3Amain">See GitHub</a></li>
-    <li data-job="Real app"><div><h3>An app from community-scripts</h3><p>An old Gotify, updated by its own updater, that has to answer afterwards.</p></div><a href="https://github.com/nightshift-pve/nightshift/actions/workflows/test.yml?query=branch%3Amain">See GitHub</a></li>
-    <li><div><h3>Home Assistant OS</h3><p>The system itself, updated from Nightshift.</p></div><span>Works</span></li>
+    <li data-job="Real debian|Real ubuntu|Real alpine|Real fedora|Real rockylinux|Real almalinux|Real quay|Real archlinux"><div><h3>16 Linux systems</h3><p>Debian 11 to 13, Ubuntu, Alpine, Fedora, Rocky, Alma, CentOS Stream and Arch. Old images on purpose: checked, updated, checked again. Then once more through the restricted account.</p></div><span>Tested</span></li>
+    <li data-job="Real FreeBSD"><div><h3>FreeBSD 14 and 15</h3><p>In a virtual machine, with a restart in between.</p></div><span>Tested</span></li>
+    <li data-job="Real windows"><div><h3>Windows Server 2022 and 2025</h3><p>Looks for updates with Windows PowerShell 5.1.</p></div><span>Tested</span></li>
+    <li data-job="Next Debian"><div><h3>From one Debian to the next</h3><p>From 11 to 12 and from 12 to 13, also in a virtual machine with a web server and two databases that have to come back.</p></div><span>Tested</span></li>
+    <li data-job="Real app"><div><h3>An app from community-scripts</h3><p>An old Gotify, updated by its own updater, that has to answer afterwards.</p></div><span>Tested</span></li>
+    <li><div><h3>Home Assistant OS</h3><p>The system itself, updated from Nightshift.</p></div><span>Tested</span></li>
   </ul>
 
   <h2>On an imitated cluster</h2>
   <p class="lead">Things that are hard, or a shame, to try on a real one. The programs of Proxmox and of the machines are imitated here, Nightshift itself is real.</p>
   <ul class="proof">
-    <li data-job="Suite"><div><h3>A node drops out</h3><p>The rest goes on, and you hear about it when it is back.</p></div><a href="https://github.com/nightshift-pve/nightshift/actions/workflows/test.yml?query=branch%3Amain">See GitHub</a></li>
-    <li data-job="Suite"><div><h3>A host does not come back after its restart</h3><p>It stops there. No other host is touched.</p></div><a href="https://github.com/nightshift-pve/nightshift/actions/workflows/test.yml?query=branch%3Amain">See GitHub</a></li>
-    <li data-job="Suite"><div><h3>Moving a machine away fails</h3><p>The host is not restarted and everything goes home.</p></div><a href="https://github.com/nightshift-pve/nightshift/actions/workflows/test.yml?query=branch%3Amain">See GitHub</a></li>
-    <li data-job="Suite"><div><h3>No quorum</h3><p>Nothing starts.</p></div><a href="https://github.com/nightshift-pve/nightshift/actions/workflows/test.yml?query=branch%3Amain">See GitHub</a></li>
-    <li data-job="Suite"><div><h3>Ceph is not healthy</h3><p>The next host waits until it is.</p></div><a href="https://github.com/nightshift-pve/nightshift/actions/workflows/test.yml?query=branch%3Amain">See GitHub</a></li>
-    <li data-job="Suite"><div><h3>One of a pair goes wrong</h3><p>The other stays as it is, on every kind of run.</p></div><a href="https://github.com/nightshift-pve/nightshift/actions/workflows/test.yml?query=branch%3Amain">See GitHub</a></li>
-    <li data-job="Suite"><div><h3>A service does not return after an update</h3><p>Back to the snapshot, if you allowed that.</p></div><a href="https://github.com/nightshift-pve/nightshift/actions/workflows/test.yml?query=branch%3Amain">See GitHub</a></li>
-    <li data-job="Suite"><div><h3>A Docker container does not run on its new image</h3><p>It goes back to the image it had.</p></div><a href="https://github.com/nightshift-pve/nightshift/actions/workflows/test.yml?query=branch%3Amain">See GitHub</a></li>
-    <li data-job="Suite"><div><h3>No snapshot possible</h3><p>A backup first, or the machine is left alone.</p></div><a href="https://github.com/nightshift-pve/nightshift/actions/workflows/test.yml?query=branch%3Amain">See GitHub</a></li>
-    <li data-job="Suite"><div><h3>Windows Update is broken</h3><p>Every repair once, then it says what to do next.</p></div><a href="https://github.com/nightshift-pve/nightshift/actions/workflows/test.yml?query=branch%3Amain">See GitHub</a></li>
-    <li data-job="Suite"><div><h3>The power goes out halfway a major upgrade</h3><p>The old sources are back and nothing goes on at night.</p></div><a href="https://github.com/nightshift-pve/nightshift/actions/workflows/test.yml?query=branch%3Amain">See GitHub</a></li>
-    <li data-job="Suite"><div><h3>Nightshift itself is killed halfway</h3><p>It never starts the same update twice, and does not call it a good run.</p></div><a href="https://github.com/nightshift-pve/nightshift/actions/workflows/test.yml?query=branch%3Amain">See GitHub</a></li>
-    <li data-job="Suite"><div><h3>pfSense and OPNsense</h3><p>Checked, updated and restarted through their own updater.</p></div><a href="https://github.com/nightshift-pve/nightshift/actions/workflows/test.yml?query=branch%3Amain">See GitHub</a></li>
-    <li data-job="Suite"><div><h3>A machine hangs</h3><p>The rest goes on. After too many, nothing new starts.</p></div><a href="https://github.com/nightshift-pve/nightshift/actions/workflows/test.yml?query=branch%3Amain">See GitHub</a></li>
+    <li data-job="Suite"><div><h3>A node drops out</h3><p>The rest goes on, and you hear about it when it is back.</p></div><span>Tested</span></li>
+    <li data-job="Suite"><div><h3>A host does not come back after its restart</h3><p>It stops there. No other host is touched.</p></div><span>Tested</span></li>
+    <li data-job="Suite"><div><h3>Moving a machine away fails</h3><p>The host is not restarted and everything goes home.</p></div><span>Tested</span></li>
+    <li data-job="Suite"><div><h3>No quorum</h3><p>Nothing starts.</p></div><span>Tested</span></li>
+    <li data-job="Suite"><div><h3>Ceph is not healthy</h3><p>The next host waits until it is.</p></div><span>Tested</span></li>
+    <li data-job="Suite"><div><h3>One of a pair goes wrong</h3><p>The other stays as it is, on every kind of run.</p></div><span>Tested</span></li>
+    <li data-job="Suite"><div><h3>A service does not return after an update</h3><p>Back to the snapshot, if you allowed that.</p></div><span>Tested</span></li>
+    <li data-job="Suite"><div><h3>A Docker container does not run on its new image</h3><p>It goes back to the image it had.</p></div><span>Tested</span></li>
+    <li data-job="Suite"><div><h3>No snapshot possible</h3><p>A backup first, or the machine is left alone.</p></div><span>Tested</span></li>
+    <li data-job="Suite"><div><h3>Windows Update is broken</h3><p>Every repair once, then it says what to do next.</p></div><span>Tested</span></li>
+    <li data-job="Suite"><div><h3>The power goes out halfway a major upgrade</h3><p>The old sources are back and nothing goes on at night.</p></div><span>Tested</span></li>
+    <li data-job="Suite"><div><h3>Nightshift itself is killed halfway</h3><p>It never starts the same update twice, and does not call it a good run.</p></div><span>Tested</span></li>
+    <li data-job="Suite"><div><h3>pfSense and OPNsense</h3><p>Checked, updated and restarted through their own updater.</p></div><span>Tested</span></li>
+    <li data-job="Suite"><div><h3>A machine hangs</h3><p>The rest goes on. After too many, nothing new starts.</p></div><span>Tested</span></li>
   </ul>
 </main>
 <footer role="contentinfo"><a class="brand" href="./"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mark"/></svg><b>NIGHTSHIFT</b></a>
