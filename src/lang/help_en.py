@@ -86,7 +86,7 @@ HELP_EN = {
   - only guests with 'reboot needed', Linux and Windows
   - updates nothing
   - checks services and ports afterwards
-  - dns01 and dns02 never together; if one stays away, the other stays on
+  - dns01 and dns02 never together; if one goes wrong, the other stays as it is
   - Windows: anyone signed in is signed out
   - after an update and on a schedule, a restart waits for people still
     working, see wait_users in: nightshift help config
@@ -216,6 +216,7 @@ HELP_EN = {
   backup-first             always make a new backup first
   group-xyz                same group tag: never together
   - dns01 and dns02 never go together, even without a tag
+  - if the first one goes wrong, the second stays as it is
 """,
     "apps": """APPS (--extras apps)
   - apps from a script of community-scripts.org: with their own updater, without

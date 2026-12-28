@@ -15,6 +15,14 @@ On one node of the cluster, as root:
 curl -fLO https://github.com/nightshift-pve/nightshift/releases/latest/download/nightshift && python3 nightshift install
 ```
 
+Rather check the signature before anything runs as root? This does the same, and stops if the file was changed on the way:
+
+```bash
+U=https://github.com/nightshift-pve/nightshift/releases/latest/download
+curl -fLO $U/nightshift && curl -fLO $U/nightshift.sig && curl -fLO https://nightshift-pve.app/release.pub &&
+openssl dgst -sha256 -verify release.pub -signature nightshift.sig nightshift && python3 nightshift install
+```
+
 That gives you the command `nightshift`, a check every morning at 06:00 and a web interface on port 8008. Sign in with your Proxmox account. Nothing is updated until you ask for it or schedule it.
 
 ```bash
@@ -51,7 +59,7 @@ It looks once a day whether a new version was released and tells you in the menu
 <tr><td><b>Next Debian</b></td><td>From 11 to 12 and from 12 to 13, one machine at a time. Calculated first, a snapshot before, a check after, and back by itself if it goes wrong.</td></tr>
 <tr><td><b>Windows</b></td><td>Straight from Microsoft or through your WSUS server. Reads the error code when an update fails and repairs step by step.</td></tr>
 <tr><td><b>Home Assistant OS</b></td><td>Core, OS and add-ons, from the same screen.</td></tr>
-<tr><td><b>Proxmox hosts</b></td><td>Updates them, and restarts them one by one after moving the guests away. Checks quorum, storage and Ceph in between.</td></tr>
+<tr><td><b>Proxmox hosts</b></td><td>Updates them, and restarts them one by one after moving the guests away: VMs keep running, containers are away for about 20 seconds. Checks quorum, storage and Ceph in between.</td></tr>
 <tr><td><b>Firewalls</b></td><td>Checks pfSense and OPNsense. Updates them only if you allow it, and never without a snapshot or backup.</td></tr>
 <tr><td><b>Outside Proxmox</b></td><td>A VPS or a Raspberry Pi joins in over SSH, with an account that can only do updates. It waits until you confirmed a backup.</td></tr>
 <tr><td><b>Schedules</b></td><td>Every week, on the second Tuesday or on the last day of the month. Powered-off machines can be turned on for a moment and off again.</td></tr>
@@ -63,7 +71,7 @@ It looks once a day whether a new version was released and tells you in the menu
 
 ## Careful by design
 
-- **Pairs never go together.** `dns01` and `dns02` are recognised by name. If one does not come back, the other is left alone.
+- **Pairs never go together.** `dns01` and `dns02` are recognised by name, and `primary-dns` and `secondary-dns` with one click. If one goes wrong, the other stays as it is.
 - **A run finishes on its own.** Close the terminal, lose the connection, update the guest agent itself: the work continues.
 - **Hangs do not block.** A silent machine is reported and the next one starts.
 - **It stops when it should.** After a few failures nothing new is started.

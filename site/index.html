@@ -13,12 +13,13 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
+<noscript><style>#stage{background-image:var(--still)}</style></noscript>
 </head>
 <body>
 <a class="jump" href="#show">Skip the night</a>
 <header>
   <a class="brand" href="#top" aria-label="Nightshift"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mark"/></svg><b>NIGHTSHIFT</b></a>
-  <nav aria-label="Page"><a href="#show">See it live</a><a href="#covers">What it covers</a><a href="#free">Why free</a><a href="#install">Install</a><a class="gh" href="https://github.com/nightshift-pve/nightshift">GitHub</a></nav>
+  <nav aria-label="Page"><a href="#show">See it live</a><a href="#covers">What it covers</a><a href="#trust">Trust</a><a href="#free">Why free</a><a href="#install">Install</a><a class="gh" href="https://github.com/nightshift-pve/nightshift">GitHub</a></nav>
 </header>
 
 <svg width="0" height="0" class="defs" aria-hidden="true"><defs>
@@ -35,9 +36,10 @@
     <div id="rail" aria-hidden="true"><i></i></div>
   </div>
   <div class="step hero" style="--h:150"><div class="card">
+    <p class="for">Free and open source, for Proxmox VE</p>
     <h1>One quiet night, every machine up to date.</h1>
     <p><b>Security comes first.</b> Missed updates are doors left open. Nightshift closes them on every container, VM and host in your Proxmox cluster. One Python file, open source.</p>
-    <p class="go"><a class="btn" href="#install">Install</a><a class="btn ghost" href="https://github.com/nightshift-pve/nightshift">View on GitHub</a></p>
+    <p class="go"><a class="btn" href="demo.html" data-try>Try the live demo</a><a class="btn ghost" href="#install">Install</a></p>
     <p class="hint"><span></span>Scroll to let the night pass</p>
   </div></div>
   <div class="step" style="--h:170"><div class="card">
@@ -54,7 +56,7 @@
   </div></div>
   <div class="step" style="--h:190"><div class="card">
     <h2>Twins never go together.</h2>
-    <p><code>dns01</code> and <code>dns02</code> are recognised by their names. The second waits until the first is back, and stays untouched if it isn’t.</p>
+    <p><code>dns01</code> and <code>dns02</code> are recognised by their names. The second waits until the first is back, and stays untouched if it isn’t. Other names? Pair them yourself.</p>
   </div></div>
   <div class="step" style="--h:210"><div class="card">
     <h2>Something breaks. It gets repaired.</h2>
@@ -62,7 +64,7 @@
   </div></div>
   <div class="step" style="--h:360"><div class="card">
     <h2>Then the hosts, one by one.</h2>
-    <p>The machines move to the other nodes and the host restarts. Quorum, storage and services are checked, and everyone comes home.</p>
+    <p>VMs move to the other nodes while they run. Containers start again over there, away for about 20 seconds. Then the host restarts, is checked, and everyone comes home.</p>
   </div></div>
   <div class="step last" style="--h:190"><div class="card">
     <h2>Good morning.</h2>
@@ -79,7 +81,7 @@
     <div class="veil" aria-hidden="true"></div>
     <div class="cap wide"><h2>This is no video.</h2><p>The real interface runs right here on this page, with a made-up cluster. Colour means there is something to do. Everything else stays quiet.</p></div>
     <div class="cap "><h2>Windows Update broke. Then it got fixed.</h2><p>Nightshift reads the error code, repairs what fits it and tries again. Follow along, or read it back tomorrow.</p></div>
-    <div class="cap "><h2>Hosts restart, one at a time.</h2><p>The machines move away, the host restarts, everything is checked, and they all come home. Then the next one.</p></div>
+    <div class="cap "><h2>Hosts restart, one at a time.</h2><p>The machines move away, the host restarts, everything is checked, and they all come home. You see beforehand what will be away for a moment.</p></div>
     <div class="cap "><h2>One weekend a month, in waves.</h2><p>The test group goes days ahead, the hosts go last. If the test group goes wrong, the rest waits for you.</p></div>
     <div class="cap "><h2>Clean up everywhere at once.</h2><p>See what is installed where. Remove a program, pin its version, or require it on every machine.</p></div>
     <div class="cap wide"><h2>Your turn.</h2><p>Click anything. Nothing can break, the cluster is made up.</p><p class="go"><button class="btn" data-try>Try it yourself</button></p></div>
@@ -97,8 +99,20 @@
     <li class="glow"><h3>Apps</h3><p>What you installed with <a href="https://github.com/community-scripts/ProxmoxVE">community-scripts</a>, plus Pi-hole, AdGuard Home, UniFi and more. Always a snapshot or backup first, and back if the app doesn’t return.</p></li>
     <li class="glow"><h3>The next Debian</h3><p>From 11 to 12, and from 12 to 13. Calculated first, checked afterwards, and put back by itself when it goes wrong.</p></li>
     <li class="glow"><h3>Beyond the cluster</h3><p>A VPS or a Raspberry Pi joins in over SSH, with an account that can only do updates. pfSense and OPNsense are watched, and updated if you allow it.</p></li>
-    <li class="glow"><h3>Proxmox hosts</h3><p>Updated, then restarted one at a time while their machines run elsewhere.</p></li>
+    <li class="glow"><h3>Proxmox hosts</h3><p>Updated, then restarted one at a time. VMs keep running on another host, containers are away for about 20 seconds while they move.</p></li>
     <li class="glow"><h3>Your other tools</h3><p>Reports by mail, Teams, Slack, Discord, Mattermost, ntfy or webhook. Status in Checkmk. An API with a key per program.</p></li>
+  </ul>
+</section>
+
+<section id="trust" class="band">
+  <h2>You give it root. Here is why you can.</h2>
+  <ul class="why6">
+    <li><h3>Nobody is watching</h3><p>No account and no telemetry. Once a day it asks GitHub whether there is a new version, without saying which cluster is asking. You can turn that off.</p></li>
+    <li><h3>Every version is signed</h3><p>A file that was changed on the way is refused. The key to sign with is not on GitHub.</p></li>
+    <li><h3>Your own sign-in</h3><p>Proxmox accounts, their rights and two-factor. Only reachable from your own network, over HTTPS.</p></li>
+    <li><h3>It knows when to stop</h3><p>If one of a pair goes wrong, the other stays as it is. After a few failures nothing new is started.</p></li>
+    <li><h3>There is a way back</h3><p>Snapshot or backup first, if you want. Then it can put a machine back by itself when services don’t return.</p></li>
+    <li><h3>Tested on real systems</h3><p>Every version is tried on real Linux, FreeBSD and Windows Server before it is released. <a href="https://github.com/nightshift-pve/nightshift/actions/workflows/test.yml">See the results</a></p></li>
   </ul>
 </section>
 
@@ -117,7 +131,9 @@
 <section id="install" class="band">
   <h2>One line, and the shift begins.</h2>
   <p class="lead">Run this as root on one node. It only looks, until you ask for more.</p>
-  <div class="term"><div class="tb"><span>root@node-01</span><button id="copy">Copy</button></div><pre><code id="cmd">curl -fLO https://github.com/nightshift-pve/nightshift/releases/latest/download/nightshift &amp;&amp; python3 nightshift install</code></pre>
+  <div class="term"><div class="tb"><div class="pick" role="group" aria-label="How to install"><button aria-pressed="true" data-how="quick">Quick</button><button aria-pressed="false" data-how="check">Check signature first</button></div><button id="copy">Copy</button></div><pre><code id="cmd">curl -fLO https://github.com/nightshift-pve/nightshift/releases/latest/download/nightshift &amp;&amp; python3 nightshift install</code><code id="cmd2" hidden>U=https://github.com/nightshift-pve/nightshift/releases/latest/download
+curl -fLO $U/nightshift &amp;&amp; curl -fLO $U/nightshift.sig &amp;&amp; curl -fLO https://nightshift-pve.app/release.pub &amp;&amp;
+openssl dgst -sha256 -verify release.pub -signature nightshift.sig nightshift &amp;&amp; python3 nightshift install</code></pre>
   <ul class="facts"><li>One file, nothing else to install</li><li>Sign in with your Proxmox account</li><li>New versions in one click</li></ul></div>
 </section>
 <footer role="contentinfo"><a class="brand" href="#top"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mark"/></svg><b>NIGHTSHIFT</b></a>

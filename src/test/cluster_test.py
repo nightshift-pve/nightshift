@@ -187,6 +187,16 @@ def s_reboot():
     s=Cl("tweeling"); B={"naboot":{"ports":[22]}}; s.g(110,"dns01",state=B); s.g(111,"dns02","pve2"); s.g(112,"los","pve2"); s.g(113,"slaapt","pve3",state={"blijftuit":1}); nodig(110,111,112,113)
     s.pu("reboot","all"); s.t("twin stays on if the first one does not come back well",s.r(110)=="unhealthy" and s.r(111)=="skipped" and "dns01" in s.j["111"]["msg"] and RB(111)==0 and s.r(112)=="ok" and "HERSTART, MAAR CONTROLEREN" in s.out and "443" in s.out)
     s.t("machine that stayed away is turned on",s.r(113)=="ok" and s.calls("pct start 113"))
+def s_pair():
+    # without a restart too: when the first one of a pair goes wrong, the second stays as it is
+    for n,bad,extra,why in (("valt",{"breaksvc":1},[],"draait niet goed"),("terug",{"breaksvc":1},["--auto-rollback","--snapshot"],"is teruggezet"),("boot",{"breaksvc":1},["--reboot"],"kwam niet goed terug")):
+        s=Cl("paar"+n); s.g(110,"dns01",state={"up":["a"],**bad}); s.g(111,"dns02","pve2",state={"up":["a"]}); s.g(112,"los","pve2",state={"up":["a"]}); s.pu("run","all",*extra)
+        s.t(f"{n}: the second of a pair is left alone",s.r(110)in("unhealthy","rolledback") and s.r(111)=="skipped" and s.j["111"]["msg"]==f"niet aangeraakt, want dns01 {why}" and s.r(112)=="ok")
+    s=Cl("paartag"); s.g(110,"primary",tags="group-dns",state={"up":["a"],"breaksvc":1}); s.g(111,"secondary","pve2",tags="group-dns",state={"up":["a"]}); s.pu("run","all"); s.t("the same with a tag",s.r(110)=="unhealthy" and s.r(111)=="skipped")
+    s=Cl("paarniets"); s.g(110,"dns01",state={"up":["a"]}); s.g(111,"dns02","pve2",state={"up":["a"]}); open(s.d+"/pve/nightshift.toml","w").write('[machines.110]\nbefore = "exit 3"\n'); s.pu("run","all")
+    s.t("nothing changed on the first one: the second goes on",s.r(110)=="failed" and "niets bijgewerkt" in s.j["110"]["msg"] and s.r(111)=="ok")
+    s=Cl("paarhalf"); s.g(110,"dns01",state={"up":["a"],"upfail":9}); s.g(111,"dns02","pve2",state={"up":["a"]}); s.pu("run","all"); s.t("stopped halfway: the second is left alone",s.r(110)=="failed" and s.r(111)=="skipped" and s.j["111"]["msg"].endswith("dns01 is niet goed bijgewerkt"))
+    s=Cl("paarcheck"); s.g(110,"dns01",state={"up":["a"]}); s.g(111,"dns02","pve2",state={"up":["a"]}); s.pu("check","all"); s.t("looking is never held back",s.r(111)=="ok")
 def s_hang():
     s=Cl("hangt"); open(s.d+"/pve/nightshift.toml","w").write('stall = "5s"\n'); H1={"up":["a"],"hang":60}
     s.g(101,"a",state=H1); s.g(102,"b",state=H1); [s.g(103+i,n) for i,n in enumerate("cde")]; s.g(120,"dns01","pve2",state=H1); s.g(121,"dns02","pve2"); s.g(130,"fw","pve3",tags="last")
@@ -599,5 +609,5 @@ def wrap(f):
     try: f()
     except Exception as e:
         import traceback; traceback.print_exc(); res.append(False)
-with ThreadPoolExecutor(10) as ex: list(ex.map(wrap,[f for f in [s_all,s_select,s_host,s_fail,s_net,s_parallel,s_extra,s_win,s_chain,s_scroll,s_layout,s_reboot,s_hang,s_options,s_quick,s_new,s_software,s_group,s_settings,s_retry,s_iso,s_haos,s_value] if not sys.argv[1:] or f.__name__ in sys.argv[1:]]))
+with ThreadPoolExecutor(10) as ex: list(ex.map(wrap,[f for f in [s_all,s_select,s_host,s_fail,s_net,s_parallel,s_extra,s_win,s_chain,s_scroll,s_layout,s_reboot,s_hang,s_pair,s_options,s_quick,s_new,s_software,s_group,s_settings,s_retry,s_iso,s_haos,s_value] if not sys.argv[1:] or f.__name__ in sys.argv[1:]]))
 print(sum(res),"passed",len(res)-sum(res),"failed"); shutil.rmtree(T,ignore_errors=True) if all(res) else print("kept:",T); sys.exit(not all(res))

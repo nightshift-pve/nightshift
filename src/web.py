@@ -649,7 +649,7 @@ CMK_TEXT = {"name": "vaste regel voor de naam; {name} en {number} mogen erin", "
             "unreadable": "machines die niet uit te lezen zijn als UNKNOWN", "stopped": "uitgezette machines ook"}
 CMK_SEEN, CMK_OFF = LOGDIR / "checkmk.gezien", LOGDIR / "checkmk.uit"
 HUSH = "de instellingen kloppen niet, beheer kan zien wat er mis is"        # the error itself may contain an address or a password
-SLOW_OPS = {"tag": 900, "waves": 900, "api": 900}         # one call to Proxmox per machine
+SLOW_OPS = {"tag": 900, "pair": 900, "waves": 900, "api": 900}         # one call to Proxmox per machine
 PLAN_OFF = LOGDIR / "planning.uit"         # the last schedule was removed on purpose
 CMK_STATE = ("OK", "WARN", "CRIT", "UNKNOWN")
 
@@ -1760,7 +1760,7 @@ def spec_label(spec, inv):
 
 # Who may do what: 1 view, 2 operate, 3 manage. What is not listed here nobody may do.
 NEEDS = {"agentplan": 3, "hostplan": 3, "hostgo": 3, "hoststop": 3, "start": 2, "stop": 2, "queue": 2, "task": 2, "rollback": 3, "cleanup": 3, "configset": 3, "plan": 3, "plandel": 3,
-         "tag": 3, "release": 3, "waves": 3, "roundact": 3, "checkmkset": 3, "notifytest": 3, "mailset": 3, "mailseen": 2, "upload": 3, "newer": 3, "renew": 3, "power": 2, "extbackup": 2, "apiset": 3}
+         "tag": 3, "pair": 3, "release": 3, "waves": 3, "roundact": 3, "checkmkset": 3, "notifytest": 3, "mailset": 3, "mailseen": 2, "upload": 3, "newer": 3, "renew": 3, "power": 2, "extbackup": 2, "apiset": 3}
 
 
 def role_for(op, q):
@@ -2349,6 +2349,28 @@ class Doer:
         if bad:
             raise Deny(f"Proxmox weigert de tag{' bij ' + ', '.join(g['name'] for g, _ in bad[:5]) if len(todo) > 1 else ''}: {bad[0][1]}", 409)
         return {"audit": f"tag {tag} {'aan' if q.get('on') is True else 'uit'} op " + ", ".join(f"{g['name']} ({g['id']})" for g in todo)}
+
+    def do_pair(self, q, user, inv):
+        """Machines that back each other up never go together. Kept as a group tag in Proxmox, so everyone sees it."""
+        keys, here = q.get("keys"), {g["key"]: g for g in inv if g["kind"] != "host"}
+        on, tag = q.get("on") is True, q.get("tag")
+        if not isinstance(keys, list) or not all(isinstance(k, str) and k in here for k in keys) or not (2 if on else 1) <= len(set(keys)) <= 20:
+            raise Deny("ongeldige keuze", 400)
+        todo = [here[k] for k in dict.fromkeys(keys)]
+        mine = lambda g: {t for t in g["tags"] if t.startswith("group-")}
+        if on:
+            old, used = set().union(*map(mine, todo)), set().union(*map(mine, here.values()))
+            name = re.sub(r"[^a-z0-9]+", "-", todo[0]["name"].lower().split(".")[0]).strip("-")[:40] or todo[0]["key"]
+            tag = old.pop() if len(old) == 1 else next(t for i in range(1, 9999) if (t := f"group-{name}" + (f"-{i}" if i > 1 else "")) not in used)
+        elif not isinstance(tag, str) or not tag.startswith("group-") or not any(tag in mine(g) for g in todo):
+            raise Deny("ongeldige keuze", 400)
+        todo = [g for g in todo if (tag in mine(g)) != on]
+        put = lambda g: set_tags(g, [t for t in g["rawtags"] if t.lower() != tag] + ([tag] if on else []))
+        with ThreadPoolExecutor(4) as pool:
+            bad = [(g, why) for g, why in zip(todo, pool.map(put, todo)) if why]
+        if bad:
+            raise Deny(f"Proxmox weigert de tag bij {join_names([g['name'] for g, _ in bad[:5]])}: {bad[0][1]}", 409)
+        return {"audit": f"{'nooit samen' if on else 'losgemaakt'}: " + ", ".join(here[k]["name"] for k in dict.fromkeys(keys)) + f" ({tag})"}
 
     def do_extbackup(self, q, user, inv):
         """Someone says there is a backup of a machine outside Proxmox, or takes that back."""

@@ -11,9 +11,16 @@ Only the latest version gets fixes.
 Every version from 5.34.0 on is signed. The key is not on GitHub. Nightshift only installs a new version by itself, with one click or with `self-update`, if the signature is right. The very first install has no older version to do that check, so do it yourself if you want to be sure:
 
 ```bash
-curl -fLO https://github.com/nightshift-pve/nightshift/releases/latest/download/nightshift.sig
-curl -fLO https://raw.githubusercontent.com/nightshift-pve/nightshift/main/release.pub
-openssl dgst -sha256 -verify release.pub -signature nightshift.sig nightshift
+U=https://github.com/nightshift-pve/nightshift/releases/latest/download
+curl -fLO $U/nightshift && curl -fLO $U/nightshift.sig && curl -fLO https://nightshift-pve.app/release.pub &&
+openssl dgst -sha256 -verify release.pub -signature nightshift.sig nightshift && python3 nightshift install
+```
+
+The same key is in [`release.pub`](release.pub) in this repository and at `https://nightshift-pve.app/release.pub`. Its fingerprint:
+
+```
+$ openssl pkey -pubin -in release.pub -outform DER | sha256sum
+5ff521a5e127ca9d55013fe71ee2d8e13b3bc51f6e4f580e60b8b46250ee0ddf
 ```
 
 An administrator who is signed in as `root@pam` can still upload a file without a signature, such as one you built yourself.

@@ -1,5 +1,11 @@
 # Changes
 
+## 5.36.2
+
+- Machines that back each other up are now protected in every run. When the first one goes wrong, the second stays as it is, also when nothing restarts. Before, that only went for runs with a restart: `dns02` was still updated after a service on `dns01` had fallen over. A failure that changed nothing does not hold up the other one
+- All pairs in a run are named before it starts, not just the first
+- Pairs without a number in their name: Nightshift asks whether machines such as `primary-dns` and `secondary-dns`, or `dc-amsterdam` and `dc-rotterdam`, belong together. Or choose them yourself on the overview, then *Never together*. It is kept as a `group-` tag in Proxmox
+
 ## 5.36.1
 
 - An app from community-scripts whose updater loses its connection halfway is no longer seen as "the updater skips this version". Nightshift tries once more, says there was no connection, and tries again at the next run instead of after a week

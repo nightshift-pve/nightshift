@@ -3,7 +3,7 @@
 {
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],calm=matchMedia('(prefers-reduced-motion:reduce)').matches,root=document.documentElement;
 const{M,state,twin1,twin2,broken,todo,updates}=Night;root.classList.add('js');
-let city=null;try{city=City($('#sky'),calm)}catch(e){console.warn(e)}if(!city)root.classList.add('flat');
+let city=null;try{city=City($('#sky'),calm)}catch(e){console.warn(e)}const flat=()=>root.classList.add('flat');if(!city)flat();$('#sky').addEventListener('webglcontextlost',flat);
 
 // ---------- Where are we in the night?
 const steps=$$('.step'),cards=steps.map(s=>s.firstElementChild),CLOCK=[[0,-2],[1,0],[2,20],[3,40],[4,170],[5,220],[6,290],[7,455],[8,560]];let parts=[];

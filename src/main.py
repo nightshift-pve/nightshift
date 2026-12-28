@@ -64,7 +64,7 @@ import zlib
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait as wait_for
 from pathlib import Path
 
-VERSION = "5.36.1"
+VERSION = "5.36.2"
 OURS = r"nightshift|pve-update"         # the name up to and including 5.17
 ETC_PVE = Path(os.environ.get("PVU_ETC_PVE", "/etc/pve"))
 ETC = Path(os.environ.get("PVU_ETC", "/etc"))
@@ -187,7 +187,7 @@ HELP = {
   - alleen guests met 'reboot nodig', Linux en Windows
   - werkt niets bij
   - controleert daarna diensten en poorten
-  - dns01 en dns02 nooit tegelijk; komt één niet terug, dan blijft de ander aan
+  - dns01 en dns02 nooit tegelijk; gaat één mis, dan blijft de ander staan
   - Windows: wie is aangemeld, wordt afgemeld
   - na een update en volgens schema wacht een herstart op wie nog werkt,
     zie wait_users bij: nightshift help config
@@ -317,6 +317,7 @@ HELP = {
   backup-first             altijd eerst een nieuwe backup
   group-xyz                zelfde group-tag: nooit tegelijk
   - dns01 en dns02 gaan ook zonder tag nooit tegelijk
+  - gaat het bij de eerste mis, dan blijft de tweede zoals hij is
 """,
     "apps": """APPS (--extras apps)
   - apps uit een script van community-scripts.org: met hun eigen updater, zonder
@@ -1930,6 +1931,7 @@ class Job:
         self.adrift = False         # an update may still be running in the guest
         self.medium = None          # CD drive that temporarily holds a Windows ISO: (name, what was in it)
         self.touched = False        # something has already changed: do not start all over again
+        self.unsure = False         # it went wrong halfway: nobody knows what is running there now
         self.tries, self.later, self.outcome = 0, 0.0, None     # no answer: attempts, next time, result so far
         self.patience = 0           # this step may be silent for this many seconds, a backup for example
         self.placed = set()         # Windows: updates from the last round
@@ -2580,6 +2582,7 @@ class Worker:
                     break
         except Fail as e:       # no idea what is running there now: do not roll back on a guess
             self.set(job, result="failed", msg=f"app bijwerken: {e}")
+            job.unsure = True
             self.warn(job, f"kijk de machine na, de snapshot {snap} staat klaar" if snap else "kijk de machine na, de backup van zojuist staat klaar")
             return
         finally:
@@ -2602,6 +2605,7 @@ class Worker:
             else:
                 self.warn(job, "terugzetten kan hier niet vanzelf: de backup van zojuist staat klaar")
                 self.set(job, result="failed", msg=msg)
+                job.unsure = True
             return
         for x in todo:
             self.app_note(job, x[0], "")
@@ -3028,6 +3032,7 @@ class Worker:
             d = self.agent_run(job, self.mode if self.mode == "remove" or self.mode == "repair" and not again else "update")
         except Fail as e:
             self.set(job, changed=False)    # unknown what is running now: never roll back automatically
+            job.unsure = job.touched
             return "failed", str(e), False
         res = d.get("result", "failed")
         if res != "failed" and d.get("health") == "bad":
@@ -3085,6 +3090,7 @@ class Worker:
             d = self.agent_run(job, "upgrade")
         except Fail as e:       # it may still be busy: never go back on a guess
             self.set(job, result="failed", msg=str(e), changed=False)
+            job.unsure = job.touched
             self.warn(job, f"kijk de machine na, de snapshot {snap} staat klaar" if snap else "kijk de machine na, de backup van zojuist staat klaar")
             return
         res, said = d.get("result", "failed"), d.get("msg", "")
@@ -3483,6 +3489,19 @@ class Worker:
             return set() if self.mode == "check" else j.group       # looking only may happen at the same time
         both = self.mode in ("reboot", "agent") or self.cfg["reboot"] == "if-needed"      # if one goes wrong, the other stays on
 
+        def off(a):
+            """Why the other one of a pair has to stay as it is, or nothing. A failure that changed nothing is no reason."""
+            res = a.d["result"]
+            if a.gone:
+                return "hangt"
+            if both and res in ("failed", "unhealthy"):
+                return "kwam niet goed terug"
+            if self.mode not in ("run", "remove", "upgrade"):
+                return ""
+            if res == "failed":
+                return "is niet goed bijgewerkt" if a.unsure or a.d.get("changed") else ""
+            return {"unhealthy": "draait niet goed", "rolledback": "is teruggezet"}.get(res, "")
+
         def silent(j, times=1):
             """No progress for too long already?"""
             limit = duration(self.cfg["stall"])
@@ -3529,13 +3548,10 @@ class Worker:
                         self.set(j, result=res, msg=msg, phase="klaar", end=j.outcome and time.time())
                     waiting.clear()
                 for j in list(waiting):
-                    twin = next((a for a in self.jobs if groups(a) & groups(j) and (a.gone or (
-                        both and a.d["result"] in ("failed", "unhealthy")))), None)
+                    twin = next((a for a in self.jobs if a is not j and a not in active and groups(a) & groups(j) and off(a)), None)
                     if twin:
                         waiting.remove(j)
-                        self.set(j, result="skipped", phase="klaar",
-                                 msg=f"niet aangeraakt, want {twin.t.name} "
-                                     + ("hangt" if twin.gone else "kwam niet goed terug"))
+                        self.set(j, result="skipped", phase="klaar", msg=f"niet aangeraakt, want {twin.t.name} {off(twin)}")
                         continue
                     if j.later > time.time():
                         if parallel == 0:
