@@ -148,11 +148,12 @@ boots >boot.old; where | tee where.old
 hosts pve2 pve3 pve1; boots >boot.new; where | tee where.new; n 1 'ha-manager status'
 has "$o" 'pve2 +done' && [ "$(sed -n 2p boot.old)" != "$(sed -n 2p boot.new)" ]; t "a host with a machine in HA restarts" $?
 has "$(cat where.new)" "102, 'pve2', 'running'"; t "the machine in HA is home again" $?
-has "$o" 'pve3.*not back'; t "pve3 stays away, and it says so" $?
+has "$o" 'pve3.*not back.*Still on another host: dns02'; t "pve3 stays away: it says so, and where its machine is now" $?
 [ "$(sed -n 1p boot.old)" = "$(sed -n 1p boot.new)" ]; t "no other host is restarted after that" $?
 [ "$(grep -o running where.new | wc -l)" = 5 ]; t "every machine still runs" $?
 vm 3 disk3.qcow2 3700; up 3 'pvecm status | grep -q "Quorate: *Yes" && touch /etc/pve/writable && rm /etc/pve/writable' 80
-hosts pve3; where | tee where.new; cmp -s where.old where.new; t "pve3 is on again: restarting it works, and every machine is home" $?
+boots >boot.old; hosts pve3; boots >boot.new; where | tee where.new
+[ "$(sed -n 3p boot.old)" != "$(sed -n 3p boot.new)" ] && ! has "$o" 'failed' && [ "$(grep -o running where.new | wc -l)" = 5 ]; t "pve3 is on again: restarting it works, and every machine runs" $?
 finish
 fi
 

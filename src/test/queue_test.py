@@ -34,7 +34,7 @@ T("unknown or already gone: explanation",api("queue",JK,do="drop",id="zomaar")["
 v=wacht(leeg,900); r=R(); s.out=str([(x["mode"],x["label"],x["by"]) for x in r[:4]]); T("queue works itself off, in order and under its own name",[(x["mode"],x["label"],x["by"]) for x in r[:4]]==[("check","Linux","sanne@pve"),("run","dns01","piet@pve"),("check","pve1","jan@pve"),("run","web01","jan@pve")] and sta(103)["up"]==[] and not v["queue"]["note"])
 T("everything is in the log",all(any(w in x["what"] for x in api("access",JK)["log"]) for w in("in de wachtrij: bijwerken, dns01","vooraan in de wachtrij","uit de wachtrij gehaald")))
 # --- stopping halts the queue
-zet(101,up=["a","b"],slow=4); zet(103,up=["c"]); a=go(JK,SP("run",pick=["101"])); wacht(lambda v:v["live"]); go(JK,SP("run",pick=["103"])); api("stop",JK,run=a["run"]); v=wacht(lambda v:v["queue"]["paused"],900); s.out=str(v["queue"])
+zet(101,up=["a","b"],slow=4); zet(103,up=["c"]); go(JK,SP("run",pick=["101"])); a=wacht(lambda v:v["live"])["live"]; go(JK,SP("run",pick=["103"])); z=api("stop",JK,run=a["run"]); v=wacht(lambda v:v["queue"]["paused"],900); s.out=str((z,v["queue"],R()[:2]))
 T("after stopping the queue waits for you","gestopt door gebruiker" in v["queue"]["paused"] and len(v["queue"]["items"])==1); time.sleep(1); T("and does not start by itself",sta(103)["up"]==["c"] and not api("overview",JK)["live"])
 z=go(JK,SP("check",pick=["101"])); T("something new joins at the back then too",z.get("queued")==2)
 T("continue",api("queue",PK,do="go")["code"]==200); wacht(leeg,600); T("after that everything runs out",sta(103)["up"]==[] and R()[0]["label"]=="web01")
