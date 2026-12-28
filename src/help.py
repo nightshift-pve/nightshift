@@ -217,6 +217,8 @@ HELP = {
   group-xyz                zelfde group-tag: nooit tegelijk
   - dns01 en dns02 gaan ook zonder tag nooit tegelijk
   - gaat het bij de eerste mis, dan blijft de tweede zoals hij is
+  - is de een al stuk of uit, dan blijft de ander ook zoals hij is, tenzij je
+    hem zelf noemt; uitzetten: pair_check = false
 """,
     "apps": """APPS (--extras apps)
   - apps uit een script van community-scripts.org: met hun eigen updater, zonder

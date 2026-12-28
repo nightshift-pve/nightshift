@@ -217,6 +217,8 @@ HELP_EN = {
   group-xyz                same group tag: never together
   - dns01 and dns02 never go together, even without a tag
   - if the first one goes wrong, the second stays as it is
+  - if one is already broken or off, the other stays as it is too, unless you
+    name it yourself; to turn that off: pair_check = false
 """,
     "apps": """APPS (--extras apps)
   - apps from a script of community-scripts.org: with their own updater, without

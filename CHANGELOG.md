@@ -1,5 +1,14 @@
 # Changes
 
+## 5.37.0
+
+- Before a run touches one of a pair, it looks whether the other one is well. Is `dns01` off, unreachable or missing a service or port it had before, then `dns02` stays as it is, and it says why. The broken one can be updated. Naming a machine yourself goes before this, and `pair_check = false` turns it off
+- A machine on which a run went wrong now says how it was left behind and what to do about it
+- The window before a run shows which machines have no way back: no snapshot or backup first, and no recent backup
+- Some steps of a run, such as updating and simulating, were still shown in Dutch in the English version
+- New page: [when something goes wrong, and how to remove Nightshift](docs/recovery.md)
+- Every version is now also tried on a real cluster with trouble: a broken pair, back to a snapshot and to a backup, no room to move a machine, Nightshift killed halfway and the power off on its node. And on Windows Server 2022 and 2025 updates are really installed
+
 ## 5.36.3
 
 - Every version is now also tried on a real Proxmox VE cluster of three nodes before it is released: updating, restarting every host in turn, a pair of which one goes wrong, and a node that drops out

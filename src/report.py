@@ -104,6 +104,34 @@ HINTS = {"Guest agent staat uit": ["firewall of ander apparaat: bijwerken via de
          "Guest agent reageert niet": ["in de VM: installeer of start de guest agent"]}
 
 
+# What someone can do about it when a run went wrong. The first that fits counts
+ADVICE = [(re.compile(p), text) for p, text in (
+    (r"ging mis en is|teruggedraaid", "Bekijk in het logboek wat er misging voordat je het opnieuw probeert"),
+    (r"hangt:", "Kijk in Proxmox op de console van deze machine of daar iets op antwoord wacht"),
+    (r"niet teruggekomen", "Kijk in Proxmox op de console waarom deze machine niet opstart"),
+    (r"bijna vol|te weinig ruimte", "Maak ruimte vrij of vergroot de schijf, en werk daarna opnieuw bij"),
+    (r"bezet door een ander proces|installeert zelf nog iets", "Wacht tot dat klaar is en probeer het opnieuw"),
+    (r"(repo|server \S+) (niet )?bereikbaar|geen verbinding", "Kijk of de machine bij haar pakketbron kan: internet, DNS en proxy"),
+    (r"belangrijke pakketten|zou verwijderen", "Kijk in het logboek welke pakketten zouden verdwijnen, en werk deze machine zelf bij"),
+    (r"eigen opdracht", "Kijk je eigen opdracht na, die staat bij de vaste regels van deze machine"),
+    (r"ook na reparatie|niet worden gerepareerd|hielp deze week al niet|niet te herstellen", "Vanzelf repareren lukte niet. In het logboek staat wat er al is geprobeerd"),
+    (r"upgrade mislukt|niet in orde|is kapot|berekenen|0x[0-9A-Fa-f]{8}", "Kies Repareren, en daarna opnieuw Bijwerken"),
+    (r"service|poort", "Kijk waarom de service niet start, of ga terug naar de snapshot als die er is"))]
+
+
+def advice(j, mode):
+    """[[heading, text]]: how a machine was left behind after something went wrong, and what to do. Only what is really known."""
+    res = j.get("result")
+    if res not in ("failed", "unhealthy", "rolledback") or mode == "check":
+        return []
+    text = "; ".join([j.get("msg") or "", *(j.get("warnings") or [])])
+    now = {"rolledback": "Teruggezet naar de snapshot, de updates zijn er weer af", "unhealthy": "Bijgewerkt, maar niet alles draait zoals ervoor"}.get(res) or (
+        "Er is niets veranderd" if re.search(r"niets (bijgewerkt|veranderd|verwijderd)", j.get("msg") or "") else
+        "Een deel van de updates kan al geïnstalleerd zijn" if j.get("changed") else "")
+    todo = next((t for rx, t in ADVICE if rx.search(j.get("msg") or "")), None) or next((t for rx, t in ADVICE if rx.search(text)), "Kijk in het logboek wat er misging en probeer het opnieuw")
+    return [[a, b] for a, b in (("Stand nu", now), ("Wat te doen", todo)) if b]
+
+
 def paint(text, color, on=True):
     return f"\033[{C[color]}m{text}\033[0m" if on and color else text
 

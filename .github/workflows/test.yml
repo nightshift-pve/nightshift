@@ -164,6 +164,20 @@ jobs:
           python3 src/build.py
           sudo bash src/test/real_cluster.sh /mnt/cluster nightshift
 
+  cluster-trouble:
+    name: Trouble on a real Proxmox VE cluster
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Broken pairs, putting back, no room, Nightshift killed and the power off
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q qemu-system-x86 qemu-utils genisoimage nfs-kernel-server dnsmasq-base >/dev/null
+          python3 src/build.py
+          sudo bash src/test/real_cluster.sh /mnt/cluster nightshift safety
+
   windows:
     name: Real ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
@@ -176,15 +190,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Look for updates with Windows PowerShell 5.1
+      - name: Look for updates and install them with Windows PowerShell 5.1
         shell: powershell   # that is 5.1, pwsh would be 7
         run: |
           sc.exe config wuauserv start= demand   # GitHub switches Windows Update off on some of its images
-          .\src\test\real_windows.ps1
+          .\src\test\real_windows.ps1 -Install
 
   results:
     name: Results on the site
-    needs: [suite, python, linux, freebsd, upgrade, upgrade-vm, app-vm, cluster, windows]
+    needs: [suite, python, linux, freebsd, upgrade, upgrade-vm, app-vm, cluster, cluster-trouble, windows]
     if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     permissions:
       contents: read

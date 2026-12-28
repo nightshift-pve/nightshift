@@ -197,6 +197,25 @@ def s_pair():
     s.t("nothing changed on the first one: the second goes on",s.r(110)=="failed" and "niets bijgewerkt" in s.j["110"]["msg"] and s.r(111)=="ok")
     s=Cl("paarhalf"); s.g(110,"dns01",state={"up":["a"],"upfail":9}); s.g(111,"dns02","pve2",state={"up":["a"]}); s.pu("run","all"); s.t("stopped halfway: the second is left alone",s.r(110)=="failed" and s.r(111)=="skipped" and s.j["111"]["msg"].endswith("dns01 is niet goed bijgewerkt"))
     s=Cl("paarcheck"); s.g(110,"dns01",state={"up":["a"]}); s.g(111,"dns02","pve2",state={"up":["a"]}); s.pu("check","all"); s.t("looking is never held back",s.r(111)=="ok")
+def s_pairfirst():
+    # looking before anything changes: is the other one of the pair still fine?
+    ST=lambda s,k,**v:(lambda f,d:(d.update(v),json.dump(d,open(f,"w"))))(f"{s.d}/guests/{k}/state.json",json.load(open(f"{s.d}/guests/{k}/state.json")))
+    def paar(n,**kw):
+        s=Cl(n); s.g(110,"dns01",state={"up":["a"],"ports":[22,53]},**kw); s.g(111,"dns02","pve2",state={"up":["a"],"ports":[22,53],"runs":["named.service"]},**kw); s.g(112,"los","pve2",state={"up":["a"]}); s.pu("check","all"); s.pu("check","all"); return s
+    s=paar("vooraf"); mem=json.load(open(s.d+"/log/tweelingen.json")); s.t("what runs well is remembered, only for pairs",sorted(mem)==["110","111"] and mem["111"]["port"]==["22","53"] and mem["111"]["unit"]==["named.service"])
+    ST(s,111,ports=[22]); s.pu("check","all"); s.t("a look says it",any("mist poort 53 sinds" in w for w in s.j["111"]["warnings"]) and not s.j["110"]["warnings"][1:])
+    s.pu("run","all"); s.t("dns02 broken since yesterday: it goes first, dns01 stays",s.r(111)=="ok" and s.r(110)=="skipped" and "niet aangeraakt, want dns02 mist poort 53 sinds" in s.j["110"]["msg"] and s.r(112)=="ok")
+    ST(s,111,up=["b"]); s.pu("run","all"); s.t("still broken the next night: still spared",s.r(110)=="skipped" and s.r(111)=="ok")
+    s.pu("run","110"); s.t("by name it does go",s.r(110)=="ok")
+    ST(s,110,up=["c"]); ST(s,111,up=["c"],ports=[22,53]); s.pu("run","all"); s.t("repaired: both again",s.r(110)==s.r(111)=="ok")
+    ST(s,111,ports=[22],up=["d"]); s.pu("run","111"); ST(s,110,up=["d"]); s.pu("run","all"); s.t("meant to be like this: once by name and it is the new normal",s.r(110)=="ok")
+    s=paar("beidestuk"); ST(s,110,ports=[22]); ST(s,111,ports=[22]); s.pu("run","all"); s.t("both broken: nothing to spare",s.r(110)==s.r(111)=="ok")
+    s=paar("dienstweg"); ST(s,111,runs=[]); s.pu("run","all"); s.t("a service without a port counts too",s.r(110)=="skipped" and "mist service named.service" in s.j["110"]["msg"])
+    s=paar("uitgezet",extra="onboot: 1\n"); open(s.d+"/status/111","w").write("stopped"); s.pu("run","all"); s.t("the other one is off",s.r(110)=="skipped" and s.j["110"]["msg"].endswith("dns02 staat uit"))
+    s=paar("reserve"); open(s.d+"/status/111","w").write("stopped"); s.pu("run","all"); s.t("off and meant to be off: no reason",s.r(110)=="ok")
+    s=paar("nodeweg"); s.c["nodes"]["pve2"]["online"]=0; s.save(); s.members(); s.pu("run","all"); s.t("the other one is on a host that is gone",s.r(110)=="skipped" and "staat op pve2, en die is offline" in s.j["110"]["msg"])
+    s=paar("uitgeschakeld"); ST(s,111,ports=[22]); open(s.d+"/pve/nightshift.toml","w").write("pair_check = false\n"); s.pu("run","all"); s.t("can be turned off",s.r(110)==s.r(111)=="ok")
+    s=Cl("rij"); [s.g(110+i,f"web0{i+1}",f"pve{i+1}",extra="onboot: 1\n",state={"up":["a"]}) for i in range(3)]; open(s.d+"/status/112","w").write("stopped"); s.pu("run","all"); s.t("three in a row, one off: another one is still there",s.r(110)==s.r(111)=="ok")
 def s_hang():
     s=Cl("hangt"); open(s.d+"/pve/nightshift.toml","w").write('stall = "5s"\n'); H1={"up":["a"],"hang":60}
     s.g(101,"a",state=H1); s.g(102,"b",state=H1); [s.g(103+i,n) for i,n in enumerate("cde")]; s.g(120,"dns01","pve2",state=H1); s.g(121,"dns02","pve2"); s.g(130,"fw","pve3",tags="last")
@@ -609,5 +628,5 @@ def wrap(f):
     try: f()
     except Exception as e:
         import traceback; traceback.print_exc(); res.append(False)
-with ThreadPoolExecutor(10) as ex: list(ex.map(wrap,[f for f in [s_all,s_select,s_host,s_fail,s_net,s_parallel,s_extra,s_win,s_chain,s_scroll,s_layout,s_reboot,s_hang,s_pair,s_options,s_quick,s_new,s_software,s_group,s_settings,s_retry,s_iso,s_haos,s_value] if not sys.argv[1:] or f.__name__ in sys.argv[1:]]))
+with ThreadPoolExecutor(10) as ex: list(ex.map(wrap,[f for f in [s_all,s_select,s_host,s_fail,s_net,s_parallel,s_extra,s_win,s_chain,s_scroll,s_layout,s_reboot,s_hang,s_pair,s_pairfirst,s_options,s_quick,s_new,s_software,s_group,s_settings,s_retry,s_iso,s_haos,s_value] if not sys.argv[1:] or f.__name__ in sys.argv[1:]]))
 print(sum(res),"passed",len(res)-sum(res),"failed"); shutil.rmtree(T,ignore_errors=True) if all(res) else print("kept:",T); sys.exit(not all(res))

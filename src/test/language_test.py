@@ -11,7 +11,7 @@ NL=set("de het een van niet geen er bij om dat dit deze wordt worden naar nog me
 nl=lambda x: [w for w in re.findall(r"[a-zà-ÿ]+",re.sub(r"'[^']*'|nightshift[- ]\w+","",x.lower())) if w in NL]
 m.Lang.fixed="en"; V=m.T
 # Every Dutch sentence from the source code, with something filled in
-over=[]; n=0
+over=[]; n=0; ADV={rx.pattern for rx,_ in m.ADVICE}      # what a message is recognised by, nobody reads that
 for f in sorted(x for x in os.listdir(B) if x.endswith(".py") and x not in ("build.py","lang.py")):
     tree=ast.parse(re.sub(r"@@(\w+)@@",r"M_\1",open(B+"/"+f).read())); weg=set()
     for x in ast.walk(tree):
@@ -23,6 +23,7 @@ for f in sorted(x for x in os.listdir(B) if x.endswith(".py") and x not in ("bui
         if isinstance(x,ast.JoinedStr): z="".join(v.value if isinstance(v,ast.Constant) else "X7" for v in x.values)
         elif isinstance(x,ast.Constant) and isinstance(x.value,str): z=x.value
         else: continue
+        if z in ADV: continue
         # patterns, HTML, names of files and groups, and lines in configuration are no text for the user
         if len(z)>1500 or re.search(r"^\^|\\[sdwbS(]|\|.*\||</?\w+|^[\w.-]+$|kort commando|\{1\}|\[Unit\]|^#!|^maandag dinsdag|^gestopt door$|SSH_ORIGINAL",z) or not re.search(r"[a-z]{2,} [a-z]{2,}",z): continue
         for r in z.split("\n"):
@@ -48,6 +49,11 @@ t("help equally complete in both languages",list(m.HELP)==list(m.HELP_EN) and no
 for a,b in (("Fout: er loopt al een run (x-1) op node pve2; kijk daar mee met: nightshift watch","Error: a run (x-1) is already active on node pve2; watch it there with: nightshift watch"),
     ("12 bijgewerkt, 2 mislukt","12 updated, 2 failed"),("zaterdag 16 januari","Saturday 16 January"),("overgeslagen: staat uit","skipped: powered off"),("mislukt: configset, [round]: week moet 1 tot en met 5 zijn","failed: configset, [round]: week must be 1 to 5"),("","")):
     t(f"sentence: {b[:30]}",V(a)==b,V(a))
+P=set()
+for f in os.listdir(B):
+    if f.endswith((".py",".sh",".ps1")) and f!="build.py": P|=set(re.findall(r"""(?:phase|Set-Phase) ["']([^"'$]+)["']|phase="([^"{]+)\"""",open(B+"/"+f,encoding="utf-8").read()))
+P={a or b for a,b in P}; t("every step of a run has a name in English",len(P)>30 and not [p for p in P if V(p)==p],[p for p in P if V(p)==p])
+t("why the other of a pair is left alone, all of it in English",[V("niet aangeraakt, want dns01 "+x) for x in("mist service a.service sinds 28-12","mist poort 53 sinds 28-12","staat uit","geeft geen antwoord","staat op pve3, en die is offline")]==["not touched, because dns01 "+x for x in("lacks service a.service since 28-12","lacks port 53 since 28-12","is off","does not answer","is on pve3, which is offline")])
 t("names stay whole",m.T_all({"name":"klaar","t":"klaar","rows":[{"node":"mislukt","why":"mislukt"}]},("name","node"))=={"name":"klaar","t":"done","rows":[{"node":"mislukt","why":"failed"}]})
 t("what is already translated stays",V(m.Said("klaar"))=="klaar"); t("text without a translation stays the same",V("E: Unable to locate package foo")=="E: Unable to locate package foo")
 # The setting itself

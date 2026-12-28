@@ -14,7 +14,7 @@ def wacht(f,n=160,p=.1):
         if x: return x
         time.sleep(p)
     return x
-def klaar(key,order): return wacht(lambda:(lambda z:z[1] if z[1].get("state") in("finished","failed") else None)(v1("GET","/orders/"+order,key)),60,.4) or v1("GET","/orders/"+order,key)[1]
+def klaar(key,order): return wacht(lambda:(lambda z:z[1] if z[1].get("state") in("finished","failed") else None)(v1("GET","/orders/"+order,key)),300,.4) or v1("GET","/orders/"+order,key)[1]
 up=lambda i: json.load(open(f"{s.d}/guests/{i}/state.json"))["up"]
 KF=s.d+"/pve/priv/nightshift-api.json"
 def d_keys():

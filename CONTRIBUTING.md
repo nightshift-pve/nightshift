@@ -22,6 +22,7 @@ On GitHub every change also runs on real systems: `src/test/real_linux.sh` updat
 | `src/cluster.py`, `src/lock.py` | nodes, guests and how to reach them; one run at a time, back to a snapshot |
 | `src/worker.py` | carries out a run: order, pairs, test group, when to stop |
 | `src/guest.py`, `src/inside.py` | one guest from start to finish, and talking to the agent in it |
+| `src/pairs.py` | whether the other of a pair is well before one is touched |
 | `src/net.py`, `src/restart.py`, `src/reach.py` | the way back, restarting and looking whether all is well, getting into a machine |
 | `src/apps.py` | apps from community-scripts |
 | `src/settings.py`, `src/config.py`, `src/software.py` | settings and their explanation, reading and checking them, names of software |
