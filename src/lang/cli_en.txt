@@ -211,6 +211,8 @@ geen voortgang meer, plek vrijgegeven|no more progress, slot released
 run gestopt: {}|run stopped: {}
 niet aangeraakt, want {}|not touched, because {}
 kwam niet goed terug|did not come back properly
+is niet goed bijgewerkt|was not updated properly
+draait niet goed|is not running well
 {} minuten|{} minutes
 hangt: al {} geen voortgang bij '{}'. Kijk op de machine zelf, daar loopt het mogelijk nog|hangs: no progress for {} during '{}'. Look on the machine itself, it may still be running there
 opgegeven, de machine hangt|given up, the machine is stuck
@@ -1196,6 +1198,9 @@ inhalen|catching up
 inhalen: {}|catching up: {}
 controle voor de patchronde|check before the patch round
 vrijgegeven voor de planning:|released for the schedule:
+nooit samen: {} ({})|never together: {} ({})
+losgemaakt: {} ({})|separated: {} ({})
+Proxmox weigert de tag bij {}: {}|Proxmox refuses the tag for {}: {}
 nog {} GB vrij|{} GB left
 laatste backup is {} oud|last backup is {} old
 heeft nu al een probleem|already has a problem

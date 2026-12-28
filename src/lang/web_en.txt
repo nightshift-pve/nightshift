@@ -612,7 +612,19 @@ Eerst de testgroep, de andere machines mogen pas na|First the test group, the ot
 als daar alles goed ging|if all went well there
 Verdwijnt er bij een machine ook iets anders, dan gebeurt daar niets|If something else would disappear on a machine as well, nothing happens there
 Windows wordt helemaal nagelopen en daarna bijgewerkt, dat kan een paar uur duren|Windows is checked completely and then updated, this can take a few hours
-Dubbele machines gaan nooit samen:|Redundant machines never go together:
+Deze gaan nooit samen:|These never go together:
+Toon nog|Show another
+Gaat er een mis, dan blijven de andere van dat stel zoals ze zijn|If one goes wrong, the others in that set stay as they are
+Dubbele machines|Redundant machines
+Deze gaan nooit samen. Gaat het bij de eerste mis, dan blijft de volgende zoals hij is.|These never go together. If the first one goes wrong, the next stays as it is.
+Horen|Do
+bij elkaar?|belong together?
+Zelf een stel maken? Kies ze op het overzicht en dan Nooit samen.|Want to pair machines yourself? Choose them on the overview, then Never together.
+Nooit samen|Never together
+Nooit samen:|Never together:
+losmaken|separate
+Losmaken|Separate
+Losgemaakt|Separated
 wacht op|waits for
 een probleem en|a problem and
 niet mee, daar is dit niet nodig of mogelijk|skipped, it is not needed or possible there
