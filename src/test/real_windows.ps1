@@ -21,7 +21,7 @@ if (-not $apps.Count) { throw 'no software found' }
 
 function Invoke-Round([string]$Mode, [int]$Minutes) {
     $began = Invoke-Agent start $Mode role=vm maxrem=20 autoremove=1 eula=0 source=microsoft
-    Write-Host "start ${Mode}: $began"
+    Write-Information "start ${Mode}: $began" -InformationAction Continue
     if ($began -ne 'started') { throw 'the scheduled task did not start' }
     $state = ''; $end = (Get-Date).AddMinutes($Minutes)
     while ((Get-Date) -lt $end) {
@@ -31,8 +31,8 @@ function Invoke-Round([string]$Mode, [int]$Minutes) {
         if ($state -in 'done', 'dead') { break }
     }
     $log = [regex]::Match($answer, '(?m)^log=(.*)$').Groups[1].Value.Trim()
-    Write-Host ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($log)))
-    Write-Host ($answer -replace '(?m)^log=.*$', '')
+    Write-Information ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($log))) -InformationAction Continue
+    Write-Information ($answer -replace '(?m)^log=.*$', '') -InformationAction Continue
     if ($state -ne 'done' -or $answer -notmatch '(?m)^result=(ok|uptodate)') { throw "$Mode ended with state '$state'" }
     return $answer
 }
