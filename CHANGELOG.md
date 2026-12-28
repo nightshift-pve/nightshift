@@ -1,5 +1,12 @@
 # Changes
 
+## 5.36.3
+
+- Every version is now also tried on a real Proxmox VE cluster of three nodes before it is released: updating, restarting every host in turn, a pair of which one goes wrong, and a node that drops out
+- Before hosts restart, the window now says that containers are usually away for less than a minute while they move. It said about 20 seconds, and on a real cluster that turned out to be too short
+- The source is divided into parts with one subject each. Nothing works differently, and you still get one file
+- What was tested is on a page of its own: https://nightshift-pve.app/tested.html
+
 ## 5.36.2
 
 - Machines that back each other up are now protected in every run. When the first one goes wrong, the second stays as it is, also when nothing restarts. Before, that only went for runs with a restart: `dns02` was still updated after a service on `dns01` had fallen over. A failure that changed nothing does not hold up the other one

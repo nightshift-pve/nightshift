@@ -150,6 +150,20 @@ jobs:
           curl -sfLo disk.qcow2 --retry 3 https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2
           bash src/test/real_vm.sh disk.qcow2 app
 
+  cluster:
+    name: Real Proxmox VE cluster
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Three nodes, shared storage, containers and a VM
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q qemu-system-x86 qemu-utils genisoimage nfs-kernel-server dnsmasq-base >/dev/null
+          python3 src/build.py
+          sudo bash src/test/real_cluster.sh /mnt/cluster nightshift
+
   windows:
     name: Real ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
@@ -170,7 +184,7 @@ jobs:
 
   results:
     name: Results on the site
-    needs: [suite, python, linux, freebsd, upgrade, upgrade-vm, app-vm, windows]
+    needs: [suite, python, linux, freebsd, upgrade, upgrade-vm, app-vm, cluster, windows]
     if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     permissions:
       contents: read

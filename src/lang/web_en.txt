@@ -874,7 +874,7 @@ machines verhuizen|machines move
 container start|container starts
 containers starten|containers start
 zonder onderbreking|without interruption
-opnieuw op de andere host, ongeveer 20 seconden weg|again on the other host, down for about 20 seconds
+opnieuw op de andere host, meestal minder dan een minuut weg|again on the other host, usually down for less than a minute
 Deze pagina is bij|This page is unavailable for a few minutes during
 een paar minuten weg en gaat daarna vanzelf verder|, then it continues by itself
 Kies een host.|Choose a host.
