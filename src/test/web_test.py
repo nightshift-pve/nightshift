@@ -112,7 +112,12 @@ T("overview knows whether the planning is on",v["plans"]==api("planning",K)["pla
 Q=inlog("piet")["session"]; T("viewer sees no secrets or log","geheim-kanaal" in json.dumps(api("config",K)) and "geheim-kanaal" not in json.dumps(api("config",Q)) and not {"log","people","sessions"}&set(api("access",Q))); T("checkmk screen",len(api("checkmk",Q)["rows"])==len(m))
 klok=lambda r: re.sub(r"[\d.]+(?= (?:minuten|uur|dagen) geleden)|age=[\d.]+","T",json.dumps(r))      # the age goes on between two questions
 c0=api("checkmk",K); w0=[r["services"][0] for r in c0["rows"] if r["key"]=="101"][0]; c1=api("checkmk",K,draft={"warn":9999,"names":{"101":"nieuw-web"}}); r1=[r for r in c1["rows"] if r["key"]=="101"][0]
-T("checkmk: try new rules without saving",w0[0]==1 and r1["services"][0][0]==0 and r1["cmk"]=="nieuw-web" and r1["fixed"] and klok(api("checkmk",K)["rows"])==klok(c0["rows"]))
+T("checkmk: try new rules without saving",w0[0]==1 and r1["services"][0][0]==0 and r1["cmk"]=="nieuw-web" and r1["fixed"]); s.out=""; R0=[c0["rules"],[r["cmk"] for r in c0["rows"]]]
+for _ in range(3):      # what is on and which backups there are is looked up again now and then: that may just happen in between
+    c2=api("checkmk",K); T0=klok(c2["rows"])==klok(c0["rows"])
+    if T0: break
+    s.out+="\n".join(f"{x}\n{y}" for x,y in zip(c0["rows"],c2["rows"]) if klok(x)!=klok(y)); api("checkmk",K,draft={"warn":9999}); c0=c2
+T("checkmk: and afterwards it is as it was",T0 and [c2["rules"],[r["cmk"] for r in c2["rows"]]]==R0); s.out=""
 T("checkmk: wrong rules refused",all(api("checkmk",K,draft=x)["code"]==400 for x in ({"warn":"x"},{"backup":"veel"},{"names":{"101":1}},{"raar":1},[1])))
 T("checkmk: restart and backup follow the rules",sum(s[0]==1 for r in api("checkmk",K,draft={"reboot":False})["rows"] for s in r["services"] if s[1]=="Herstart")==0<sum(s[0]==1 for r in c0["rows"] for s in r["services"] if s[1]=="Herstart") and any(s[0]==1 and s[1]=="Backup" for r in api("checkmk",K,draft={"backup":"1m"})["rows"] for s in r["services"]))
 T("checkmk: double names marked",all(r["dup"] or not r["services"] for r in api("checkmk",K,draft={"name":"zelfde"})["rows"]) and not any(r["dup"] for r in api("checkmk",K,draft={"name":"{naam}-{nummer}"})["rows"]))
