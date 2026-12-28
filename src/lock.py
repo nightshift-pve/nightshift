@@ -1,0 +1,115 @@
+# ------------------------------------------------------------------ cluster lock
+class ClusterLock:
+    """One run at a time in the whole cluster (mkdir in /etc/pve is atomic across the cluster)."""
+
+    @staticmethod
+    def owner():
+        try:
+            return json.loads((LOCK / "owner").read_text())
+        except (OSError, ValueError):
+            return None
+
+    @classmethod
+    def busy(cls, cluster):
+        own = cls.owner()
+        if not own:
+            try:
+                return {"node": "?", "run": "?"} if time.time() - LOCK.stat().st_mtime < 30 else None
+            except OSError:
+                return None
+        node = cluster.nodes.get(own["node"])
+        if not node:
+            return None
+        r = node.run(["cat", f"/proc/{own['pid']}/cmdline"]) if Path("/proc/self").exists() or not node.local \
+            else node.run(["ps", "-o", "command=", "-p", str(own["pid"])])
+        if r.rc == 0:
+            return own if re.search(OURS, r.out) else None
+        return own if r.rc in (124, 255) else None
+
+    @classmethod
+    def acquire(cls, cluster, pid=None, run=""):
+        if not cluster.quorate:
+            raise Usage("het cluster heeft geen quorum, er wordt niets gestart")
+        cleared = False
+        for _ in range(3):
+            try:
+                LOCK.mkdir()
+                break
+            except FileExistsError:
+                old = cls.owner()
+                own = cls.busy(cluster)
+                if own:
+                    node = cluster.nodes.get(own["node"])
+                    raise Busy(f"er loopt al een run ({own['run']}) op node {own['node']}; " + (
+                        "die node is offline. Lock vrijgeven kan met: nightshift stop --force" if node and not node.online
+                        else "kijk daar mee met: nightshift watch"))
+                if cls.owner() == old:      # otherwise another node was just quicker to clean up
+                    cls.release()
+                    cleared = True
+            except OSError as e:
+                raise Usage(f"kan geen lock maken in {ETC_PVE}: {e.strerror}")
+        else:
+            raise Usage("kan de lock niet krijgen, probeer het zo nog eens")
+        cls.assign(cluster, pid or os.getpid(), run)
+        if cleared:
+            mine = cls.owner()
+            time.sleep(min(POLL, 1))
+            if cls.owner() != mine:
+                raise Busy("een andere node begon net iets eerder, probeer het zo nog eens")
+
+    @staticmethod
+    def assign(cluster, pid, run):
+        (LOCK / "owner").write_text(json.dumps({"node": cluster.local.name, "pid": pid, "run": run}))
+
+    @classmethod
+    def release(cls, run=None):
+        """With run: only if it still belongs to that run. Someone else may have released it and started in the meantime."""
+        if run and (cls.owner() or {}).get("run", run) != run:
+            return
+        for _ in range(10):
+            try:
+                (LOCK / "owner").unlink(missing_ok=True)
+                LOCK.rmdir()
+                return
+            except FileNotFoundError:
+                return
+            except OSError:
+                time.sleep(1)
+
+
+# ------------------------------------------------------------------ snapshots and rollback
+def snapshot_time(name):
+    """None if it is not a snapshot made by nightshift; also when the name only looks like one."""
+    m = SNAP_RE.match(name)
+    try:
+        return time.mktime(time.strptime(m[1], "%Y%m%d-%H%M%S")) if m else None
+    except (ValueError, OverflowError):
+        return None
+
+
+def do_rollback(g, snap):
+    g.reload()      # may have moved to another node in the meantime
+    was = g.refresh_status()
+    r = g.node.run([g.tool, "rollback", g.key, snap], timeout=1800)
+    if r.rc != 0:
+        raise Fail(f"rollback mislukt: {r.error}")
+    if was == "running" and g.refresh_status() != "running":
+        r = g.node.run([g.tool, "start", g.key], timeout=300)
+        if r.rc != 0:
+            raise Fail(f"teruggezet, maar starten mislukt: {r.error}")
+
+
+def prune_snapshots(cluster, keep, say):
+    for g in cluster.guests:
+        if not g.node.online:
+            continue
+        g.reload()
+        for s in g.snaps:
+            ts = snapshot_time(s)
+            if ts is None or time.time() - ts < keep:
+                continue
+            if g.conf.get("lock"):
+                say(f"{g.id} {g.name}: vergrendeld ({g.conf['lock']}), snapshot {s} blijft staan")
+                continue
+            r = g.node.run([g.tool, "delsnapshot", g.key, s], timeout=1800)
+            say(f"{g.id} {g.name}: snapshot {s} " + ("verwijderd" if r.rc == 0 else f"NIET verwijderd: {r.error}"))

@@ -12,7 +12,7 @@ nl=lambda x: [w for w in re.findall(r"[a-zà-ÿ]+",re.sub(r"'[^']*'|nightshift[-
 m.Lang.fixed="en"; V=m.T
 # Every Dutch sentence from the source code, with something filled in
 over=[]; n=0
-for f in ("main.py","web.py","mail.py","round.py","haos.py","hosts.py","follow.py","api.py","newer.py","external.py"):
+for f in sorted(x for x in os.listdir(B) if x.endswith(".py") and x not in ("build.py","lang.py")):
     tree=ast.parse(re.sub(r"@@(\w+)@@",r"M_\1",open(B+"/"+f).read())); weg=set()
     for x in ast.walk(tree):
         if isinstance(x,(ast.FunctionDef,ast.ClassDef,ast.Module)) and x.body and isinstance(x.body[0],ast.Expr) and isinstance(x.body[0].value,ast.Constant): weg.add(id(x.body[0].value))

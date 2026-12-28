@@ -1,7 +1,7 @@
 # Guards that every option, setting and command is in the help.
 import os; os.environ.setdefault("PVU_LANG","nl")
 import os,re,subprocess,sys
-B=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); s=open(B+"/main.py").read(); s=s.replace("@@WEB@@",open(B+"/web.py").read()).replace("@@HOSTS@@",open(B+"/hosts.py").read()); bad=[]
+B=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); s="\n".join(open(B+"/"+x).read() for x in("main.py","help.py","settings.py","config.py","commands.py","web.py","hosts.py")); bad=[]
 def h(*a):
     p=subprocess.run([sys.executable,B+"/../nightshift",*a],capture_output=True,text=True); return p.returncode,p.stdout,p.stderr
 rc,full,_=h("help")

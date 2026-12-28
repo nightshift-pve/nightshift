@@ -1,0 +1,146 @@
+class Restart:
+    """Restarts a machine and looks whether everything came back."""
+
+    def may_reboot(self, job):
+        return self.cfg["reboot"] == "if-needed" and self.mode != "remove" and job.t.kind != "host"
+
+    def reboot_only(self, job):
+        r = job.t.agent("prereboot", f"role={job.t.kind}", timeout=120)
+        d, _ = self.parse(r.out)
+        if d.get("busy"):
+            raise Skip("er wordt in deze machine nog iets geïnstalleerd, daarom nu niet herstart")
+        if "ready" not in d:
+            raise no_answer(Fail(f"controle voor de herstart mislukt, niet herstart: {r.error}"), r)
+        if not d.get("reboot") and not self.cfg["always"] and job.t.key not in self.cfg.get("also", ()):
+            self.set(job, result="uptodate", msg="herstart is niet nodig")
+            return
+        if by_itself(self.plan.get("by")) and self.in_use(job):      # whoever clicks restart wants it now
+            self.set(job, result="ok", msg=job.d["hold"], reboot=True)
+            return
+        begin = time.time()
+        res = self.reboot(job)
+        self.set(job, result=res or "ok", msg="herstart, maar niet alles draait weer, zie LET OP" if res
+                 else f"herstart en gecontroleerd in {clock(time.time() - begin)}")
+
+    def users(self, job):
+        """How many people are working on this machine now; 0 when there is no way to tell."""
+        r = job.t.agent("users", timeout=60)
+        m = re.search(r"^users=(\d+)", r.out, re.M)
+        if not m:
+            self.log(job, "niet te zien of er iemand is aangemeld, dat houdt de herstart niet tegen")
+        return int(m[1]) if m else 0
+
+    def in_use(self, job):
+        """Waits with the restart while someone is working. True: someone still is, so do not restart now."""
+        if not self.own(job.t).get("wait_users", self.cfg.get("wait_users")) or job.t.kind == "host":
+            return False
+        n = self.users(job)
+        end = time.time() + duration(self.cfg["wait_users_max"])
+        end = min(end, self.until) if self.until else end
+        if n:
+            self.set(job, phase="wacht met herstarten, er werkt nog iemand")
+            job.idle = True             # the slot is free for another
+        while n and time.time() < end and not self.stop_reason and not job.gone:
+            job.seen = time.monotonic()      # waiting is not silence
+            time.sleep(30 * min(POLL, 1))
+            n = self.users(job)
+        job.idle, job.seen = False, time.monotonic()
+        if n:
+            self.set(job, hold="herstart nodig, er werkt nog iemand" if n == 1 else f"herstart nodig, er werken nog {n} mensen")
+        return bool(n)
+
+    def reboot(self, job, first=False):
+        """Restarts and checks. Returns 'unhealthy' on problems, otherwise None."""
+        t = job.t
+        self.still(job)
+        self.set(job, phase="herstarten")
+        for _ in range(4):
+            r = t.agent("bootid")
+            old = r.out.strip() if r.rc == 0 else ""
+            if old.strip("-"):
+                break
+            time.sleep(POLL * 3)
+            self.follow(job)
+        else:
+            raise no_answer(Fail(f"niet herstart, want de machine geeft geen antwoord: {r.error}"), r)
+        job.touched, away = True, time.time()
+
+        def ask():
+            if t.win:
+                return t.agent("reboot")
+            return t.restart()
+        if t.ha:
+            t.ha.reboot()
+        else:
+            r = ask()
+            if t.win and r.rc and r.rc not in (124, 255):
+                raise Fail(f"Windows weigert de herstart: {r.error}")
+        # Windows may restart one extra time while processing updates
+        limit, settle = (5400, 60 if POLL >= 1 else 0.3) if t.win else (600, 0)
+        job.patience = limit + 900
+        end, seen, since = time.time() + limit, "", 0.0
+        nudge = time.time() + (60 if POLL >= 1 else 1)
+        again = time.time() + 180 * min(POLL, 1)
+        while time.time() < end:
+            time.sleep(max(POLL, 1) * 2)
+            r = t.agent("bootid", timeout=60 if t.win else 15)
+            now = r.out.strip() if r.rc == 0 else ""
+            if not now and time.time() > nudge and t.kind != "host":
+                nudge = time.time() + 60
+                self.follow(job)
+                if t.tool and t.node.run([t.tool, "status", t.key]).out.split()[-1:] == ["stopped"]:
+                    self.log(job, "machine is uit gebleven, aanzetten")
+                    t.node.run([t.tool, "start", t.key], timeout=300)
+            if now and now == old and time.time() > again and not t.ha:     # still simply running: the command was lost on the way
+                again = time.time() + 300 * min(POLL, 1)
+                self.log(job, "de herstart is niet begonnen, nog een keer vragen")
+                ask()
+            if now != seen:
+                seen, since = now, time.time()
+            if now not in ("", old) and time.time() - since >= settle:
+                self.set(job, down=round(job.d["down"] + since - away))
+                break
+        else:
+            self.warn(job, f"na de herstart {limit // 60} minuten niet teruggekomen")
+            return "unhealthy"
+        self.set(job, reboot=False)
+        job.fresh = True
+        if first:
+            return None     # no baseline to compare with yet
+        # Services with a delayed start only come up after a few minutes in Windows
+        end = time.time() + ((600 if t.win or t.ha else 180) if POLL >= 1 else 0)
+        while True:
+            d, warns = self.parse(t.agent("health", timeout=120).out)
+            if d.get("health") == "ok":
+                return None
+            if time.time() >= end:
+                break
+            time.sleep(20)
+        for w in warns or ["controle na de herstart gaf geen antwoord"]:
+            self.warn(job, w)
+        return "unhealthy"
+
+    @staticmethod
+    def docker(d):
+        """What the agent saw about Docker: number of containers and which have a newer version."""
+        if not d.get("dkn", "").isdigit():
+            return None
+        return {"n": int(d["dkn"]), "new": d.get("dknew", "").split()[:100], "solo": d.get("dksolo", "").split()[:100],
+                "unknown": int(d["dkunk"]) if d.get("dkunk", "").isdigit() else 0,
+                "rest": [dict(zip(("n", "img", "p", "ref"), x.split("|"))) for x in d.get("dkrest", "").split(";") if x.count("|") == 3]}
+
+    def finish_check(self, job, d):
+        defs = int(d.get("defs", 0))
+        if job.t.win and defs and d.get("result") == "ok":
+            n = int(d.get("inst", 0))
+            d["msg"] = f"{n} updates en {defs}x virusdefinities" if n else "alleen virusdefinities"
+        inst = int(d.get("inst", 0)) + int(d.get("defs", 0)) + int(d.get("extra", 0))
+        agents = d.get("agents", "").split()
+        if job.t.win and agents and d.get("result") == "ok":
+            d["msg"] += f", {join_names(agents)} te verwijderen"
+        self.age(job)
+        num = lambda k: int(d[k]) if d.get(k, "").isdigit() else 0
+        self.set(job, result="failed" if d.get("result") == "failed" else ("ok" if inst or agents else "uptodate"),
+                 agents=agents, docker=self.docker(d), apps=num("apn"),
+                 msg=d.get("msg", ""), updated=inst, sec=num("sec"), later=num("later"), left=num("left"), reboot=d.get("reboot") == "1",
+                 removed=d.get("removed", "").split(), upremoved=d.get("upremoved", "").split())
