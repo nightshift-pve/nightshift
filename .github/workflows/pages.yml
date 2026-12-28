@@ -5,10 +5,11 @@ on:
   push:
     branches: [main]
     paths: ['site/**', '.github/workflows/pages.yml']
-  workflow_run:         # new results for the page with what was tested
-    workflows: [Tests]
-    types: [completed]
-    branches: [main]
+  workflow_call:        # by the tests on main, with new results for the page that shows what was tested
+    inputs:
+      round:
+        type: string
+        required: true
   workflow_dispatch:
 
 permissions: {}
@@ -20,7 +21,7 @@ concurrency:
 jobs:
   publish:
     # Only once the repository is public
-    if: ${{ !github.event.repository.private && (github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.event != 'pull_request') }}
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -34,11 +35,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
           persist-credentials: false
       - name: The results of the last round of tests
         env:
           GH_TOKEN: ${{ github.token }}
+          ROUND: ${{ inputs.round }}
         run: python3 src/test/proof.py site/tested.html || echo "::warning::no results, the page then links to GitHub"
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1

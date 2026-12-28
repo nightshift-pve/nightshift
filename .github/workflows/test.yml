@@ -167,3 +167,16 @@ jobs:
         run: |
           sc.exe config wuauserv start= demand   # GitHub switches Windows Update off on some of its images
           .\src\test\real_windows.ps1
+
+  results:
+    name: Results on the site
+    needs: [suite, python, linux, freebsd, upgrade, upgrade-vm, app-vm, windows]
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
+    with:
+      round: ${{ github.run_id }}

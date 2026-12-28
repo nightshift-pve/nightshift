@@ -42,8 +42,11 @@ def fill(page, run, jobs, version):
 
 def main():
     name = sys.argv[1]
-    runs = ask("actions/workflows/test.yml/runs?branch=main&status=completed&per_page=10")["workflow_runs"]
-    run = next(r for r in runs if r["event"] in ("push", "schedule", "workflow_dispatch") and r["conclusion"] in ("success", "failure"))
+    if os.environ.get("ROUND"):         # the round that is publishing its own results
+        run = ask(f"actions/runs/{int(os.environ['ROUND'])}")
+    else:
+        runs = ask("actions/workflows/test.yml/runs?branch=main&status=completed&per_page=10")["workflow_runs"]
+        run = next(r for r in runs if r["event"] in ("push", "schedule", "workflow_dispatch") and r["conclusion"] in ("success", "failure"))
     jobs, n = [], 1
     while len(more := ask(f"actions/runs/{run['id']}/jobs?per_page=100&page={n}")["jobs"]) and n < 5:
         jobs, n = jobs + more, n + 1
