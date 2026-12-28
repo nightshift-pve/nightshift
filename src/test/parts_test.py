@@ -1,10 +1,11 @@
 # The parts of the source share one namespace. So no name may be made in two of them, and nothing may quietly replace something else.
-import ast,builtins,importlib.util,os,re,sys
+import ast,builtins,os,re,sys
 from collections import defaultdict
 H=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,H+"/.."); res=[]
 def t(name,bad): res.append(not bad); print(("  ok   " if not bad else "  FAIL ")+name+("" if not bad else "\n    "+"\n    ".join(sorted(bad))))
-b=importlib.util.module_from_spec(s:=importlib.util.spec_from_file_location("build",H+"/../build.py")); s.loader.exec_module(b)
-files=["main.py",*b.PARTS]; made=defaultdict(set); methods={}; bases={}; trees={}
+# only read, never run: build.py writes the file that other tests are using at that moment
+B=ast.parse(open(H+"/../build.py",encoding="utf-8").read()); PARTS=next(ast.literal_eval(x.value) for x in B.body if isinstance(x,ast.Assign) and getattr(x.targets[0],"id","")=="PARTS")
+files=["main.py",*PARTS]; made=defaultdict(set); methods={}; bases={}; trees={}
 def names(node):
     if isinstance(node,(ast.FunctionDef,ast.ClassDef)): return {node.name}
     if isinstance(node,(ast.Assign,ast.AnnAssign)): return {n.id for x in (node.targets if isinstance(node,ast.Assign) else [node.target]) for n in ast.walk(x) if isinstance(n,ast.Name)}
