@@ -173,7 +173,7 @@ n 1 'qm stop 201 && qm migrate 201 pve2' | tail -n 1; n 2 'qm set 201 --memory 2
 for _ in $(seq 20); do where | grep -q "201, 'pve2', 'running'" && break; sleep 3; done          # Proxmox tells the other nodes a little later
 o=$(N hosts); echo "$o"; has "$o" 'memory of the other hosts'; t "it says beforehand that the VM fits nowhere" $?
 N hosts restart pve2 --skip-fixed
-for _ in $(seq 60); do sleep 5; o=$(N hosts); has "$o" 'RESTARTING HOSTS *$' || break; done; echo "$o" | tail -n 15
+for _ in $(seq 60); do sleep 5; o=$(N hosts); has "$o" '^HOSTS' && break; done; echo "$o" | tail -n 15
 [ "$(n 2 'cat /proc/sys/kernel/random/boot_id')" = "$(cat boot.old)" ] && n 2 'qm status 201 | grep -q running && pct status 102 | grep -q running'; t "the host is not restarted, and its machines stay on" $?
 n 2 'qm stop 201; qm set 201 --memory 256 >/dev/null'
 
@@ -198,7 +198,7 @@ for _ in $(seq 20); do where | grep -q "104, 'pve2', 'stopped'" && break; sleep 
 where | tee where.old; N hosts
 watching=(); for a in 101 102 103 201; do (while :; do ping -c 1 -W 1 "10.9.0.$a" >/dev/null 2>&1 && date +%s.%N; sleep .5; done >"seen$a") & watching+=($!); done
 N hosts restart pve1 pve2 pve3
-for _ in $(seq 150); do sleep 6; o=$(N hosts); [ -z "$o" ] || has "$o" 'RESTARTING HOSTS *$' || break; done      # no answer: pve1 is restarting itself
+for _ in $(seq 150); do sleep 6; o=$(N hosts); has "$o" '^HOSTS' && break; done      # no answer, or a connection that is closed: pve1 is restarting itself
 sleep 10; kill "${watching[@]}" 2>/dev/null; echo "$o"; n 1 'cat /var/log/nightshift/hosts.json 2>/dev/null || ls /var/log/nightshift' | head -c 1500; echo
 for i in 1 2 3; do n "$i" 'cat /proc/sys/kernel/random/boot_id'; done >boot.new
 [ "$(sort boot.old boot.new | uniq | wc -l)" = 6 ]; t "every host really restarted" $?
