@@ -1,5 +1,5 @@
 import os; os.environ.setdefault("PVU_LANG","nl")
-import json,os,re,subprocess,sys,time,shutil,base64
+import json,os,re,subprocess,sys,time,shutil,base64,threading
 H=os.path.dirname(os.path.abspath(__file__)); T=H+"/roots"; shutil.rmtree(T,ignore_errors=True)
 ok=bad=0
 def mk(name,state,files=()):
@@ -184,4 +184,13 @@ r=K("krap",2000); d=go(r,"update","role=lxc"); t("too little room for these upda
 r=K("ruim",3000); d=go(r,"update","role=lxc"); t("enough room: simply updated",d["result"]=="ok" and not json.load(open(r+"/state.json"))["up"],d)
 r=mk("start",{}); w=r+"/var/lib/pve-update/work"; os.makedirs(w); poll=lambda p: (open(w+"/status","w").write("state=start\n"),open(w+"/log","w").close(),open(w+"/pid","w").write(p),subprocess.run(["dash",H+"/../agent.sh","poll","0"],env=dict(os.environ,PVU_ROOT=r,PVU_PATH=H+"/gbin:/usr/bin:/bin"),capture_output=True,text=True).stdout)[3]
 x,y=poll(""),poll("999999"); t("still starting on a slow machine: not dead","state=dead" not in x and "state=start" in x and "state=dead" in y,{"log":x+y})
+# the round before is done, but its process goes away a moment later; or it really is still at work
+def again(name,state,sec):
+    r=mk(name,{"up":[],"pkgs":["a"]}); w=r+"/var/lib/pve-update/work"; os.makedirs(w); open(f"{r}/agent.sh","w").write(f"sleep {sec}\n:\n")
+    p=subprocess.Popen(["sh",r+"/agent.sh"]); open(w+"/pid","w").write(str(p.pid)); open(w+"/status","w").write(f"state={state}\n"); threading.Thread(target=p.wait,daemon=True).start()
+    x=subprocess.run(["dash",H+"/../agent.sh","start","check"],env=dict(os.environ,PVU_ROOT=r,PVU_PATH=H+"/gbin:/usr/bin:/bin:/usr/sbin:/sbin",PVU_LOCKWAIT="0",PVU_SETTLE="0"),capture_output=True,text=True)
+    if p.poll() is None: p.kill()
+    return x.returncode,x.stdout.strip()
+x=again("again-done","done",2); t("the round before is done but not gone yet: waits a moment and starts",x==(0,"started"),{"log":str(x)})
+x=again("again-busy","run",6); t("the round before is still at work: not a second one next to it",x==(75,"busy"),{"log":str(x)})
 print(ok,"passed",bad,"failed"); sys.exit(bad>0)

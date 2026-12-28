@@ -1,5 +1,10 @@
 # Changes
 
+## 5.37.1
+
+- A new task right after the previous one on the same machine was sometimes refused with the message that an earlier update was still running, while that one had just finished. Nightshift now waits a moment
+- Restarting hosts is only shown as finished once the next task can really start
+
 ## 5.37.0
 
 - Before a run touches one of a pair, it looks whether the other one is well. Is `dns01` off, unreachable or missing a service or port it had before, then `dns02` stays as it is, and it says why. The broken one can be updated. Naming a machine yourself goes before this, and `pair_check = false` turns it off

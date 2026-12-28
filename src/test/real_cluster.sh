@@ -105,12 +105,19 @@ n 2 'pct start 102'; n 3 'pct start 103'; sleep 10; o=$(n 1 'pvesh get /cluster/
 say "Nightshift"
 scp "${SSH[@]}" "$file" root@10.9.0.11:/root/nightshift
 n 1 'python3 /root/nightshift install </dev/null' | tail -n 25
-N() { n 1 "nightshift $*" 2>&1; }
+N() { # Nightshift looks by itself at machines that were just turned on; while it does, another run has to wait
+  local o; for _ in $(seq 40); do o=$(n 1 "nightshift $*" 2>&1); has "$o" 'Error: a run .* is already active' || break; sleep 5; done; echo "$o"
+}
+start() { n 1 "(for i in \$(seq 40); do nightshift run $1 --plain >/root/halfway.log 2>&1; grep -q 'is already active' /root/halfway.log || break; sleep 5; done) >/dev/null 2>&1 </dev/null &"; }
 N list
 o=$(N check all --plain); echo "$o" | tail -n 25; has "$o" 'web01.*[0-9]+ updates?|web01.*up to date'; t "it finds and checks the machines" $?
 
 left() { n "$1" "pct exec $2 -- sh -c 'apt-get update -q >/dev/null; apt-get -s full-upgrade | grep -c ^Inst'"; }
 where() { n 1 'pvesh get /cluster/resources --type vm --output-format json' | python3 -c 'import json,sys; print(sorted((x["vmid"],x["node"],x["status"]) for x in json.load(sys.stdin)))'; }
+halfway() { # node, container: until its update is really installing packages
+  n "$1" "pct exec $2 -- sh -c 'for i in \$(seq 150); do pgrep -f \"[d]pkg .*--(unpack|configure)\" >/dev/null && exit 0; sleep 1; done; exit 1'" && return 0
+  echo "FAIL  the update in $2 did not begin"; n 1 'tail -n 40 /root/halfway.log; nightshift list; ls -t /var/log/nightshift | head -n 4'; n "$1" "pct status $2; pct exec $2 -- ps ax" | tail -n 25; exit 1
+}
 rest() { # node, container: until nothing in it is updating any more
   for _ in $(seq 80); do n "$1" "pct exec $2 -- sh -c 'pgrep -x dpkg || pgrep -x apt-get || pgrep -f \"[p]ve-update/agent.sh\"'" >/dev/null || return 0; sleep 3; done
 }
@@ -154,9 +161,9 @@ n 1 'pct start 105 2>/dev/null'; up 1 'pct exec 105 -- true'; sleep 5
 
 say "Nightshift itself is killed halfway"
 echo "web01 has $(left 1 101) updates"
-n 1 'nightshift run 101 --plain >/dev/null 2>&1 </dev/null &'
-up 1 'pct exec 101 -- pgrep -x dpkg'; n 1 'pgrep -af "[n]ightshift.* _worker" && pkill -9 -f "[n]ightshift.* _worker"'; k=$?; sleep 2
-[ "$k" = 0 ] && [ -z "$(n 1 'pgrep -f "[n]ightshift.* _worker"')" ] && n 1 'pct exec 101 -- pgrep -x dpkg' >/dev/null; t "Nightshift is gone, the update in web01 goes on" $?
+start 101
+halfway 1 101; n 1 'pgrep -af "[n]ightshift.* _worker" && pkill -9 -f "[n]ightshift.* _worker"'; k=$?; sleep 2
+[ "$k" = 0 ] && [ -z "$(n 1 'pgrep -f "[n]ightshift.* _worker"')" ] && n 1 "pct exec 101 -- sh -c 'pgrep -x dpkg || pgrep -x apt-get'" >/dev/null; t "Nightshift is gone, the update in web01 goes on" $?
 o=$(N report); echo "$o" | tail -n 12; has "$o" 'web01.*cut off'; t "the report says web01 was cut off" $?
 rest 1 101; whole 1 101; t "web01 finished its update without Nightshift" $?
 o=$(N run 101 --plain); echo "$o" | tail -n 8; has "$o" 'web01.*(up to date|updated)'; t "the next run just works" $?
@@ -172,8 +179,8 @@ n 2 'qm stop 201; qm set 201 --memory 256 >/dev/null'
 
 say "the power fails on the host with Nightshift, halfway an update elsewhere"
 n 3 'pct stop 103; pct destroy 103; pct create 103 "$(pveam list shared | awk "/debian/{print \$1}")" --hostname dns02 --memory 256 --cores 1 --rootfs shared:2 --unprivileged 1 --features nesting=1 --onboot 1 --net0 name=eth0,bridge=vmbr0,ip=10.9.0.103/24,gw=10.9.0.1 --nameserver 1.1.1.1 >/dev/null && pct start 103 && sleep 8'
-n 1 'nightshift run 103 --plain >/dev/null 2>&1 </dev/null &'
-up 3 'pct exec 103 -- pgrep -x dpkg'; kill -9 "$(cat pid1)"; echo "pve1 has no power"
+start 103
+halfway 3 103; kill -9 "$(cat pid1)"; echo "pve1 has no power"
 rest 3 103; whole 3 103; t "dns02 finished its update" $?
 vm 1 disk1.qcow2 3700; up 1 'pvecm status | grep -q "Quorate: *Yes" && touch /etc/pve/writable && rm /etc/pve/writable && systemctl is-active nightshift-web' 80
 o=$(N run 103 --plain); echo "$o" | tail -n 8; has "$o" 'dns02.*(up to date|updated)'; t "after the power is back the next run just works" $?

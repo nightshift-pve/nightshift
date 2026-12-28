@@ -581,9 +581,9 @@ class Roll:
                 pass
             if self.d.get("noout"):
                 self.note(self.d["hosts"][-1], "Ceph staat nog op noout, dat kon niet uit. Doe dat zelf met: ceph osd unset noout")
-            self.save(end=time.time())
         finally:
             ClusterLock.release()
+        self.save(end=time.time())          # only finished once the next one can start
         return bad
 
 
