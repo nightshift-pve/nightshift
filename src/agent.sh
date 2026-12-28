@@ -3663,6 +3663,8 @@ case $1 in
     ;;
   start)
     shift
+    n=0         # the round before has said it is done, but its process is not gone yet: that takes a moment on a slow machine
+    while [ $n -lt 10 ] && alive && grep -q '^state=done' "$W/status" 2>/dev/null; do sleep 1; n=$((n + 1)); done
     alive && { echo busy; exit 75; }
     rm -rf "$W"; mkdir -p "$W"; chmod 700 "$W"
     : >"$W/log"

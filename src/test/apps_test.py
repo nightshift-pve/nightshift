@@ -131,6 +131,10 @@ case "$1 $2" in "update --updatable") [ -e $PVU_ROOT/klaar ] || printf 'Adapter 
                 k,_,v=l.partition("="); (w.append(v) if k=="warn" else d.__setitem__(k,v))
             if d.get("state") in("done","dead"): break
             time.sleep(.1)
+        for _ in range(200):        # it has reported "done", but is only gone a moment later
+            try: os.kill(int(open(r+"/var/lib/pve-update/work/pid").read()),0)
+            except (OSError,ValueError): break
+            time.sleep(.05)
         d["warn"]=w; d["log"]=base64.b64decode(d["log"]).decode(); return d
     r=own("pihole"); os.makedirs(r+"/etc/pihole"); open(r+"/v","w").write("v6.0.0"); d=go2(r,"check",X); t("Pi-hole: seen","pihole|v6.0.0|v6.1.0||" in d["appr"],d); d=go2(r,"apps"); t("Pi-hole: updated",d["result"]=="ok" and "pihole|v6.0.0|v6.1.0|0" in rows(r,"pkd"),d)
     r=own("iob"); os.makedirs(r+"/opt/iobroker/iobroker-data"); d=go2(r,"check",X); t("ioBroker: every part seen",d["apn"]=="2" and "iobroker.admin|7.0.0|7.1.0" in d["appr"] and "iobroker.js-controller|7.0.6|7.0.7" in d["appr"],d)
