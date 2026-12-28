@@ -59,6 +59,8 @@ NOTES = [(re.compile(p), short, title, detail) for p, short, title, detail in (
     (r"^vastgezet[^:]*: (.*)", "vastgezet: {1}", "Vastgezet, wordt niet bijgewerkt", "{1}"),
     (r"^(\d+) gewone updates wachten", "{1} gewone wachten", "Gewone updates wachten, alleen beveiliging gaat mee", "{1}"),
     (r"^deze versie \((.*)\) krijgt nog updates tot (.*):", "updates tot {2}", "Krijgt binnenkort geen updates meer", "{1}, tot {2}"),
+    (r"^zelf gekozen, terwijl (\S+)", "{1} niet in orde", "Zelf gekozen, terwijl de andere van het paar niet in orde was", "{1}"),
+    (r"^niet te zien of (\S+) goed draait", "", "Niet te zien of de andere van het paar goed draait", "{1}"),
     (r"^draait nog op een oude versie: (.*)", "oude versie in gebruik", "Diensten draaien nog op de oude versie, een herstart lost dat op", "{1}"),
     (r"^(\d+) ongebruikte pakketten", "{1} ongebruikt", "Ongebruikte pakketten, opruimen staat uit", "{1}"),
     (r"^(\d+) oude bibliotheken van een vorige versie[^:]*: (.*)", "{1} oude bibliotheken", "Oude bibliotheken van een vorige versie, opruimen staat uit", "{1}: {2}"),

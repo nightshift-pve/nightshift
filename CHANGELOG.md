@@ -1,5 +1,15 @@
 # Changes
 
+## 5.38.0
+
+- Fixed: *Update everything* in the web interface did not look whether the other one of a pair was well. A run from a schedule or the command line did. Now they all do
+- When nobody can tell whether the other one of a pair is well, the run goes ahead and the report says so. With `pair_strict = true` the machine then stays as it is
+- Choosing a machine yourself still goes before the pair check, but the window now warns you first if the other one is not well, and it is kept in the history
+- The window before a run shows how many security updates it installs, and which machines stay as they are because of their pair
+- Clusters with many machines: looking at pairs is now just as quick with 1,500 machines
+- Two texts in the English help were still partly Dutch
+- New on the site: [documentation](https://nightshift-pve.app/docs.html), made from the help inside Nightshift, and a short [about page](https://nightshift-pve.app/about.html)
+
 ## 5.37.1
 
 - A new task right after the previous one on the same machine was sometimes refused with the message that an earlier update was still running, while that one had just finished. Nightshift now waits a moment

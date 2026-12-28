@@ -30,6 +30,7 @@ class Job:
         self.group = {t for t in target.tags if t.startswith("group-")} | series(target)
         self.extra_args = []
         self.waited, self.ill = False, None       # one of a pair: let the other go first; was something wrong here already?
+        self.early = []             # said before it began: stays when the look beforehand is wiped
         self.saved = 0              # last backup of a machine outside Proxmox, according to the machine itself
         self.d = {"key": target.key, "name": target.name, "node": target.node.name, "kind": target.kind,
                   "phase": "wacht", "pct": None, "result": None, "msg": "", "net": "", "btime": None, "backup": None, "warnings": [],

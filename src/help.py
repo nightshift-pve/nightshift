@@ -219,6 +219,8 @@ HELP = {
   - gaat het bij de eerste mis, dan blijft de tweede zoals hij is
   - is de een al stuk of uit, dan blijft de ander ook zoals hij is, tenzij je
     hem zelf noemt; uitzetten: pair_check = false
+  - is dat niet te zien, dan gaat de ander door en staat dat in het verslag;
+    met pair_strict = true blijft hij dan ook zoals hij is
 """,
     "apps": """APPS (--extras apps)
   - apps uit een script van community-scripts.org: met hun eigen updater, zonder

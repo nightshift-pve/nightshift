@@ -40,6 +40,8 @@ SOURCE = [
      "`Remove ${list(P.remove.map(wegn))} from ${pl(go.length,'machine','machines')}`:`${ACT[P.act]} ${pl(go.length,'machine','machines')}`"),
     ("k==='backup_storage'?'automatisch'", "k==='backup_storage'?'automatic'"),
     ("Toon nog ${more}", "Show ${more} more"),
+    ("pl(n,'beveiligingsupdate','beveiligingsupdates')", "pl(n,'security update','security updates')"),
+    ("'blijven zoals ze zijn'}, want ", "'blijven zoals ze zijn'}, because "),
     ('`${L[0].name} uit en weer aan?`:`${L.length} machines uit en weer aan?`', '`Turn ${L[0].name} off and on?`:`Turn ${L.length} machines off and on?`'),
     ('`${L[0].name} uitzetten?`:`${L.length} machines uitzetten?`', '`Turn off ${L[0].name}?`:`Turn off ${L.length} machines?`'),
     ("`${L[0].name} gaat aan`:`${pl(L.length,'machine','machines')} gaan aan`", "`Turning on ${L[0].name}`:`Turning on ${pl(L.length,'machine','machines')}`"),

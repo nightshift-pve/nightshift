@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds a real Proxmox VE cluster of three nodes on one throwaway computer, with shared storage, containers and a VM, and lets Nightshift loose on it.
 # Usage: real_cluster.sh DIR FILE PART (DIR: room for the disks, FILE: the built nightshift, PART: hosts = update everything and restart every host,
-# safety = what happens when something goes wrong). Needs root, /dev/kvm, qemu, genisoimage, nfs-kernel-server, dnsmasq.
+# safety = what happens when something goes wrong, away = HA, and a host that does not come back, ceph = hosts with Ceph on them). Needs root, /dev/kvm, qemu, genisoimage, nfs-kernel-server, dnsmasq.
 # Changes the network and the exports of the computer it runs on: only for a throwaway one.
 set -u
 dir=$1; file=$(realpath "$2"); part=${3:-hosts}; bad=0; t0=$SECONDS
@@ -42,7 +42,7 @@ printf '#cloud-config\ndisable_root: false\nmanage_etc_hosts: false\nusers:\n  -
 genisoimage -quiet -output seed.iso -volid cidata -joliet -rock user-data meta-data network-config
 vm 9 base.qcow2 6000 -cdrom seed.iso
 up 9 true
-n 9 bash -s "$(cat key.pub | base64 -w0)" <<'X' || { echo "FAIL  installing Proxmox VE"; exit 1; }
+n 9 bash -s "$(cat key.pub | base64 -w0)" "$part" <<'X' || { echo "FAIL  installing Proxmox VE"; exit 1; }
 set -e; export DEBIAN_FRONTEND=noninteractive
 echo "10.9.0.19 base.test base" >>/etc/hosts
 wget -qO /usr/share/keyrings/proxmox-archive-keyring.gpg https://enterprise.proxmox.com/debian/proxmox-archive-keyring-trixie.gpg
@@ -73,12 +73,20 @@ touch /etc/cloud/cloud-init.disabled; rm -f /etc/netplan/*
 sed -i 's/^GRUB_CMDLINE_LINUX=.*/GRUB_CMDLINE_LINUX="net.ifnames=0 console=ttyS0"/' /etc/default/grub; rm -f /etc/default/grub.d/*cloud*; update-grub >/dev/null 2>&1
 systemctl stop pve-ha-lrm pve-ha-crm pvestatd pvedaemon pveproxy pvescheduler pve-cluster 2>/dev/null
 rm -rf /var/lib/pve-cluster/config.db* /root/.ssh/* /var/lib/pve-manager/apl-info/*; : >/etc/machine-id
+if [ "$2" = ceph ]; then
+  printf 'Types: deb\nURIs: http://download.proxmox.com/debian/ceph-squid\nSuites: trixie\nComponents: no-subscription\nSigned-By: /usr/share/keyrings/proxmox-archive-keyring.gpg\n' >/etc/apt/sources.list.d/ceph.sources
+  apt-get update -q >/dev/null; apt-get install -y -q ceph ceph-common ceph-fuse ceph-mds ceph-volume gdisk nvme-cli >/root/ceph.log 2>&1 || { tail -n 30 /root/ceph.log; exit 1; }
+fi
 pveversion; ls /boot/vmlinuz-*; df -h / | tail -n 1
 X
 n 9 'systemctl poweroff' ; for _ in $(seq 60); do kill -0 "$(cat pid9)" 2>/dev/null || break; sleep 1; done; kill "$(cat pid9)" 2>/dev/null
 
 say "three nodes, one cluster"
-for i in 1 2 3; do qemu-img create -q -f qcow2 -b base.qcow2 -F qcow2 "disk$i.qcow2"; vm "$i" "disk$i.qcow2" 3700; done
+for i in 1 2 3; do qemu-img create -q -f qcow2 -b base.qcow2 -F qcow2 "disk$i.qcow2"; more=()
+  [ "$part$i" = away3 ] && more=(-no-reboot)          # pve3 goes off when it restarts, and stays off
+  [ "$part" = ceph ] && qemu-img create -q -f qcow2 "osd$i.qcow2" 12G && more=(-drive "file=osd$i.qcow2,if=virtio,cache=unsafe")
+  vm "$i" "disk$i.qcow2" 3700 "${more[@]}"
+done
 for i in 1 2 3; do up "$i" 'uname -r | grep -q pve && pvesh get /version'; done
 n 1 'uname -r; pvecm create test' | tail -n 3
 for i in 2 3; do
@@ -123,6 +131,50 @@ rest() { # node, container: until nothing in it is updating any more
 }
 whole() { [ "$(left "$1" "$2")" = 0 ] && [ -z "$(n "$1" "pct exec $2 -- dpkg --audit")" ]; }
 finish() { echo; [ "$bad" = 0 ] && echo "all good"; exit "$bad"; }
+
+faster() { # waits for a host that does not answer take minutes instead of half an hour
+  for i in 1 2 3; do n "$i" 'mkdir -p /etc/systemd/system/nightshift-hosts.service.d; printf "[Service]\nEnvironment=PVU_POLL=0.6\n" >/etc/systemd/system/nightshift-hosts.service.d/t.conf; systemctl daemon-reload'; done
+}
+hosts() { # restart these hosts and wait until it is finished
+  local b; b=$(N hosts restart "$@"); for _ in $(seq 200); do sleep 6; o=$(N hosts); has "$o" '^HOSTS' && break; done; o="$b"$'\n'"$o"; echo "$o"
+}
+boots() { for i in 1 2 3; do n "$i" 'cat /proc/sys/kernel/random/boot_id' || echo "none$i"; done; }
+
+if [ "$part" = away ]; then
+say "HA, and a host that does not come back"
+faster; n 1 'ha-manager add ct:102 --state started; ha-manager add vm:201 --state started'
+up 1 'ha-manager status | grep -q "service ct:102 (pve2, started)"'; up 1 'ha-manager status | grep -q "service vm:201 (pve1, started)"'; n 1 'ha-manager status'
+boots >boot.old; where | tee where.old
+hosts pve2 pve3 pve1; boots >boot.new; where | tee where.new; n 1 'ha-manager status'
+has "$o" 'pve2 +done' && [ "$(sed -n 2p boot.old)" != "$(sed -n 2p boot.new)" ]; t "a host with a machine in HA restarts" $?
+has "$(cat where.new)" "102, 'pve2', 'running'"; t "the machine in HA is home again" $?
+has "$o" 'pve3.*not back.*Still on another host: dns02'; t "pve3 stays away: it says so, and where its machine is now" $?
+[ "$(sed -n 1p boot.old)" = "$(sed -n 1p boot.new)" ]; t "no other host is restarted after that" $?
+[ "$(grep -o running where.new | wc -l)" = 5 ]; t "every machine still runs" $?
+vm 3 disk3.qcow2 3700; up 3 'pvecm status | grep -q "Quorate: *Yes" && touch /etc/pve/writable && rm /etc/pve/writable' 80
+boots >boot.old; hosts pve3; boots >boot.new; where | tee where.new
+[ "$(sed -n 3p boot.old)" != "$(sed -n 3p boot.new)" ] && ! has "$o" 'failed' && [ "$(grep -o running where.new | wc -l)" = 5 ]; t "pve3 is on again: restarting it works, and every machine runs" $?
+finish
+fi
+
+if [ "$part" = ceph ]; then
+say "Ceph on all three hosts"
+n 1 'pveceph init --network 10.9.0.0/24'
+for i in 1 2 3; do n "$i" 'pveceph mon create && { ceph config set osd osd_memory_target 939524096; pveceph osd create /dev/vdb; }' 2>&1 | tail -n 4; done
+n 2 'pveceph mgr create' | tail -n 2; n 1 'pveceph pool create fast --add_storages 1 --pg_num 32' | tail -n 3
+up 1 'ceph status | grep -q "3 up.*3 in" && ceph status | grep -q "active+clean" && ! ceph status | grep -qE "peering|unknown|degraded"' 80
+n 1 'ceph status; free -m | head -n 2; pct create 106 "$(pveam list shared | awk "/alpine/{print \$1}")" --hostname store --memory 128 --rootfs fast:1 --unprivileged 1 --net0 name=eth0,bridge=vmbr0,ip=10.9.0.106/24,gw=10.9.0.1 >/dev/null && pct start 106 && pct status 106'
+faster; boots >boot.old
+(while sleep 2; do n 3 'ceph osd dump | grep -c "^flags.*noout"' 2>/dev/null; done >noout.seen) & w=$!
+hosts pve2; kill $w; boots >boot.new; n 1 'ceph status'
+[ "$(sed -n 2p boot.old)" != "$(sed -n 2p boot.new)" ]; t "a host with Ceph restarts" $?
+grep -q 1 noout.seen; t "Ceph is told to wait for it" $?
+has "$(n 1 'ceph osd dump | grep ^flags')" noout; [ $? = 1 ]; t "and not any more afterwards" $?
+has "$(n 1 'ceph status')" '3 up.*3 in'; t "all disks are back" $?
+n 3 'systemctl stop ceph-osd@2; ceph osd down 2' ; sleep 10
+hosts pve2; [ "$(sed -n 2p boot.new)" = "$(boots | sed -n 2p)" ] && has "$o" 'Ceph'; t "a disk is missing: no host is restarted" $?
+finish
+fi
 
 if [ "$part" = safety ]; then
 say "one of a pair goes wrong"

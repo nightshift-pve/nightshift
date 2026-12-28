@@ -1,5 +1,7 @@
 # Dutch|English for everything the command, the web interface and the mail say. {} is a filled-in value.
 altijd eerst een snapshot maken|always take a snapshot first
+docker, snap, flatpak en/of apps|docker, snap, flatpak and/or apps
+machines buiten Proxmox, via SSH|machines outside Proxmox, over SSH
 zo oud mag een verse backup hoogstens zijn|how old a fresh backup may be at most
 snapshot kan niet: backup, skip of continue|no snapshot possible: backup, skip or continue
 storage voor die backup; leeg = meeste ruimte|storage for that backup; empty = most free space
@@ -232,6 +234,17 @@ geeft geen antwoord|does not answer
 mist poort {} sinds {}|lacks port {} since {}
 mist service {} sinds {}|lacks service {} since {}
 een van een paar, en deze {}|one of a pair, and this one {}
+ook niet als dat niet te zien is|also not when nobody can tell
+niet aangeraakt, niet te zien of {} goed draait|not touched, no way to tell whether {} is running well
+niet te zien of {} goed draait|no way to tell whether {} is running well
+zelf gekozen, terwijl {} mist service {} sinds {}|chosen by hand, while {} lacks service {} since {}
+zelf gekozen, terwijl {} mist poort {} sinds {}|chosen by hand, while {} lacks port {} since {}
+zelf gekozen, terwijl {} staat op {}, en die is offline|chosen by hand, while {} is on {}, which is offline
+zelf gekozen, terwijl {} geeft geen antwoord|chosen by hand, while {} does not answer
+zelf gekozen, terwijl {} staat uit|chosen by hand, while {} is off
+{} niet in orde|{} not well
+Zelf gekozen, terwijl de andere van het paar niet in orde was|Chosen by hand, while the other one of the pair was not well
+Niet te zien of de andere van het paar goed draait|No way to tell whether the other one of the pair is running well
 {} minuten|{} minutes
 hangt: al {} geen voortgang bij '{}'. Kijk op de machine zelf, daar loopt het mogelijk nog|hangs: no progress for {} during '{}'. Look on the machine itself, it may still be running there
 opgegeven, de machine hangt|given up, the machine is stuck

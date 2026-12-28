@@ -219,6 +219,8 @@ HELP_EN = {
   - if the first one goes wrong, the second stays as it is
   - if one is already broken or off, the other stays as it is too, unless you
     name it yourself; to turn that off: pair_check = false
+  - if nobody can tell, the other goes ahead and the report says so; with
+    pair_strict = true it then stays as it is too
 """,
     "apps": """APPS (--extras apps)
   - apps from a script of community-scripts.org: with their own updater, without

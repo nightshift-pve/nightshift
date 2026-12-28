@@ -216,6 +216,17 @@ def s_pairfirst():
     s=paar("nodeweg"); s.c["nodes"]["pve2"]["online"]=0; s.save(); s.members(); s.pu("run","all"); s.t("the other one is on a host that is gone",s.r(110)=="skipped" and "staat op pve2, en die is offline" in s.j["110"]["msg"])
     s=paar("uitgeschakeld"); ST(s,111,ports=[22]); open(s.d+"/pve/nightshift.toml","w").write("pair_check = false\n"); s.pu("run","all"); s.t("can be turned off",s.r(110)==s.r(111)=="ok")
     s=Cl("rij"); [s.g(110+i,f"web0{i+1}",f"pve{i+1}",extra="onboot: 1\n",state={"up":["a"]}) for i in range(3)]; open(s.d+"/status/112","w").write("stopped"); s.pu("run","all"); s.t("three in a row, one off: another one is still there",s.r(110)==s.r(111)=="ok")
+def s_pairtell():
+    ST=lambda s,k,**v:(lambda f,d:(d.update(v),json.dump(d,open(f,"w"))))(f"{s.d}/guests/{k}/state.json",json.load(open(f"{s.d}/guests/{k}/state.json")))
+    def paar(n,**kw):
+        s=Cl(n); s.g(110,"dns01",state={"up":["a"],"ports":[22,53]},**kw); s.g(111,"dns02","pve2",state={"up":["a"],"ports":[22,53],"runs":["named.service"]},**kw); s.g(112,"los","pve2",state={"up":["a"]}); s.pu("check","all"); s.pu("check","all"); return s
+    # chosen by hand: it goes, and the report says what you passed by. A group from the web window is not chosen by hand
+    s=paar("metdehand"); ST(s,111,ports=[22]); s.pu("run","110"); s.t("by name: done, and the report says so",s.r(110)=="ok" and any(w.startswith("zelf gekozen, terwijl dns02 mist poort 53 sinds") for w in s.j["110"]["warnings"]))
+    ST(s,110,up=["b"]); ST(s,111,ports=[22],up=[]); os.environ["PVU_GROUP"]="1"; e=s.env(); del os.environ["PVU_GROUP"]; p=subprocess.run([sys.executable,PU,"run","110","112"],env=e,capture_output=True,text=True); r=sorted(x for x in os.listdir(s.d+"/log") if x[:2]=="20")[-1]; j={x["key"]:x for x in json.load(open(f"{s.d}/log/{r}/state.json"))["jobs"]}; s.t("everything from the web window: the pair is looked at",j["110"]["result"]=="skipped" and j["112"]["result"] in("ok","uptodate"))
+    s=Cl("onbekend"); s.g(110,"dns01",state={"up":["a"],"ports":[22]}); s.g(111,"dns02","pve2","vm",state={"up":["a"]}); f=s.d+"/pve/nodes/pve2/qemu-server/111.conf"; x=open(f).read().replace("agent: 1","agent: 0"); open(f,"w").write(x)
+    s.pu("check","all"); s.pu("run","all"); s.t("nobody can tell: it goes, and the report says so",s.r(110)=="ok" and "niet te zien of dns02 goed draait" in s.j["110"]["warnings"])
+    ST(s,110,up=["b"]); open(s.d+"/pve/nightshift.toml","w").write("pair_strict = true\n"); s.pu("run","all"); s.t("strict: then it stays as it is",s.r(110)=="skipped" and s.j["110"]["msg"]=="niet aangeraakt, niet te zien of dns02 goed draait")
+    s.pu("run","110"); s.t("strict, but by name it does go",s.r(110)=="ok")
 def s_hang():
     s=Cl("hangt"); open(s.d+"/pve/nightshift.toml","w").write('stall = "5s"\n'); H1={"up":["a"],"hang":60}
     s.g(101,"a",state=H1); s.g(102,"b",state=H1); [s.g(103+i,n) for i,n in enumerate("cde")]; s.g(120,"dns01","pve2",state=H1); s.g(121,"dns02","pve2"); s.g(130,"fw","pve3",tags="last")
@@ -628,5 +639,5 @@ def wrap(f):
     try: f()
     except Exception as e:
         import traceback; traceback.print_exc(); res.append(False)
-with ThreadPoolExecutor(10) as ex: list(ex.map(wrap,[f for f in [s_all,s_select,s_host,s_fail,s_net,s_parallel,s_extra,s_win,s_chain,s_scroll,s_layout,s_reboot,s_hang,s_pair,s_pairfirst,s_options,s_quick,s_new,s_software,s_group,s_settings,s_retry,s_iso,s_haos,s_value] if not sys.argv[1:] or f.__name__ in sys.argv[1:]]))
+with ThreadPoolExecutor(10) as ex: list(ex.map(wrap,[f for f in [s_all,s_select,s_host,s_fail,s_net,s_parallel,s_extra,s_win,s_chain,s_scroll,s_layout,s_reboot,s_hang,s_pair,s_pairfirst,s_pairtell,s_options,s_quick,s_new,s_software,s_group,s_settings,s_retry,s_iso,s_haos,s_value] if not sys.argv[1:] or f.__name__ in sys.argv[1:]]))
 print(sum(res),"passed",len(res)-sum(res),"failed"); shutil.rmtree(T,ignore_errors=True) if all(res) else print("kept:",T); sys.exit(not all(res))
