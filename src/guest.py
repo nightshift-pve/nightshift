@@ -331,6 +331,8 @@ class GuestWork:
                 break
             # After a restart Windows often only then offers the next updates
             c = self.agent_run(job, "check")
+            if c.get("health") == "bad":
+                res, msg = "unhealthy", c["msg"]
             if c.get("result") != "ok" or not int(c.get("inst", 0)):
                 break
             undone = job.placed & set(c.get("todoids", "").split())

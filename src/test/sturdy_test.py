@@ -206,6 +206,11 @@ def u_windows():
     s=cl("bezet",osid={"301":"mswindows","302":"mswindows"},hik={"301":[1,"agent.ps1 reboot",11]}); [s.g(i,n,"pve1","vm",ostype="win11",state={"win":{"rounds":[["KB1"]],"nee":i==302}}) for i,n in((301,"druk"),(302,"nee"))]; s.pu("run","301","302","--reboot")
     s.t("Windows too busy to answer the request to restart: asked again, restarted once",s.r(301)=="ok" and open(s.d+"/guests/301/bootid").read()=="1" and "nog een keer vragen" in "".join(open(f).read() for f in glob.glob(s.d+"/log/2*/301.log")))
     s.t("Windows that really refuses to restart is reported",s.r(302)=="failed" and "weigert de herstart" in s.j["302"]["msg"] and "code 5" in s.j["302"]["msg"])
+    s=cl("nogeens",osid={str(i):"mswindows" for i in range(301,305)}); [s.g(i,n,"pve1","vm",ostype="win11",state={"win":{"rounds":[["KB1"]],**w}}) for i,n,w in((301,"een",{"nogeens":1}),(302,"steeds",{"nogeens":9}),(303,"ziek",{"nogeens":1,"badlater":1}),(304,"weg",{"sneeft":1}))]; s.pu("run","301","302","303","304","--reboot")
+    s.t("Windows restarts once more by itself while Nightshift looks: looked again, done",s.r(301)=="ok" and s.j["301"]["updated"]==1 and open(s.d+"/guests/301/bootid").read()=="2" and "uit zichzelf nog een keer" in "".join(open(f).read() for f in glob.glob(s.d+"/log/2*/301.log")))
+    s.t("Windows that keeps restarting by itself is reported",s.r(302)=="failed" and open(s.d+"/guests/302/bootid").read()=="4")
+    s.t("a service that stays away after that second restart is reported",s.r(303)=="unhealthy" and "service weg" in str(s.j["303"]["warnings"]))
+    s.t("an agent that stops without a restart is still a failure",s.r(304)=="failed" and "onverwacht gestopt" in s.j["304"]["msg"] and open(s.d+"/guests/304/bootid").read()=="1")
 if __name__=="__main__":
     try:
         for n in sys.argv[1:] or [x for x in dir() if x.startswith("u_")]: globals()[n]()

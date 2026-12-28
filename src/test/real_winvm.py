@@ -196,14 +196,14 @@ def main(work, image, iso):
             e = {**s.env(), **env, "PATH": f"{work}/bin:{s.env()['PATH']}"}
             r = subprocess.run([sys.executable, HERE + "/../../nightshift", *a], env=e, capture_output=True, text=True)
             print(r.stdout[-6000:] + r.stderr[-3000:], flush=True)
-            return r.stdout, json.load(open(sorted(x.path for x in os.scandir(s.d + "/log") if x.is_dir())[-1] + "/state.json"))["jobs"][0]
+            last = sorted(x.path for x in os.scandir(s.d + "/log") if x.is_dir())[-1]
+            print(open(last + "/101.log", errors="replace").read()[-9000:] if a[0] == "run" else "", flush=True)
+            return r.stdout, json.load(open(last + "/state.json"))["jobs"][0]
         say("looking for updates")
         _, j = nightshift("check", "101", "--plain")
         t(f"it finds updates: {j['msg']}", j["result"] == "ok" and j["updated"] > 0)
         say("updating, with restarts")
         text, j = nightshift("run", "101", "--reboot", "--plain")
-        for f in sorted(x.path for x in os.scandir(sorted(x.path for x in os.scandir(s.d + "/log") if x.is_dir())[-1]) if x.name.endswith(".log")):
-            print(open(f, errors="replace").read()[-9000:])
         now, again = version(), booted()
         print(power(SERVICES), flush=True)
         t(f"updated: {j['msg']}", j["result"] == "ok" and j["updated"] > 0)
