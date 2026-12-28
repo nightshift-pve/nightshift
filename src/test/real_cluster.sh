@@ -110,6 +110,7 @@ N list
 o=$(N check all --plain); echo "$o" | tail -n 25; has "$o" 'web01.*[0-9]+ updates?|web01.*up to date'; t "it finds and checks the machines" $?
 
 left() { n "$1" "pct exec $2 -- sh -c 'apt-get update -q >/dev/null; apt-get -s full-upgrade | grep -c ^Inst'"; }
+where() { n 1 'pvesh get /cluster/resources --type vm --output-format json' | python3 -c 'import json,sys; print(sorted((x["vmid"],x["node"],x["status"]) for x in json.load(sys.stdin)))'; }
 rest() { # node, container: until nothing in it is updating any more
   for _ in $(seq 80); do n "$1" "pct exec $2 -- sh -c 'pgrep -x dpkg || pgrep -x apt-get || pgrep -f \"[p]ve-update/agent.sh\"'" >/dev/null || return 0; sleep 3; done
 }
@@ -162,6 +163,7 @@ o=$(N run 101 --plain); echo "$o" | tail -n 8; has "$o" 'web01.*(up to date|upda
 
 say "no room for a machine on the other hosts"
 n 1 'qm stop 201 && qm migrate 201 pve2' | tail -n 1; n 2 'qm set 201 --memory 2800 && qm start 201 && qm status 201'; n 2 'cat /proc/sys/kernel/random/boot_id' >boot.old
+for _ in $(seq 20); do where | grep -q "201, 'pve2', 'running'" && break; sleep 3; done          # Proxmox tells the other nodes a little later
 o=$(N hosts); echo "$o"; has "$o" 'memory of the other hosts'; t "it says beforehand that the VM fits nowhere" $?
 N hosts restart pve2 --skip-fixed
 for _ in $(seq 60); do sleep 5; o=$(N hosts); has "$o" 'RESTARTING HOSTS *$' || break; done; echo "$o" | tail -n 15
@@ -184,7 +186,6 @@ for x in "1 101" "2 102" "3 103"; do c=$(left $x); [ "$c" = 0 ]; t "machine ${x#
 
 say "restarting all hosts, one by one"
 for i in 1 2 3; do n "$i" 'cat /proc/sys/kernel/random/boot_id'; done >boot.old
-where() { n 1 'pvesh get /cluster/resources --type vm --output-format json' | python3 -c 'import json,sys; print(sorted((x["vmid"],x["node"],x["status"]) for x in json.load(sys.stdin)))'; }
 n 2 'pct set 104 --onboot 0; pct shutdown 104'          # what is off has to stay off; with onboot Proxmox itself would start it again
 for _ in $(seq 20); do where | grep -q "104, 'pve2', 'stopped'" && break; sleep 3; done
 where | tee where.old; N hosts
