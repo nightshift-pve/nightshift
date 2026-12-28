@@ -129,7 +129,7 @@ class GuestWork:
                 self.take_apps(job)
                 return
             with job.lock:
-                job.d["warnings"].clear()
+                job.d["warnings"][:] = job.early
         snap = self.safety(job)
         if self.cfg["auto_rollback"] and not snap:
             self.warn(job, "vanzelf terugdraaien kan hier niet, er is geen snapshot")
@@ -205,7 +205,7 @@ class GuestWork:
         if c.get("result") != "ok":
             raise Skip(f"kan nu niet naar Debian {new}: {c.get('msg')}")
         with job.lock:
-            job.d["warnings"].clear()
+            job.d["warnings"][:] = job.early
         snap, why = self.snapshot(job)
         if not snap:
             self.cluster.load_backups(g.node)
@@ -308,7 +308,7 @@ class GuestWork:
                 self.set(job, result="uptodate", msg=self.backup_anyway(job))
                 return
         with job.lock:
-            job.d["warnings"].clear()
+            job.d["warnings"][:] = job.early
         if self.mode == "run" and good and not inst and not gone and not job.d["reboot"]:
             snap = None     # only virus definitions, no safety net needed for those
             self.set(job, net="niet nodig")

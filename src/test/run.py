@@ -11,7 +11,7 @@ PWSH = {"cluster_test.py s_win", "cluster_test.py s_extra", "cluster_test.py s_c
 OLD = "pve-update-5.17.0"      # the last release under the old name; only needed to test moving away from it
 SPLIT = {
     "cluster_test.py": "s_all s_select s_host s_fail s_net s_parallel s_scroll s_layout s_reboot s_options s_quick s_new s_software s_group s_retry "
-                       "s_settings s_haos s_value s_hang s_pair s_pairfirst s_extra s_win s_chain s_iso",
+                       "s_settings s_haos s_value s_hang s_pair s_pairfirst s_pairtell s_extra s_win s_chain s_iso",
     "hosts_test.py": "h_good h_wrong h_gone h_service h_ceph h_ha h_choice h_plan",
     "round_test.py": "r_dates r_good r_wrong r_choose r_forecast r_busy r_mail",
     "follow_test.py": "f_notice f_silent f_restored f_catchup f_round f_ahead",
@@ -21,13 +21,14 @@ SPLIT = {
     "api_test.py": "keys maker look do limits notify leaks",
     "steady_test.py": "z_power z_reboot z_undo z_killed z_round z_hosts z_follow z_keys z_mail z_language z_secret",
     "sturdy_test.py": "u_error u_force u_hangup u_start u_slow u_sleep u_screen u_view u_small u_agent u_web u_mail u_hosts u_monitor u_waves u_haos u_windows",
-    "promises_test.py": "b_report b_at_once b_round b_wave b_end b_test b_cmk b_mail b_cli b_hold b_many",
+    "promises_test.py": "b_report b_at_once b_round b_wave b_end b_test b_cmk b_mail b_cli b_hold b_pair b_many",
+    "many_test.py": "m_nights m_size",
 }
 
 
 # Seconds on a laptop, only for the slow ones: that way every part takes about as long
 SLOW = {"agent_test.py": 120, "queue_test.py": 104, "cluster_test.py s_haos": 92, "cluster_test.py s_settings": 68, "win_test.py": 64, "web_test.py": 62,
-        "cluster_test.py s_parallel": 61, "cluster_test.py s_options": 60, "cluster_test.py s_reboot": 54, "cluster_test.py s_hang": 51, "api_test.py do": 48}
+        "cluster_test.py s_parallel": 61, "cluster_test.py s_options": 60, "cluster_test.py s_reboot": 54, "cluster_test.py s_hang": 51, "api_test.py do": 48, "many_test.py m_nights": 65}
 
 
 def share(todo, part):

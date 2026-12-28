@@ -118,7 +118,7 @@ def inventory():
                 continue
             out.append({"key": path.stem, "id": int(path.stem), "kind": kind, "node": path.parts[-3],
                         "name": conf.get("hostname") or conf.get("name") or path.stem,
-                        "os": real_os(kind, path.stem, conf.get("ostype", ""), seen), "ost": conf.get("ostype", ""),
+                        "os": real_os(kind, path.stem, conf.get("ostype", ""), seen), "ost": conf.get("ostype", ""), "onboot": conf.get("onboot") == "1",
                         "snap": max((x for x in snaps if snapshot_time(x)), default=None),
                         "snaps": sorted((x for x in snaps if snapshot_time(x)), reverse=True),
                         "times": snap_times(text),
@@ -1299,7 +1299,8 @@ class Gate:
                         "reboot" in spec["flags"] or cfg["reboot"] == "if-needed", end)
         went = [p for p in plan if p["start"]]
         return {"start": time.time(), "end": max((p["end"] for p in went), default=None), "n": len(plan),
-                "reboot": [p["name"] for p in plan if p["reboot"]], "late": [p["name"] for p in plan if not p["start"]]}
+                "reboot": [p["name"] for p in plan if p["reboot"]], "late": [p["name"] for p in plan if not p["start"]],
+                "pairs": pair_trouble(rows, inv, keys) if cfg["pair_check"] else []}
 
     def op_planning(self, q, s, role):
         rules = ("noupdate", "canary", "last", "snapshot", "backup-first", "important")

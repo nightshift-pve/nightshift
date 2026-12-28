@@ -87,7 +87,7 @@ Nightshift changes systems, so start with `nightshift check all` and one machine
 
 Nightshift is an independent project and is not affiliated with or endorsed by Proxmox Server Solutions GmbH, Microsoft, community-scripts or the makers of the apps it updates.
 
-[When something goes wrong, and removing](docs/recovery.md) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+[Documentation](https://nightshift-pve.app/docs.html) · [When something goes wrong, and removing](docs/recovery.md) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 ## Free, all of it
 

@@ -59,6 +59,16 @@ def b_cli():
     for a in(("05:00","run","all","--until","25:00"),("05:00","run","all","--extras","onzin"),("05:00","run","bestaatniet")): q(*a); s.t("mistake reported right away: "+" ".join(a),s.rc==2)
 def b_hold():
     s=C("hold",'hold = ["pve-manager"]\nremove = ["telnet"]\n'); f=s.d+"/hosts/pve2/state.json"; z=json.load(open(f)); z.update(pkgs=["pve-manager","telnet"],manual=["pve-manager","telnet"]); json.dump(z,open(f,"w")); s.pu("run","host:pve2"); s.out+=str(s.calls("role=host")); s.t("holding applies on a host too",any("hold=pve-manager " in x and "drop= " in x for x in s.calls("role=host")) and not os.path.exists(s.d+"/log/software.json") and s.r("host:pve2") in("ok","uptodate"))
+def b_pair():
+    # what the window says before a run, from what is already known
+    s=C("paarvooraf"); s.g(101,"dns01"); s.g(102,"dns02","pve2",extra="onboot: 1\n"); s.g(103,"los"); [s.g(110+i,f"web0{i+1}") for i in range(3)]; s.g(120,"a",tags="group-x"); s.g(121,"b","pve3",tags="group-x"); s.pu("check","all"); M=mod(s)
+    def zie(keys,**weet):
+        json.dump(weet,open(s.d+"/log/tweelingen.json","w")); inv,rows=M.machines(M.Runs().all())[1:]; x=M.pair_trouble(rows,inv,set(keys)); s.out=str(x); return [(p["key"],p["by"],p["why"]) for p in x]
+    day=time.strftime("%d-%m"); weg={"since":time.time(),"miss":"mist poort 53"}
+    s.t("all is well: nothing to say",zie(["101","102","103","110"])==[]); s.t("the other one is broken",zie(["101","103"],**{"102":weg})==[("101","dns02","mist poort 53 sinds "+day)])
+    s.t("the broken one itself can go",zie(["102"],**{"102":weg})==[]); s.t("three in a row, one broken: another one is left",zie(["110"],**{"111":weg})==[] and zie(["110"],**{"111":weg,"112":weg})!=[])
+    s.t("written down by an older version: no half sentence",zie(["101"],**{"102":{"since":1}})==[])
+    s.c["nodes"]["pve3"]["online"]=0; s.members(); s.t("the other one is on a host that is gone",zie(["120"])==[("120","b","staat op pve3, en die is offline")])
 def b_many():
     s=C("uitaan"); s.g(101,"a"); s.g(102,"b",status="stopped"); os.environ["PVU_POWERWAIT"]="0.02"; s.pu("power","restart","101"); k=[x.split("status/")[1].split()[0] for x in s.calls("pvesh create") if "status/" in x]; s.t("off and on again",k==["shutdown","start"] and open(s.d+"/status/101").read()=="running" and s.rc==0)
     s.t("checked right after that",s.calls("status/start") and s.r(101)=="ok" and s.st["mode"]=="check")

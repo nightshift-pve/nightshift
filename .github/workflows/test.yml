@@ -165,18 +165,23 @@ jobs:
           sudo bash src/test/real_cluster.sh /mnt/cluster nightshift
 
   cluster-trouble:
-    name: Trouble on a real Proxmox VE cluster
+    name: Trouble on a real Proxmox VE cluster (${{ matrix.part }})
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [safety, away]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Broken pairs, putting back, no room, Nightshift killed and the power off
+      # safety: broken pairs, putting back, no room, Nightshift killed and the power off; away: HA, and a host that does not come back
+      - name: Let things go wrong
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q qemu-system-x86 qemu-utils genisoimage nfs-kernel-server dnsmasq-base >/dev/null
           python3 src/build.py
-          sudo bash src/test/real_cluster.sh /mnt/cluster nightshift safety
+          sudo bash src/test/real_cluster.sh /mnt/cluster nightshift ${{ matrix.part }}
 
   windows:
     name: Real ${{ matrix.os }}
