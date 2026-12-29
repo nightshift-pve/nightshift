@@ -3,6 +3,7 @@
 ## Unreleased
 
 - What happens if a host goes down: per host which machines move or stay behind and why, whether the quorum and Ceph survive, and what a sudden failure looks like, when nothing moves and only HA starts machines elsewhere. In the panel to restart hosts, with `nightshift hosts down` and in the API. It only looks
+- Restarting hosts now follows the rules of HA: a machine only goes to a host where HA allows it, preferably one it was given, and machines that HA keeps together or apart stay that way. What then has nowhere to go is off for a while, with the reason
 - Pause the whole cluster with one button or `nightshift pause`, until a date or until someone resumes, with a reason. No schedule, patch round or planned restart of a host begins. Checks go on, and updating yourself still works
 - A schedule a few days after Microsoft's update day: `2-tue+3`. The patch round can also take the first weekend at least so many days after that Tuesday (`--after`)
 - With a period in `pause` that has a reason or no end, or with `after` for the round, update every node: an older version calls that a wrong setting and starts nothing

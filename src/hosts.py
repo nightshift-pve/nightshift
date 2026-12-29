@@ -9,6 +9,7 @@ LOCAL_CD = "in het cd-station zit een cd uit lokale opslag"
 LOCAL_DISK, HOST_DIR, HOST_DEV = "een schijf staat op lokale opslag", "een map van de host is gekoppeld", "er is hardware van de host gekoppeld"
 NO_ROOM, NO_NET, NO_CPU = "past niet in het geheugen van de andere hosts", "het netwerk bestaat niet op een andere host", "de processor is op elke host anders"
 NO_HA, HA_ONLY, NO_VOTES = "er is geen HA voor ingesteld", "HA mag dit alleen op deze host starten", "zonder quorum start HA niets"
+HA_APART, HA_WITH = "HA houdt dit apart van een machine op de andere hosts", "HA houdt dit bij een andere machine, en die twee kunnen niet samen weg"
 
 
 def quick(seconds):
@@ -64,7 +65,7 @@ class Room:
     """What each host has: storage, networks, processor and free memory. Fetched once, then used for the calculations."""
 
     def __init__(self, cluster):
-        self.cl, self.stores = cluster, storage_map()
+        self.cl, self.stores, self.ha = cluster, storage_map(), ha_guests()
         here = [n for n in cluster.nodes.values() if n.online]
         rows = {r.get("node"): r for r in cluster.local.api("/cluster/resources", "--type", "node")}
         use = cluster.local.api("/cluster/resources", "--type", "vm")
@@ -135,41 +136,48 @@ class Room:
             go = {n for n in go if not self.cores[n] or number("cores") * number("sockets") <= self.cores[n]}
         return go, "" if go else NO_CPU
 
-    def plan(self, home):
-        """Divides the running machines of a host over the others: ([(machine, target)], [(machine, why)])."""
-        free, move, stay = dict(self.free), [], []
-        for g in sorted((g for g in self.cl.guests if g.node.name == home and g.status != "stopped" and not g.template), key=lambda g: (-self.need(g), g.id)):
-            go, why = self.targets(g, home)
-            best = max(go, key=lambda n: (free[n], n), default=None)
-            if best is not None and free[best] < self.need(g):
-                best, why = None, NO_ROOM
-            if best is None:
-                stay.append((g, why))
-            else:
-                free[best] -= self.need(g)
-                move.append((g, best))
-        return move, stay
+    def allowed(self, g, go, place):
+        """What HA leaves of the hosts a machine could go to: (hosts, why not). place: where the others are by now."""
+        rule = self.ha.get(g.key)
+        if not rule or not go:
+            return go, ""
+        go = {n for n in go if (rule["only"] is None or n in rule["only"]) and n not in rule["never"]}
+        if not go:
+            return go, HA_ONLY
+        go -= {place.get(k) for k in rule["apart"]}
+        if not go:
+            return go, HA_APART
+        friends = {place[k] for k in rule["with"] if k in place}
+        return go & (friends or go), HA_WITH
 
-    def crash(self, home, ha, votes):
-        """The same when the host suddenly fails: nothing can move any more. ([machines HA starts elsewhere], [(machine, why not)])."""
-        free, go, stay = dict(self.free), [], []
-        for g in sorted((g for g in self.cl.guests if g.node.name == home and g.status != "stopped" and not g.template), key=lambda g: (-self.need(g), g.id)):
-            allowed = ha.get(g.key)
-            where, why = self.targets(g, home, True) if g.key in ha else (set(), NO_HA)
-            if where and allowed is not None and not where & allowed:
-                where, why = set(), HA_ONLY
-            where = where if allowed is None else where & allowed
-            best = max(where, key=lambda n: (free[n], n), default=None)
-            if best is not None and free[best] < self.need(g):
-                best, why = None, NO_ROOM
-            if best is not None and votes is False:
-                best, why = None, NO_VOTES
-            if best is None:
-                stay.append((g, why))
-            else:
-                free[best] -= self.need(g)
-                go.append(g)
-        return go, stay
+    def plan(self, home, sudden=False, votes=None):
+        """Divides the running machines of a host over the others: ([(machine, target)], [(machine, why)]). sudden: only HA does something.
+        Machines that HA keeps together go together or not at all; after a failure each of them starts on its own."""
+        on = [g for g in self.cl.guests if g.status != "stopped" and not g.template]
+        free, place, move, stay = dict(self.free), {g.key: g.node.name for g in on if g.node.name != home}, [], []
+        here = {g.key: g for g in sorted((g for g in on if g.node.name == home), key=lambda g: (-self.need(g), g.id))}
+        while here:
+            some = [here.pop(next(iter(here)))]
+            for g in some if not sudden else ():        # grows while we go along: a friend of a friend comes too
+                some += [here.pop(k) for k in sorted(self.ha.get(g.key, {}).get("with", ())) if k in here]
+            where, why = set(free), {}
+            for g in some:
+                go, no = self.targets(g, home, sudden) if not sudden or g.key in self.ha else (set(), NO_HA)
+                left, rule = self.allowed(g, go, place)
+                where &= left
+                if not left:
+                    why[g.key] = rule if go else no
+            need = sum(self.need(g) for g in some)
+            fits = [n for n in where if free[n] >= need]
+            wish = lambda n: sum(self.ha[g.key]["wish"].get(n, 0) for g in some if g.key in self.ha)
+            if not fits or votes is False:
+                stay += [(g, why.get(g.key, HA_WITH if not where else NO_ROOM if not fits else NO_VOTES)) for g in some]
+                continue
+            best = max(fits, key=lambda n: (wish(n), free[n], n))
+            free[best] -= need
+            move += [(g, best) for g in some]
+            place.update({g.key: best for g in some})
+        return move, stay
 
 
 def roll_seconds(move, stay, back=True):
@@ -179,19 +187,19 @@ def roll_seconds(move, stay, back=True):
 
 def host_plans(cluster, need=()):
     """What happens to the machines of each host when it restarts, and when it suddenly fails. Changes nothing."""
-    room, out, ha, votes, ceph = Room(cluster), [], ha_guests(), votes_now(cluster.local), Ceph(cluster.local)
+    room, out, votes, ceph = Room(cluster), [], votes_now(cluster.local), Ceph(cluster.local)
     for n in cluster.nodes.values():
         if n.online:
             move, stay = room.plan(n.name)
             keeps = None if votes is None else votes[0] - votes_of(n.name) >= votes[1]
-            go, down = room.crash(n.name, ha, keeps)
-            back = lambda g: g.key in ha or g.conf.get("onboot") == "1"
+            go, down = room.plan(n.name, True, keeps)
+            back = lambda g: g.key in room.ha or g.conf.get("onboot") == "1"
             out.append({"name": n.name, "self": n.local, "why": f"Herstart nodig, al {ago(room.up.get(n.name, 0))} aan" if n.name in need else f"Herstart is niet nodig, al {ago(room.up.get(n.name, 0))} aan",
                         "live": sum(g.kind == "vm" for g, _ in move), "kort": [g.name for g, _ in move if g.kind == "lxc"], "vast": [g.name for g, _ in stay],
                         "waarom": list(dict.fromkeys(w for _, w in stay)), "sec": roll_seconds(move, stay),
                         "moves": [{"id": g.key, "name": g.name, "node": t, "live": g.kind == "vm"} for g, t in move], "stays": [{"id": g.key, "name": g.name, "why": w} for g, w in stay],
-                        "crash": {"go": [{"id": g.key, "name": g.name} for g in go], "down": [{"id": g.key, "name": g.name, "why": w, "back": back(g)} for g, w in down]},
-                        "votes": keeps, "fence": keeps is False and bool(ha), "ceph": ceph.without(n.name)})
+                        "crash": {"go": [{"id": g.key, "name": g.name} for g, _ in go], "down": [{"id": g.key, "name": g.name, "why": w, "back": back(g)} for g, w in down]},
+                        "votes": keeps, "fence": keeps is False and bool(room.ha), "ceph": ceph.without(n.name)})
     return out
 
 
@@ -244,19 +252,30 @@ class Ceph:
 
 
 def ha_guests():
-    """{machine: hosts it may run on according to HA, or None for all}. Only what HA really keeps running."""
+    """What HA wants with the machines it really keeps running: {machine: {only: hosts or None, never: hosts, wish: {host: how much}, apart, with: machines}}."""
     ha = ETC_PVE / "ha"
     out, groups = {}, {x["_name"]: x for x in pve_sections(ha / "groups.cfg")}
-    names = lambda text: {x.split(":")[0] for x in re.split(r"[,\s]+", text or "") if x}
+    items = lambda text: [x.partition(":") for x in re.split(r"[,\s]+", text or "") if x]
     on = lambda x, k: k in x and x[k] in ("", "1", "yes", "on", "true")
+
+    def hosts(rule, x, strict, no=False):
+        """Hosts that are only a wish count more with a higher number, and the ones to avoid count less than all others."""
+        nodes = {n: int(p) if p.isdigit() else 0 for n, _, p in items(x.get("nodes"))}
+        rule["wish"] = {n: -1 if no else p + 1 for n, p in nodes.items()}
+        if strict and nodes:
+            rule["never" if no else "only"] = set(nodes)
     for x in pve_sections(ha / "resources.cfg"):
         if x["_kind"] in ("vm", "ct") and x.get("state", "started") in ("started", "enabled"):
-            group = groups.get(x.get("group"), {})
-            out[x["_name"]] = names(group.get("nodes")) if on(group, "restricted") else None
-    for x in pve_sections(ha / "rules.cfg"):       # the same since Proxmox VE 9
-        if x["_kind"] == "node-affinity" and on(x, "strict") and not on(x, "disable"):
-            for key in {k.split(":")[-1] for k in re.split(r"[,\s]+", x.get("resources", ""))} & set(out):
-                out[key] = names(x.get("nodes"))
+            rule = out[x["_name"]] = {"only": None, "never": set(), "wish": {}, "apart": set(), "with": set()}
+            if group := groups.get(x.get("group")):
+                hosts(rule, group, on(group, "restricted"))
+    for x in pve_sections(ha / "rules.cfg"):       # the same since Proxmox VE 9, and there also which machines belong together or apart
+        keys, no = {k for _, _, k in items(x.get("resources"))} & set(out), x.get("affinity") == "negative"
+        for key in keys if not on(x, "disable") else ():
+            if x["_kind"] == "node-affinity":
+                hosts(out[key], x, on(x, "strict"), no)
+            elif x["_kind"] == "resource-affinity":
+                out[key]["apart" if no else "with"] |= keys - {key}
     return out
 
 
@@ -394,6 +413,8 @@ class Roll:
     # -- machines
     def move(self, g, to):
         """Moves one machine and waits until it really runs there; with HA the command is only a request."""
+        if has_ha() and (now := self.guest(g.key)) and now.node.name == to and now.status == "running" and not now.conf.get("lock"):
+            return                      # HA already took it along with another machine
         argv = [g.tool, "migrate", g.key, to, *(["--online"] if g.kind == "vm" else ["--restart", "--timeout", "180"])]
         self.log(f"{g.name} ({g.key}) naar {to}")
         r = g.node.run(argv, timeout=4 * 3600, on_line=lambda x: None)

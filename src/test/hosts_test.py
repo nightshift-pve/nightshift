@@ -50,6 +50,19 @@ def h_ha():
     s=cl("ha",ha=1); os.makedirs(s.d+"/pve/ha"); open(s.d+"/pve/ha/resources.cfg","w").write("vm: 201\n\tstate started\n"); g(s,201,"web","pve2"); v=plan(s); rol(s,["pve2"])
     s.t("HA: waits until the machine has really moved",s.h["pve2"]["st"]=="done" and "aan= " in s.b[0] and plan(s)==v)
     s=cl("ha2",nodes={"pve1":{"ip":"10.0.0.1","online":1},"pve2":{"ip":"10.0.0.2","online":1}}) if 0 else None
+def h_rules():
+    s=cl("regels",ha=1,mem={"pve1":[64,8],"pve2":[64,8],"pve3":[64,30]}); os.makedirs(s.d+"/pve/ha"); W=lambda f,x: open(f"{s.d}/pve/ha/{f}.cfg","w").write(x)
+    for i,n in((201,"strikt"),(202,"wens"),(203,"thuis"),(204,"a"),(205,"b"),(206,"los")): g(s,i,n,"pve2")
+    g(s,301,"c","pve1"); W("resources","".join(f"vm: {i}\n\tgroup {x}\n\n" if x else f"vm: {i}\n\n" for i,x in((201,"s"),(202,"w"),(203,"t"),(204,""),(205,""),(301,"")))); W("groups","group: s\n\tnodes pve2,pve3\n\trestricted 1\n\ngroup: w\n\tnodes pve3:2,pve2:1\n\ngroup: t\n\tnodes pve2\n\trestricted 1\n")
+    m=los(s); s.st=None; s.j={}; s.rc=0
+    def look(): x=m.host_plans(m.Cluster(m.load_config())); x=next(y for y in x if y["name"]=="pve2"); s.out=str(x); return {y["name"]:y["node"] for y in x["moves"]},{y["name"]:y["why"] for y in x["stays"]}
+    a,b=look(); s.t("groups: strict only where it may, a wish first, and off for a while without a host",(a["strikt"],a["wens"],a["los"],b)==("pve3","pve3","pve1",{"thuis":m.HA_ONLY}))
+    s.c["mem"]["pve3"]=[64,61]; s.save(); a,b=look(); s.t("no room there: a wish goes elsewhere, strict does not",a["wens"]=="pve1" and b["strikt"]==m.NO_ROOM); s.c["mem"]["pve3"]=[64,30]; s.save()
+    os.remove(s.d+"/pve/ha/groups.cfg"); W("rules","resource-affinity: x\n\tresources vm:204,vm:301\n\taffinity negative\n\nresource-affinity: y\n\tresources vm:204,vm:205\n\taffinity positive\n\nnode-affinity: z\n\tresources vm:203\n\tnodes pve1\n\taffinity negative\n\tstrict 1\n"); a,b=look()
+    s.t("rules: apart from the one on pve1, and together, and away from a host",(a["a"],a["b"],a["thuis"],b)==("pve3","pve3","pve3",{}))
+    v=plan(s); rol(s,["pve2"]); to={int(x[1]):x[2] for y in s.calls("migrate") if "ssh" not in y and (x:=re.search(r"migrate (20\d) (pve[13])",y))}; s.out+=str(to); s.t("and the real restart does the same",s.h["pve2"]["st"]=="done" and "aan= " in s.b[0] and plan(s)==v and (to[204],to[205],to[203])==("pve3","pve3","pve3"))
+    f=s.d+"/pve/nodes/pve2/qemu-server/205.conf"; x=open(f).read(); open(f,"w").write(x.replace("snel:","local-lvm:")); a,b=look(); s.t("one of two that stay together is stuck: both off for a while, each with its own reason",b=={"a":m.HA_WITH,"b":m.LOCAL_DISK})
+    W("rules","resource-affinity: x\n\tresources vm:204,vm:301,vm:302\n\taffinity negative\n"); W("resources","vm: 204\n\nvm: 301\n\nvm: 302\n"); g(s,302,"d","pve3"); a,b=look(); s.t("nowhere apart: off for a while",b["a"]==m.HA_APART)
 def h_choice():
     s=cl("blijf"); g(s,201,"web","pve2"); g(s,102,"dns","pve2","lxc"); rol(s,["pve2"],"uit",False); s.t("do not move back: stays where it is",plan(s)["201"]!="pve2" and plan(s)["102"]!="pve2" and st(s,201)==st(s,102)=="running" and s.h["pve2"]["st"]=="done")
     s=cl("skip",unitstuk={"pve3":["smartd.service"]}); g(s,201,"web","pve2"); g(s,203,"vast","pve2",op="local-lvm"); g(s,301,"db","pve3"); v=plan(s); rol(s,["pve2","pve3"],"skip"); s.t("skip a host with something stuck, the next one goes",s.h["pve2"]["st"]=="skip" and s.h["pve3"]["st"]=="done" and plan(s)==v and not s.calls("migrate 201") and "smartd.service" in s.h["pve3"]["notes"][0])
@@ -83,7 +96,7 @@ def h_down():
     g(s,201,"web","pve2"); g(s,202,"nas","pve2",op="local-lvm",extra="onboot: 1\n"); g(s,203,"gpu","pve2",extra="cpu: host\n"); g(s,204,"vast","pve2"); g(s,102,"los","pve2","lxc"); g(s,205,"dood","pve2",status="stopped"); g(s,301,"db","pve3")
     open(s.d+"/pve/ha/resources.cfg","w").write("vm: 201\n\tstate started\n\nvm: 202\n\tstate started\n\nvm: 203\n\nvm: 204\n\tgroup thuis\n\nvm: 301\n\tstate disabled\n"); open(s.d+"/pve/ha/groups.cfg","w").write("group: thuis\n\tnodes pve2:2\n\trestricted 1\n")
     m=los(s); v=plan(s); look=lambda n="pve2": next(x for x in m.host_plans(m.Cluster(m.load_config())) if x["name"]==n); x=look(); s.st=None; s.j={}; s.rc=0; s.out=str(x); down={y["name"]:(y["why"],y["back"]) for y in x["crash"]["down"]}
-    s.t("planned: every machine with where it goes",{y["name"] for y in x["moves"]}=={"web","gpu","vast","los"} and all(y["node"] in("pve1","pve3") for y in x["moves"]) and [(y["name"],y["why"]) for y in x["stays"]]==[("nas",m.LOCAL_DISK)])
+    s.t("planned: every machine with where it goes",{y["name"] for y in x["moves"]}=={"web","gpu","los"} and all(y["node"] in("pve1","pve3") for y in x["moves"]) and {y["name"]:y["why"] for y in x["stays"]}=={"nas":m.LOCAL_DISK,"vast":m.HA_ONLY})
     s.t("sudden: only HA with shared storage starts elsewhere",[y["name"] for y in x["crash"]["go"]]==["gpu","web"] or [y["name"] for y in x["crash"]["go"]]==["web","gpu"]); s.t("the rest is down, with why and whether it comes back by itself",down=={"nas":(m.LOCAL_DISK,True),"vast":(m.HA_ONLY,True),"los":(m.NO_HA,False)})
     s.t("out of HA is not HA",{y["name"]:y["why"] for y in look("pve3")["crash"]["down"]}=={"db":m.NO_HA}); s.t("three hosts keep their quorum, without Ceph nothing about it",x["votes"] is True and x["ceph"] is None and not x["fence"])
     os.remove(s.d+"/pve/ha/groups.cfg"); open(s.d+"/pve/ha/rules.cfg","w").write("node-affinity: a\n\tresources vm:201,vm:204\n\tnodes pve2\n\tstrict 1\n\nnode-affinity: b\n\tresources vm:203\n\tnodes pve2\n"); s.t("the rules of a newer Proxmox",{y["name"] for y in look()["crash"]["go"]}=={"gpu"})

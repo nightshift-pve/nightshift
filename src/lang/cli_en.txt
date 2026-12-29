@@ -1811,6 +1811,8 @@ kies --week of --after, niet allebei|choose --week or --after, not both
 ## what happens if a host goes down
 er is geen HA voor ingesteld|HA is not set up for it
 HA mag dit alleen op deze host starten|HA may only start this on this host
+HA houdt dit apart van een machine op de andere hosts|HA keeps this apart from a machine on the other hosts
+HA houdt dit bij een andere machine, en die twee kunnen niet samen weg|HA keeps this with another machine, and the two cannot leave together
 zonder quorum start HA niets|without quorum HA starts nothing
 Ceph geeft niet alles door|Ceph does not tell everything
 Ceph blijft werken|Ceph keeps working
