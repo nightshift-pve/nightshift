@@ -49,12 +49,14 @@ class Restart:
             self.set(job, hold="herstart nodig, er werkt nog iemand" if n == 1 else f"herstart nodig, er werken nog {n} mensen")
         return bool(n)
 
-    def reboot(self, job, first=False):
-        """Restarts and checks. Returns 'unhealthy' on problems, otherwise None."""
+    def reboot(self, job, first=False, itself=False):
+        """Restarts and checks. Returns 'unhealthy' on problems, otherwise None.
+        itself: ask for nothing, only look whether Windows is restarting once more by itself. False when it is not."""
         t = job.t
         self.still(job)
-        self.set(job, phase="herstarten")
-        for _ in range(4):
+        if not itself:
+            self.set(job, phase="herstarten")
+        for _ in range(0 if itself else 4):
             r = t.agent("bootid")
             old = r.out.strip() if r.rc == 0 else ""
             if old.strip("-"):
@@ -62,7 +64,9 @@ class Restart:
             time.sleep(POLL * 3)
             self.follow(job)
         else:
-            raise no_answer(Fail(f"niet herstart, want de machine geeft geen antwoord: {r.error}"), r)
+            if not itself:
+                raise no_answer(Fail(f"niet herstart, want de machine geeft geen antwoord: {r.error}"), r)
+            old = job.boot
         job.touched, away = True, time.time()
 
         def ask():
@@ -71,10 +75,12 @@ class Restart:
             return t.restart()
         if t.ha:
             t.ha.reboot()
-        else:
+        elif not itself:
             r = ask()
-            if t.win and r.rc and r.rc not in (124, 255):
+            if t.win and "shutdown.exe" in r.out:
                 raise Fail(f"Windows weigert de herstart: {r.error}")
+            if t.win and r.rc:      # right after a big update Windows may be too busy to answer: it restarts after all, or is asked again below
+                self.log(job, f"geen antwoord op de vraag om te herstarten: {r.error}")
         # Windows may restart one extra time while processing updates
         limit, settle = (5400, 60 if POLL >= 1 else 0.3) if t.win else (600, 0)
         job.patience = limit + 900
@@ -91,6 +97,8 @@ class Restart:
                 if t.tool and t.node.run([t.tool, "status", t.key]).out.split()[-1:] == ["stopped"]:
                     self.log(job, "machine is uit gebleven, aanzetten")
                     t.node.run([t.tool, "start", t.key], timeout=300)
+            if itself and now == old and time.time() - away > 60 * min(POLL, 1):
+                return False
             if now and now == old and time.time() > again and not t.ha:     # still simply running: the command was lost on the way
                 again = time.time() + 300 * min(POLL, 1)
                 self.log(job, "de herstart is niet begonnen, nog een keer vragen")
@@ -99,6 +107,9 @@ class Restart:
                 seen, since = now, time.time()
             if now not in ("", old) and time.time() - since >= settle:
                 self.set(job, down=round(job.d["down"] + since - away))
+                job.boot = now
+                if itself:
+                    self.log(job, "Windows is uit zichzelf nog een keer herstart")
                 break
         else:
             self.warn(job, f"na de herstart {limit // 60} minuten niet teruggekomen")

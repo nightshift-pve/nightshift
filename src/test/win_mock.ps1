@@ -81,6 +81,7 @@ function global:New-Object {
             } else {
                 $u.done = $true
                 if ($u.reboot) { $global:M.pendingAt = MBoots }
+                foreach ($k in 'ondemand', 'manual') { if ($global:M."to_$k") { $global:M | Add-Member -Force NoteProperty $k $global:M."to_$k" } }
                 if ($global:M.breaks) { $global:M.services = @($global:M.services | Where-Object { $_ -ne $global:M.breaks }); $global:M.ports = @(3389) }
                 MSave
                 $r = MObj @{ ResultCode = 2; HResult = 0; E = '0' }
@@ -110,14 +111,14 @@ function global:Get-CimInstance {
                 $m = 'Manual'; if (@($global:M.off) -contains $Matches[1]) { $m = 'Disabled' }
                 return MObj @{ Name = $Matches[1]; StartMode = $m }
             }
-            foreach ($n in $global:M.services) { MObj @{ Name = $n } }
+            foreach ($n in $global:M.services) { if ($n -eq $global:M.manual -and $Filter -like '*StartMode*') { continue }; MObj @{ Name = $n } }
         }
     }
 }
 function global:Get-NetTCPConnection { param($State, $ErrorAction) foreach ($p in $global:M.ports) { MObj @{ LocalPort = $p } } }
 function global:Test-Path {
     param([Parameter(Position = 0)]$Path, $LiteralPath)
-    if ("$Path" -like 'HKLM:*') { return "$Path" -like '*\TriggerService\TriggerInfo' }
+    if ("$Path" -like 'HKLM:*') { return "$Path" -like '*\TriggerService\TriggerInfo' -or ($global:M.ondemand -and "$Path" -like "*\$($global:M.ondemand)\TriggerInfo") }
     if ($LiteralPath -match '^D:\\sources\\install\.(wim|esd)$') { $c = MCd; return [bool]($c -and $c.kind -eq $Matches[1]) }
     if ($LiteralPath) { return Microsoft.PowerShell.Management\Test-Path -LiteralPath $LiteralPath }
     Microsoft.PowerShell.Management\Test-Path $Path

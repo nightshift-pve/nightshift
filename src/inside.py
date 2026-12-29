@@ -111,11 +111,19 @@ class Inside:
 
     def agent_run(self, job, mode):
         """Starts the agent and follows it to the end. Returns the final result."""
-        try:
-            d = self.agent_follow(job, mode)
-        finally:
-            if job.medium:
-                self.eject(job)
+        for left in (2, 1, 0):
+            try:
+                d = self.agent_follow(job, mode)
+                break
+            except Fail:        # Windows may restart once more, minutes after the first time: what ran there is gone then, and is simply done again
+                res = self.reboot(job, itself=True) if left and job.t.win and job.boot and not (job.gone or job.adrift) else False
+                if res is False:
+                    raise
+                if res:
+                    return {"result": "unhealthy", "health": "bad", "msg": "problemen na de herstart"}
+            finally:
+                if job.medium:
+                    self.eject(job)
         try:
             self.packs(job)
         except (Fail, Skip, OSError, ValueError) as e:      # only for the overview: the result itself stays as it is

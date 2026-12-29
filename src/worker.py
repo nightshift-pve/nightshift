@@ -18,6 +18,7 @@ class Job:
         self.idle = False           # waits until nobody is working there: does not hold a slot
         self.gone = False           # given up: the machine hangs, the result is already fixed
         self.fresh = False          # restarted in this run
+        self.boot = ""              # which start of the machine that was
         self.adrift = False         # an update may still be running in the guest
         self.medium = None          # CD drive that temporarily holds a Windows ISO: (name, what was in it)
         self.touched = False        # something has already changed: do not start all over again

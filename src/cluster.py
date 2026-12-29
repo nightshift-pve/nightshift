@@ -378,8 +378,8 @@ class Guest(Target):
         extra = ["--pass-stdin", "1"] if data is not None else []
         r = self.node.run(["qm", "guest", "exec", self.key, "--timeout", str(int(timeout)),
                            *extra, "--", *argv], data, timeout + 20)
-        if r.rc != 0:
-            return r
+        if r.rc != 0:       # Proxmox got no answer. Its own code can be anything then, and says nothing about the command
+            return Result(124 if r.rc == 124 else 255, r.out, r.err)
         try:
             d = json.loads(r.out)
         except ValueError:
