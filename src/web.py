@@ -199,8 +199,11 @@ class Runs:
 def running(st):
     if st["done"] or not st["pid"] or not pid_alive(st["pid"]):
         return False
-    try:        # after a reboot another program may have this number
-        return bool(re.search(OURS.encode(), Path(f"/proc/{st['pid']}/cmdline").read_bytes()))
+    try:        # after a reboot another program may have this number, and so may another nightshift
+        if st.get("born") and born_here(st["pid"]) not in ("", st["born"]):
+            return False
+        cmd = Path(f"/proc/{st['pid']}/cmdline").read_bytes()
+        return st.get("run", "").encode() in cmd and bool(re.search(OURS.encode(), cmd))
     except OSError:
         return not Path("/proc/self").exists()
 
@@ -847,7 +850,7 @@ def calm_config():
 def lock_held(me):
     """Who is busy according to the lock, except when that was a broken-off run on this node."""
     own = ClusterLock.owner()
-    if own and own.get("node") == me and not running({"done": False, "pid": own.get("pid")}):
+    if own and own.get("node") == me and not running({"done": False, "pid": own.get("pid"), "born": own.get("born")}):
         return None
     return own
 

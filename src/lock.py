@@ -1,4 +1,20 @@
 # ------------------------------------------------------------------ cluster lock
+BOOT_ID = "/proc/sys/kernel/random/boot_id"
+
+
+def born(text):
+    """Which start of the computer, and when in it a process began: from its stat and the boot id. Together that never comes back."""
+    f = text.rpartition(")")[2].split()
+    return f"{f[-1]} {f[19]}" if len(f) > 20 else ""
+
+
+def born_here(pid):
+    try:
+        return born(Path(f"/proc/{pid}/stat").read_text(errors="replace") + Path(BOOT_ID).read_text())
+    except OSError:
+        return ""
+
+
 class ClusterLock:
     """One run at a time in the whole cluster (mkdir in /etc/pve is atomic across the cluster)."""
 
@@ -20,10 +36,11 @@ class ClusterLock:
         node = cluster.nodes.get(own["node"])
         if not node:
             return None
-        r = node.run(["cat", f"/proc/{own['pid']}/cmdline"]) if Path("/proc/self").exists() or not node.local \
+        # After a reboot another nightshift may have this number: then it did not begin at the same moment
+        r = node.run(["cat", *(f"/proc/{own['pid']}/{x}" for x in ("cmdline", "stat")), BOOT_ID]) if Path("/proc/self").exists() or not node.local \
             else node.run(["ps", "-o", "command=", "-p", str(own["pid"])])
         if r.rc == 0:
-            return own if re.search(OURS, r.out) else None
+            return own if re.search(OURS, r.out) and (not own.get("born") or born(r.out) in ("", own["born"])) else None
         return own if r.rc in (124, 255) else None
 
     @classmethod
@@ -59,7 +76,7 @@ class ClusterLock:
 
     @staticmethod
     def assign(cluster, pid, run):
-        (LOCK / "owner").write_text(json.dumps({"node": cluster.local.name, "pid": pid, "run": run}))
+        (LOCK / "owner").write_text(json.dumps({"node": cluster.local.name, "pid": pid, "run": run, "born": born_here(pid)}))
 
     @classmethod
     def release(cls, run=None):
