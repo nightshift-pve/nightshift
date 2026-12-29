@@ -33,6 +33,7 @@ class Job:
         self.waited, self.ill = False, None       # one of a pair: let the other go first; was something wrong here already?
         self.early = []             # said before it began: stays when the look beforehand is wiped
         self.saved = 0              # last backup of a machine outside Proxmox, according to the machine itself
+        self.works = None           # what must work and did before anything changed: {thing: where that was asked}
         self.d = {"key": target.key, "name": target.name, "node": target.node.name, "kind": target.kind,
                   "phase": "wacht", "pct": None, "result": None, "msg": "", "net": "", "btime": None, "backup": None, "warnings": [],
                   "updated": 0, "autoremoved": 0, "removed": [], "upremoved": [], "agents": [], "docker": None,
@@ -54,6 +55,9 @@ def clock_after(clock_, since):
 @@NET@@
 
 
+@@WORKS@@
+
+
 @@APPS@@
 
 
@@ -69,7 +73,7 @@ def clock_after(clock_, since):
 @@PAIRS@@
 
 
-class Worker(Inside, SafetyNet, Apps, Reach, Restart, GuestWork, Pairs):
+class Worker(Inside, SafetyNet, Works, Apps, Reach, Restart, GuestWork, Pairs):
     """Background process that carries out the run. The screen only reads state.json."""
 
     def __init__(self, rundir):

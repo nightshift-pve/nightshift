@@ -1326,11 +1326,11 @@ class Gate:
             for k in [k for k, v in out[name].items() if k not in DEFAULTS or type(v) is not type(DEFAULTS[k])]:       # otherwise the page cannot even show it
                 del out[name][k]
                 out["wrong"] = f"{path}: " + (T(f"'{k}' heeft het verkeerde type") if k in DEFAULTS else T(f"onbekende instelling '{k}'"))
-            for k in ("notify", "ssh", "external", "before", "after", "mail"):     # this may contain secrets and addresses
+            for k in ("notify", "ssh", "external", "before", "after", "must_work", "mail"):     # this may contain secrets and addresses
                 if role < 3 and out[name].get(k):
                     out[name][k] = T("alleen zichtbaar voor beheer")
             if role < 3 and isinstance(out[name].get("machines"), dict):
-                out[name]["machines"] = {m: {k: v for k, v in d.items() if k not in ("before", "after")}
+                out[name]["machines"] = {m: {k: v for k, v in d.items() if k not in ("before", "after", "must_work")}
                                          for m, d in out[name]["machines"].items() if isinstance(d, dict)}
         if role < 3 and "wrong" in out:
             out["wrong"] = HUSH

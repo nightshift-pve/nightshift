@@ -12,7 +12,7 @@ API_MOST = 50                           # this many keys
 # What the executing part accepts from a key. The second group is about the whole cluster and does not fit a key for a few machines
 API_OPS = {"start", "stop", "queue", "power", "rollback", "release", "tag"}
 API_WHOLE = {"plan", "plandel", "roundact", "configset", "hostgo", "hoststop"}
-API_NEVER = {"proxmox_roles", "mail", "notify", "ssh", "external", "before", "after", "machines"}     # who may come in, where messages go and commands of your own
+API_NEVER = {"proxmox_roles", "mail", "notify", "ssh", "external", "before", "after", "must_work", "machines"}     # who may come in, where messages go, commands of your own and what the host asks
 
 
 def api_conf():

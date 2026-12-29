@@ -342,6 +342,17 @@ HELP_EN = {
   - each takes 15 minutes at most
   - if 'before' fails, the machine is not updated
   - 'after' always runs once 'before' had its turn
+ What must work (must_work), per machine
+    [machines.120]
+    must_work = ["https://10.0.0.5/login", "tcp:5432", "service:nginx"]
+  - a web address must return a code below 400, its own certificate is fine.
+    Asked from the host. If that cannot reach it, then in the machine itself,
+    just like an address with localhost. Redirects are not followed
+  - tcp:PORT listens on the machine itself, service:NAME runs
+  - if it no longer works after an update or restart, the machine needs
+    attention. With --auto-rollback it goes back to the snapshot
+  - it gets 5 minutes to come up, Windows 10
+  - what did not work beforehand either is only reported
 """,
     "mail": """MAIL AND NOTIFICATIONS
   mail to ADDRESS[,ADDRESS]  who gets the report

@@ -103,13 +103,15 @@ class Apps:
                 self.lend(job, cpu, ram * (2 if cure == "mem" else 1))
                 job.extra_args = [f"only={','.join(x[0] for x in todo)}", *([f"cure={cure}", f"same={int(not snap)}"] if cure else [])]
                 d = self.agent_run(job, "apps")
+                if d.get("result") != "failed" and d.get("changed") == "1" and self.works_after(job):
+                    d = {**d, "result": "failed", "msg": next(w for w in reversed(job.d["warnings"]) if w.startswith("werkt niet meer")), "appwhy": "works"}       # trying again gives the same
                 if d.get("result") != "failed":
                     break
                 cure = d.get("appwhy") or "other"
                 self.log(job, f"poging {turn}: {d.get('msg')}")
                 # After the last try, or when trying again changes nothing: back to how it was
                 touched = touched or d.get("changed") == "1"
-                last = turn == 2 or cure in ("ask", "busy", "slow") or bool(self.stop_reason)
+                last = turn == 2 or cure in ("ask", "busy", "slow", "works") or bool(self.stop_reason)
                 if snap and d.get("changed") == "1":
                     self.app_back(job, snap)
                 if last:

@@ -46,6 +46,7 @@ SETTINGS = {
     "firewalls": "pfSense en OPNsense bijwerken en herstarten",
     "before": "opdracht voor een update (Linux)",
     "after": "opdracht na een update (Linux)",
+    "must_work": "moet werken na een update, per machine",
     "windows_source": "microsoft, of wsus als je die gebruikt",
     "windows_accept_eula": "Windows-updates met extra licentie accepteren",
     "notify": "mail:adres,adres of ntfy:URL of webhook:URL",
@@ -113,6 +114,7 @@ DEFAULTS = {
     "firewalls": False,           # pfSense and OPNsense: always looked at, only updated with this, behind a snapshot or backup, and they restart
     "before": "",
     "after": "",
+    "must_work": [],              # per machine only: a web address, tcp:5432 or service:nginx, see works.py
     "windows_source": "microsoft",  # microsoft | wsus = as configured in Windows
     "windows_accept_eula": False, # accept updates with extra licence terms
     "notify": "",                 # mail:address, ntfy:https://... or webhook:https://...

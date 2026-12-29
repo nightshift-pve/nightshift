@@ -111,6 +111,8 @@ class Inside:
 
     def agent_run(self, job, mode):
         """Starts the agent and follows it to the end. Returns the final result."""
+        if mode not in ("check", "uplook") and job.works is None:      # right before the first real change
+            self.works_before(job)
         for left in (2, 1, 0):
             try:
                 d = self.agent_follow(job, mode)

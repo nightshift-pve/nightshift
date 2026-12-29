@@ -2,6 +2,8 @@
 
 ## 5.41.0
 
+- Say per machine what must work after an update: a web address, a TCP port or a service (`must_work`, or in the panel of the machine). If it stops working after an update or a restart, the machine needs attention, and with `--auto-rollback` it goes back to the snapshot. For Linux, Windows and machines outside Proxmox, and web addresses for Home Assistant
+- What did not work before the update either never puts a machine back. That is only reported, also by `nightshift check`
 - Sign in through OpenID (Entra, Authentik, Keycloak): set it up once as a realm in Proxmox, and it is there as a button. Rights stay where they were, in Proxmox
 - Numbers for a dashboard, with an API key that may only look: `/api/v1/metrics` for Prometheus and `/api/v1/summary` for Home Assistant
 - A waiting update that closes a flaw attackers use right now gets the mark "being attacked now": on the screen, in the report and mail, and in the API. For Debian, Ubuntu (not its kernels) and the Debian packages of a Proxmox host. What gets updated, and when, stays the same

@@ -342,6 +342,17 @@ HELP = {
   - elk hoogstens 15 minuten
   - gaat 'before' mis, dan wordt de machine niet bijgewerkt
   - 'after' draait altijd als 'before' aan de beurt was
+ Wat moet werken (must_work), per machine
+    [machines.120]
+    must_work = ["https://10.0.0.5/login", "tcp:5432", "service:nginx"]
+  - een webadres moet een code onder 400 geven, een eigen certificaat mag.
+    Gevraagd vanaf de host. Komt die er niet bij, dan in de machine zelf,
+    net als een adres met localhost. Er wordt niet doorgestuurd
+  - tcp:POORT luistert op de machine zelf, service:NAAM draait
+  - werkt het na een update of herstart niet meer, dan is de machine niet in
+    orde. Met --auto-rollback gaat hij terug naar de snapshot
+  - het krijgt 5 minuten om op te komen, Windows 10
+  - wat vooraf al niet werkte, wordt alleen gemeld
 """,
     "mail": """MAIL EN MELDINGEN
   mail to ADRES[,ADRES]    wie het verslag krijgt

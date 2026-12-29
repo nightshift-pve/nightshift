@@ -915,6 +915,40 @@ refresh() {
   grep -qE '^(Hit|Get):' "$W/out"
 }
 
+# ---------- what must work according to the owner ----------
+web_code() { # address: the code it answers with, nothing without an answer, ? when there is no way to ask
+  unset http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY
+  if have curl; then curl -q -gks -m 10 -o /dev/null -w '%{http_code}' "$1" 2>/dev/null </dev/null | sed 's/^000$//'
+  elif have wget; then
+    { if have timeout; then limit 15 wget -S -O /dev/null -T 10 --no-check-certificate "$1"; else wget -S -O /dev/null -T 10 --no-check-certificate "$1"; fi; } 2>&1 </dev/null |
+      sed -n 's|.*HTTP/[0-9.]* \([1-5][0-9][0-9]\).*|\1|p' | head -n 1
+  else echo '?'; fi
+}
+port_said() { # number: does something listen there? Every list has a heading, so an empty one says nothing
+  p=$1
+  if [ "$PM" = pkg ] && have sockstat; then l=$(sockstat -46l 2>/dev/null | awk '{print $6}')
+  elif have ss; then l=$(ss -ltn 2>/dev/null | awk '{print $4}')
+  elif have netstat; then l=$(netstat -ltn 2>/dev/null | awk '{print $4}')
+  else        # in there it is hexadecimal
+    p=$(printf '%04X' "$1")
+    l=$(cat "$R/proc/net/tcp" "$R/proc/net/tcp6" 2>/dev/null | awk 'NR==1 || $4=="0A" {print $2}')
+  fi
+  if [ -z "$l" ]; then echo '?'
+  elif printf '%s\n' "$l" | grep -q ":$p\$"; then echo yes
+  else echo no; fi
+}
+service_runs() { # name
+  if have systemctl; then systemctl is-active --quiet -- "$1"
+  elif have rc-service; then rc-service "$1" status
+  elif [ "$PM" = pkg ]; then service "$1" onestatus
+  else service "$1" status; fi
+}
+service_said() { # name
+  if ! have systemctl && ! have rc-service && ! have service; then echo '?'
+  elif service_runs "$1" >/dev/null 2>&1 </dev/null; then echo yes
+  else echo no; fi
+}
+
 # ---------- health ----------
 snap_health() { # suffix
   if have systemctl; then
@@ -3814,6 +3848,18 @@ case $1 in
     rm -f "$D/ports.pulse" "$D/failed.pulse"
     echo pulse=1
     ;;
+  works)          # one line for every word: a code, yes, no, or ? when there is no way to tell
+    shift
+    rp_kind
+    for a; do
+      case $a in
+        http://* | https://*) echo "w=$(web_code "$a")" ;;
+        tcp:*) echo "w=$(port_said "${a#tcp:}")" ;;
+        service:*) echo "w=$(service_said "${a#service:}")" ;;
+        *) echo 'w=?' ;;
+      esac
+    done
+    ;;
   health)
     rp_kind
     if compare_health; then echo health=ok; else
@@ -3822,6 +3868,6 @@ case $1 in
       [ -n "$P" ] && echo "warn=poort luistert niet meer na reboot: $P"
     fi
     ;;
-  *) echo "gebruik: agent.sh probe|start|poll|users|prereboot|pulse|health" >&2; exit 2 ;;
+  *) echo "gebruik: agent.sh probe|start|poll|users|prereboot|pulse|works|health" >&2; exit 2 ;;
 esac
 exit 0

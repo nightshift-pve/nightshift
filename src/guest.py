@@ -53,6 +53,7 @@ class GuestWork:
 
     def guest_running(self, job):
         g = job.t
+        job.works = None
         self.set(job, phase="verkennen")
         if g.kind == "vm" and (g.os == "windows" or not g.ssh):
             r = g.node.run(["qm", "guest", "cmd", g.key, "get-osinfo"], timeout=30)
@@ -117,6 +118,7 @@ class GuestWork:
             return
         if self.mode == "check":
             self.safety(job, dry=True)
+            self.works_before(job)
             self.finish_check(job, self.agent_run(job, "check"))
             return
         if self.mode == "run" and (self.wants_net(g) or self.wants_backup(g) or g.kind == "ext" and ext_old(*self.ext_backup(job))):
@@ -176,6 +178,8 @@ class GuestWork:
         # An update that Windows refuses does not hold up the restart for the ones that did work
         only = d.get("only") == "1" and not self.cfg["auto_rollback"]
         must = d.get("mustboot") == "1"      # a firewall is only half updated until then
+        if res in ("ok", "uptodate") and not must and (job.d.get("changed") or job.fresh):
+            res = self.works_after(job) or res
         idle = res == "uptodate" and job.fresh      # nothing done since the last restart: another one will not clear it either
         if (res in ("ok", "uptodate") or only) and not idle and job.d["reboot"] and (must or self.may_reboot(job)):
             if must:
@@ -295,6 +299,7 @@ class GuestWork:
             return
         if self.mode == "check":
             self.safety(job, dry=True)
+            self.works_before(job)
         c = self.agent_run(job, "check")
         if self.mode == "check":
             self.finish_check(job, c)

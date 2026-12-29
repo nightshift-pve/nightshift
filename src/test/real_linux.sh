@@ -33,4 +33,6 @@ echo "--- check again" && run check "ok"
 left=$(printf '%s\n' "$out" | sed -n 's/^inst=//p')
 [ "${left:-0}" = 0 ] || { echo "FAIL  $left updates left after updating"; exit 1; }
 [ -n "$(sh "$agent" software | sed -n 2p)" ] || { echo "FAIL  no software list"; exit 1; }
+# Which ports listen: every distribution has other tools to see that
+[ "$(sh "$agent" works tcp:1)" = w=no ] || { echo "FAIL  ports: $(sh "$agent" works tcp:1)"; exit 1; }
 echo "all good"

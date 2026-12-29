@@ -1756,3 +1756,25 @@ AANGEVALLEN|ATTACKED NOW
 heeft nog een lek dat nu wordt aangevallen|still has a flaw that is being attacked now
 hebben nog een lek dat nu wordt aangevallen|still have a flaw that is being attacked now
 De update staat klaar: {}|The update is ready: {}
+moet werken na een update, per machine|must work after an update, per machine
+must_work kan alleen per machine, onder [machines.NUMMER]|must_work can only be set per machine, under [machines.NUMBER]
+{}must_work heeft meer dan {} regels|{}must_work has more than {} entries
+{}must_work: '{}' klopt niet, gebruik een webadres zonder wachtwoord, tcp:5432 of service:nginx|{}must_work: '{}' is not right, use a web address without a password, tcp:5432 or service:nginx
+kijken wat er werkt|looking at what works
+webadres {} geeft geen antwoord|web address {} does not answer
+webadres {} geeft {}|web address {} returns {}
+webadres {}|web address {}
+poort {} luistert niet|port {} is not listening
+werkt niet meer: {}|no longer works: {}
+werkt niet: {}|does not work: {}
+werkte vooraf al niet: {}|did not work beforehand either: {}
+niet na te kijken: {}|cannot be checked: {}
+gevraagd in de machine zelf: {}|asked in the machine itself: {}
+de machine zegt niet wat er werkt: {}|the machine does not say what works: {}
+werkt niet meer|no longer works
+werkt niet|does not work
+niet na te kijken|cannot be checked
+Werkt niet meer sinds de update|No longer works since the update
+Hoort te werken, maar doet het niet|Should work, but does not
+Hoort te werken, maar is hier niet na te kijken|Should work, but cannot be checked here
+Kijk in de machine waarom dit niet meer werkt, of ga terug naar de snapshot als die er is|Look in the machine why this no longer works, or go back to the snapshot if there is one
