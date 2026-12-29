@@ -208,7 +208,7 @@ def audit2():
     class Site(http.server.BaseHTTPRequestHandler):
         def log_message(s,*a): pass
         def do_GET(s): s.send_response({"/goed":200,"/door":302}.get(s.path,503)); s.send_header("Location","/goed"); s.send_header("Content-Length","0"); s.end_headers()
-    key=T+"/k.pem"; subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes","-keyout",key,"-out",T+"/c.pem","-days","2","-subj","/CN=nep"],check=True,capture_output=True); tls=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); tls.load_cert_chain(T+"/c.pem",key)
+    key=T+"/k.pem"; subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes","-keyout",key,"-out",T+"/c.pem","-days","2","-subj","/CN=nep"],check=True,capture_output=True); tls=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); tls.minimum_version=ssl.TLSVersion.TLSv1_2; tls.load_cert_chain(T+"/c.pem",key)
     L=[http.server.ThreadingHTTPServer(("127.0.0.1",0),Site) for _ in "ab"]; L[1].socket=tls.wrap_socket(L[1].socket,server_side=True); [threading.Thread(target=x.serve_forever,daemon=True).start() for x in L]; A,S=[x.server_address[1] for x in L]
     for want,items in ((["yes","yes","no","no"],["service:MSSQL","service:W3SVC op het scherm","service:Spooler","service:MSS"]),(["yes","no"],["tcp:3389","tcp:338"]),(["200","302","503","200",""],[f"http://127.0.0.1:{A}/goed",f"http://127.0.0.1:{A}/door",f"http://127.0.0.1:{A}/ziek",f"https://127.0.0.1:{S}/goed","http://127.0.0.1:1/"]),(["?"],["iets"])):
         p=ps(mk("werkt"+items[0].partition(":")[0]),"works",base64.b64encode("\n".join(items).encode()).decode()); t("what must work: "+items[0].partition(":")[0],[x[2:] for x in p.stdout.splitlines() if x.startswith("w=")]==want,{"log":p.stdout+p.stderr})
