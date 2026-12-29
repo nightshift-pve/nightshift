@@ -17,7 +17,7 @@
 <a class="jump" href="#month">Skip to the page</a>
 <header class="solid">
   <a class="brand" href="./" aria-label="Nightshift"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mark"/></svg><b>NIGHTSHIFT</b><small>Business</small></a>
-  <nav aria-label="Page"><a href="#month">Your month</a><a href="#report">Report</a><a href="#rehearsal">Rehearsal</a><a href="#safe">Your data</a><a href="#compare">Free or Business</a><a class="gh" href="./">Nightshift</a></nav>
+  <nav aria-label="Page"><a href="#month">Your month</a><a href="#report">Report</a><a href="#rehearsal">Rehearsal</a><a href="#safe">Your data</a><a href="#compare">Free or Business</a><a href="#price">Price</a><a class="gh" href="./">Nightshift</a></nav>
 </header>
 <svg width="0" height="0" class="defs" aria-hidden="true"><defs>
   <linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="4" y1="1" x2="17" y2="23"><stop offset="0" stop-color="#fff0dc"/><stop offset="1" stop-color="#cf8f6d"/></linearGradient>
@@ -30,6 +30,7 @@
   <h1>Every customer.<br>Every cluster.<br>One screen.</h1>
   <p class="lead">See who needs you today, update from one place, and show your customers that it was done.</p>
   <p class="go"><a class="btn" href="#start">Be ready for it</a><a class="btn ghost" href="#month">See what it does</a></p>
+  <p class="from">From €32.50 a month. Try it for 30 days first.</p>
   <div class="frame"><img src="business-screen.jpg" width="2200" height="1528" alt="Ten clusters of six customers in one list, the one that needs attention on top"></div>
 </section>
 
@@ -96,20 +97,54 @@
   </tbody></table>
 </section>
 
-<section id="deal" class="band" style="padding-top:0">
-  <h2>One edition, everything in it.</h2>
-  <ul class="tick deal"><li>As many customers, clusters and colleagues as you like</li><li>Try it for 30 days first</li><li>New versions and help by mail for a year</li><li>Not renewed? Your version keeps working</li></ul>
+<section id="price" class="band pricing">
+  <p class="for">One edition, everything in it</p>
+  <h2>All your customers.<br><em>From €32.50 a month.</em></h2>
+  <p class="lead">For your first 5 hosts. That is about five minutes of your time per host.</p>
+  <div class="cost">
+    <div class="slide">
+      <label for="hosts">How many Proxmox hosts do you look after?</label><output id="n" for="hosts">5</output>
+      <input id="hosts" type="range" min="1" max="100" value="5" style="--at:4%">
+      <p class="ends" aria-hidden="true"><span>1</span><span>25</span><span>50</span><span>75</span><span>100</span></p>
+    </div>
+    <dl aria-live="polite">
+      <div class="main"><dt>A month</dt><dd id="month-price">€32.50</dd></div>
+      <div><dt>Per host, a month</dt><dd id="host-price">€6.50</dd></div>
+      <div><dt>Your time, per host</dt><dd id="minutes">5 minutes</dd></div>
+      <div><dt>Billed once a year</dt><dd id="year-price">€390</dd></div>
+    </dl>
+    <small>€390 a year for up to 5 hosts, every next host €69, from the 26th €49. Excluding VAT. Your time is counted at €75 an hour. A host is a server that runs Proxmox VE. More than 100? We make you an offer.</small>
+  </div>
+  <ul class="gets">
+    <li><b>Unlimited</b>Machines, customers, clusters and colleagues</li>
+    <li><b>30 days</b>To try it first, with every function</li>
+    <li><b>A year</b>Of new versions, and help by mail</li>
+    <li><b>Yours</b>Not renewed? Your version keeps working</li>
+  </ul>
 </section>
 
 <section id="start" class="band ask">
   <h2>Coming soon. Start today.</h2>
   <p class="lead">Put the free Nightshift on your clusters now. When Business is there, you connect them and everything is on one screen.</p>
-  <p class="go"><a class="btn" href="./#install">Install Nightshift, free</a><a class="btn ghost" href="https://github.com/nightshift-pve/nightshift/subscription">Tell me on GitHub</a></p>
-  <small>On GitHub: Watch, Custom, Releases. The price and the date follow there and here.</small>
+  <p class="go"><a class="btn" href="./#install">Install Nightshift, free</a></p>
+  <small>The date follows on this page.</small>
 </section>
 </main>
 <footer role="contentinfo"><a class="brand" href="./"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mark"/></svg><b>NIGHTSHIFT</b></a>
   <p>The customers on this page are made up. Not affiliated with Proxmox Server Solutions GmbH or Microsoft.</p>
   <p><a href="./">Nightshift, free</a><a href="docs.html">Docs</a><a href="tested.html">Tested</a><a href="about.html">About</a><a href="https://github.com/nightshift-pve/nightshift">Source</a></p></footer>
+<script>
+(function () {
+  const by = id => document.getElementById(id), slider = by('hosts')
+  const euro = (x, cents) => '€' + x.toLocaleString('en-GB', {minimumFractionDigits: cents, maximumFractionDigits: cents})
+  function show() {
+    const n = +slider.value, year = 390 + Math.max(0, Math.min(n, 25) - 5) * 69 + Math.max(0, n - 25) * 49, host = year / 12 / n, time = Math.round(host / 75 * 60)
+    by('n').textContent = n; by('month-price').textContent = euro(year / 12, 2); by('host-price').textContent = euro(host, 2)
+    by('minutes').textContent = time + ' minutes'; by('year-price').textContent = euro(year, 0)
+    slider.style.setProperty('--at', (n - 1) / 99 * 100 + '%')
+  }
+  slider.addEventListener('input', show); show()
+})()
+</script>
 </body>
 </html>
