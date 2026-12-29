@@ -110,10 +110,24 @@ class SafetyNet:
         while (snap := "pveupd-" + time.strftime("%Y%m%d-%H%M%S")) == job.d.get("snapshot"):
             time.sleep(.2)      # the packages took less than a second
         r = g.node.run([g.tool, "snapshot", g.key, snap, "--description", T("Gemaakt door nightshift")], timeout=1800)
-        if r.rc:
+        if r.rc and not (r.rc in (124, 255) and self.snapped(job, snap)):
             return None, f"snapshot mislukt: {r.error}"
         self.set(job, net="snapshot", snapshot=snap)
         return snap, ""
+
+    def snapped(self, job, snap):
+        """No answer, but Proxmox may still be at it: waits, and looks whether the snapshot came after all. Nothing may change in the machine meanwhile."""
+        g, end = job.t, time.time() + 3600 * min(POLL, 1)
+        job.patience = 3600 + 1800
+        while True:
+            there = g.reload()
+            if there and g.conf.get("lock") != "snapshot":
+                text = (ETC_PVE / "nodes" / g.node.name / ("lxc" if g.kind == "lxc" else "qemu-server") / f"{g.id}.conf").read_text(errors="replace")
+                return snap in snap_times(text)
+            if time.time() > end:
+                raise Fail("de snapshot is na lang wachten nog niet klaar, daarom niet bijgewerkt" if there else "niet te zien of de snapshot klaar is, daarom niet bijgewerkt")
+            job.seen = time.monotonic()
+            time.sleep(POLL * 5)
 
     def backup_anyway(self, job):
         """There is nothing to update, but a backup was explicitly requested."""

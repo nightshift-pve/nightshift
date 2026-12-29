@@ -26,31 +26,34 @@ class Restart:
                  else f"herstart en gecontroleerd in {clock(time.time() - begin)}")
 
     def users(self, job):
-        """How many people are working on this machine now; 0 when there is no way to tell."""
+        """How many people are working on this machine now; None when there is no way to tell."""
         r = job.t.agent("users", timeout=60)
         m = re.search(r"^users=(\d+)", r.out, re.M)
-        if not m:
-            self.log(job, "niet te zien of er iemand is aangemeld, dat houdt de herstart niet tegen")
-        return int(m[1]) if m else 0
+        return int(m[1]) if m else None
 
     def in_use(self, job):
-        """Waits with the restart while someone is working. True: someone still is, so do not restart now."""
-        if not self.own(job.t).get("wait_users", self.cfg.get("wait_users")) or job.t.kind == "host":
+        """Waits with the restart while someone is working. True: someone still is, or nobody can tell, so do not restart now."""
+        if not self.own(job.t).get("wait_users", self.cfg.get("wait_users")) or job.t.kind == "host" or job.t.ha:
             return False
-        n = self.users(job)
+        n, lost = self.users(job), 0
         end = time.time() + duration(self.cfg["wait_users_max"])
         end = min(end, self.until) if self.until else end
-        if n:
-            self.set(job, phase="wacht met herstarten, er werkt nog iemand")
+        if n != 0:
+            self.set(job, phase="wacht met herstarten, er werkt nog iemand" if n else "kijken of er nog iemand werkt")
             job.idle = True             # the slot is free for another
-        while n and time.time() < end and not self.stop_reason and not job.gone:
+        while n != 0 and time.time() < end and not self.stop_reason and not job.gone and (n or lost < 4):
             job.seen = time.monotonic()      # waiting is not silence
             time.sleep(30 * min(POLL, 1))
-            n = self.users(job)
+            now = self.users(job)
+            if now is None:             # no answer: what was known still counts
+                lost += 1
+                self.follow(job)
+            else:
+                n, lost = now, 0
         job.idle, job.seen = False, time.monotonic()
-        if n:
-            self.set(job, hold="herstart nodig, er werkt nog iemand" if n == 1 else f"herstart nodig, er werken nog {n} mensen")
-        return bool(n)
+        if n != 0:
+            self.set(job, hold="herstart nodig, niet te zien of er nog iemand werkt" if n is None else "herstart nodig, er werkt nog iemand" if n == 1 else f"herstart nodig, er werken nog {n} mensen")
+        return n != 0
 
     def reboot(self, job, first=False, itself=False):
         """Restarts and checks. Returns 'unhealthy' on problems, otherwise None.

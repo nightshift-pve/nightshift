@@ -184,7 +184,6 @@ controle voor de herstart mislukt, niet herstart: {}|check before the restart fa
 herstart is niet nodig|no restart needed
 herstart, maar niet alles draait weer, zie LET OP|restarted, but not everything is running again, see NOTE
 herstart en gecontroleerd in {}|restarted and checked in {}
-niet te zien of er iemand is aangemeld, dat houdt de herstart niet tegen|cannot see whether someone is signed in, that does not hold back the restart
 wacht met herstarten, er werkt nog iemand|waiting to restart, someone is still working
 herstart nodig, er werken nog {} mensen|restart needed, {} people are still working
 herstart nodig, er werkt nog iemand|restart needed, someone is still working
@@ -1851,3 +1850,11 @@ Toch doen, dan staat die opslag even stil: nightshift hosts restart {} --ceph-st
 de opslag van deze host is niet te lezen: {}|the storage of this host cannot be read: {}
 niet te zien of er diensten mislukt zijn op deze host|no way to tell whether services failed on this host
 ook als Ceph daardoor opslag stilzet|even if Ceph stops storage because of it
+kijken of er nog iemand werkt|checking whether someone is still working
+herstart nodig, niet te zien of er nog iemand werkt|restart needed, no way to tell whether someone is still working
+Windows moet eerst herstarten, maar niet te zien of er nog iemand werkt|Windows must restart first, but there is no way to tell whether someone is still working
+staat uit, en niet te zien hoeveel geheugen de host nog vrij heeft|powered off, and no way to tell how much memory the host has left
+niet te zien hoe vol thin pool {} is|no way to tell how full thin pool {} is
+gaat misschien nog aan, een volgende run zet hem dan weer uit|may still come on, a next run then turns it off again
+de snapshot is na lang wachten nog niet klaar, daarom niet bijgewerkt|the snapshot is still not ready after a long wait, so not updated
+niet te zien of de snapshot klaar is, daarom niet bijgewerkt|no way to tell whether the snapshot is ready, so not updated

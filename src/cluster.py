@@ -463,17 +463,26 @@ class Cluster:
         self.guests += [Outside(self, n, x) for n, x in sorted(cfg["external"].items())]
         Lang.names = frozenset([*self.nodes, *(g.name for g in self.guests)])
         self.backups, self.storages, self.unread, self._idx = {}, {}, {}, threading.Lock()
-        self.mute, self.taken = {}, {}         # nodes that did not answer, and room for backups being made right now
+        self.mute, self.taken, self.turns = {}, {}, {}         # nodes that did not answer, and room for backups being made right now
         self.origin = {}
 
     def read_members(self):
-        try:
-            data = json.loads((ETC_PVE / ".members").read_text())
-        except (OSError, ValueError):
-            data = {}
+        """False when Proxmox does not say. In a cluster that is never read as: all is well."""
+        for n in range(3):
+            try:
+                data = json.loads((ETC_PVE / ".members").read_text())
+                break
+            except (OSError, ValueError):       # /etc/pve is away for a moment while Proxmox itself is updated
+                data = {}
+                time.sleep(min(POLL, 1) if n < 2 else 0)
+        if not data and any(f.exists() for f in (ETC / "corosync/corosync.conf", ETC_PVE / "corosync.conf")):
+            self.quorate = False
+            if self.nodes:          # what was known about the others stays
+                return False
+        else:
+            self.quorate = bool(data.get("cluster", {}).get("quorate", 1))
         me = data.get("nodename") or socket.gethostname().split(".")[0]
         lst = data.get("nodelist") or {me: {"online": 1}}
-        self.quorate = bool(data.get("cluster", {}).get("quorate", 1))
         for name, d in sorted(lst.items()):
             n = self.nodes.setdefault(name, Node(name, d.get("ip"), local=name == me))
             n.online = bool(d.get("online")) or n.local
@@ -563,9 +572,14 @@ class Cluster:
         return out
 
     # -- backups and storage
-    def load_backups(self, node):
-        """Backups visible from a node; shared storages are read only once."""
+    def turn(self, key):
+        """A lock of its own for every node and every storage."""
         with self._idx:
+            return self.turns.setdefault(key, threading.Lock())
+
+    def load_backups(self, node):
+        """Backups visible from a node; shared storages are read only once. A slow storage only keeps those waiting that need it."""
+        with self.turn(node.name):
             if node.name in self.storages:
                 return
             at, e = self.mute.get(node.name, (0, None))
@@ -586,13 +600,14 @@ class Cluster:
                     unread.append(s["storage"])
                     continue
                 key = ("*" if s.get("shared") else node.name, s["storage"])
-                if key not in self.backups:
-                    try:
-                        self.backups[key] = node.api(
-                            f"/nodes/{node.name}/storage/{s['storage']}/content", "--content", "backup",
-                            timeout=300)
-                    except Fail:
-                        self.backups[key] = None
+                with self.turn(key):
+                    if key not in self.backups:
+                        try:
+                            self.backups[key] = node.api(
+                                f"/nodes/{node.name}/storage/{s['storage']}/content", "--content", "backup",
+                                timeout=300)
+                        except Fail:
+                            self.backups[key] = None
                 if self.backups[key] is None:
                     unread.append(s["storage"])
                 for b in self.backups[key] or []:
@@ -661,7 +676,7 @@ class Cluster:
                     try:
                         thin = json.loads(r.out)["report"][0]["lv"]
                     except (ValueError, LookupError):
-                        thin = []
+                        return f"niet te zien hoe vol thin pool {store} is"
                 vg, pool = self.thin_names(store)
                 for lv in thin:
                     if (lv["vg_name"], lv["lv_name"]) == (vg, pool):
