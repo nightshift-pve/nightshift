@@ -195,14 +195,10 @@ def check_config(cfg):
             raise Usage(f"{k} moet minstens 1 zijn")
     if cfg["max_removals"] < 0:
         raise Usage("max_removals kan niet onder 0")
-    if cfg["pause"]:
-        a, _, b = cfg["pause"].partition("..")
-        try:
-            good = time.strptime(a, "%Y-%m-%d") <= time.strptime(b, "%Y-%m-%d") and len(cfg["pause"]) == 22
-        except ValueError:
-            good = False
-        if not good:
-            raise Usage("pause moet twee datums zijn, bijvoorbeeld 2026-12-24..2027-01-02")
+    try:
+        rests(cfg["pause"])
+    except ValueError:
+        raise Usage("pause moet twee datums zijn, bijvoorbeeld 2026-12-24..2027-01-02") from None
     if not re.fullmatch(r"([A-Za-z0-9][A-Za-z0-9._-]*)?", cfg["backup_storage"]):
         raise Usage("backup_storage is geen geldige naam van een storage")
     for vm, dest in cfg["ssh"].items():     # must never be read as an ssh option

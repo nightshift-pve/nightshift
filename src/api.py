@@ -11,7 +11,7 @@ API_RATE, API_KEEP = 300, 1000          # questions per minute per key; this man
 API_MOST = 50                           # this many keys
 # What the executing part accepts from a key. The second group is about the whole cluster and does not fit a key for a few machines
 API_OPS = {"start", "stop", "queue", "power", "rollback", "release", "tag"}
-API_WHOLE = {"plan", "plandel", "roundact", "configset", "hostgo", "hoststop"}
+API_WHOLE = {"plan", "plandel", "roundact", "configset", "hostgo", "hoststop", "hostplan", "pause"}
 API_NEVER = {"proxmox_roles", "mail", "notify", "ssh", "external", "before", "after", "must_work", "machines"}     # who may come in, where messages go, commands of your own and what the host asks
 
 
@@ -218,6 +218,8 @@ ROUTES = (
     ("GET", "queue", 1, "queue", "de wachtrij", {}),
     ("GET", "schedules", 1, "schedules", "de vaste schema's", {}),
     ("GET", "round", 1, "round", "de patchronde", {}),
+    ("GET", "pause", 1, "paused", "of het cluster gepauzeerd is", {}),
+    ("GET", "hosts", 3, "hosts_down", "wat er gebeurt als een host herstart of uitvalt", {}),
     ("GET", "settings", 3, "settings", "de instellingen", {}),
     ("POST", "check", 2, "start", "machines controleren", {**WHO, **HOW}),
     ("POST", "update", 2, "start", "machines bijwerken", {**WHO, **UPD, **HOW}),
@@ -231,8 +233,10 @@ ROUTES = (
     ("POST", "rules", 3, "rules", "vaste regel op machines", {"machines": WHO["machines"], "rule": (str, ", ".join(API_RULE)), "on": (bool, "aan of uit")}),
     ("POST", "runs/{run}/stop", 2, "stop", "niets nieuws meer beginnen", {"force": (bool, "meteen afbreken, alleen beheer")}),
     ("DELETE", "queue/{order}", 2, "unqueue", "uit de wachtrij halen", {}),
-    ("POST", "schedules", 3, "schedule", "schema maken", {"days": (list, "mon tot en met sun"), "dates": (list, "in plaats van days: dagen van de maand, 1 tot en met 31 of last"), "weeks": (list, "bij days: alleen de 1e, 2e, 3e, 4e of last van de maand"), "time": (str, "06:00"), "type": (str, "check, update of restart"), "all": WHO["all"], "nodes": WHO["nodes"], **UPD}),
+    ("POST", "schedules", 3, "schedule", "schema maken", {"days": (list, "mon tot en met sun"), "dates": (list, "in plaats van days: dagen van de maand, 1 tot en met 31 of last"), "weeks": (list, "bij days: alleen de 1e, 2e, 3e, 4e of last van de maand"), "days_after": (int, "bij weeks: zoveel dagen na die dag, 1 tot en met 28"), "time": (str, "06:00"), "type": (str, "check, update of restart"), "all": WHO["all"], "nodes": WHO["nodes"], **UPD}),
     ("DELETE", "schedules/{schedule}", 3, "unschedule", "schema weghalen", {}),
+    ("POST", "pause", 3, "pause", "het hele cluster pauzeren", {"until": (str, "tot en met deze datum, zonder: tot je hervat"), "reason": (str, "waarom")}),
+    ("POST", "resume", 3, "resume", "het cluster hervatten", {}),
     ("POST", "round/{action}", 3, "roundact", "patchronde: " + ", ".join(API_ROUND), {"date": (str, "bij move: de zaterdag")}),
     ("POST", "hosts/restart", 3, "hosts", "Proxmox-hosts één voor één herstarten", {"hosts": (list, "namen van de hosts"), "fixed": (str, "machines die niet kunnen verhuizen: off of skip"), "back": (bool, "daarna terugverhuizen")}),
     ("POST", "hosts/stop", 3, "hosts_stop", "daarna geen host meer", {}),
@@ -490,7 +494,7 @@ class Ask:
 
     def do_schedules(self):
         self.whole()
-        return {"schedules": [{"id": p["id"], "on": p["on"], "days": [API_DAYS[d] for d in p["days"]] if p["days"] and not p["dates"] else [], "dates": ["last" if d < 0 else d for d in p["dates"]], "weeks": ["last" if n < 0 else n for n in p["nth"]], "time": p["time"], "command": shlex.join(p["argv"])} for p in read_plans()]}
+        return {"schedules": [{"id": p["id"], "on": p["on"], "days": [API_DAYS[d] for d in p["days"]] if p["days"] and not p["dates"] else [], "dates": ["last" if d < 0 else d for d in p["dates"]], "weeks": ["last" if n < 0 else n for n in p["nth"]], "days_after": p["after"], "time": p["time"], "command": shlex.join(p["argv"])} for p in read_plans()]}
 
     def do_round(self):
         self.whole()
@@ -554,8 +558,28 @@ class Ask:
         days = list(API_DAYS) if dates and not days else days
         if not act or not days or any(d not in API_DAYS for d in days):
             raise Deny("geef type (check, update of restart) en days (mon tot en met sun)", 400)
-        self.act("plan", spec=self.spec(act), days=sorted({API_DAYS.index(d) for d in days}), dates=dates, nth=weeks, time=self.body.get("time"), on=True)
+        self.act("plan", spec=self.spec(act), days=sorted({API_DAYS.index(d) for d in days}), dates=dates, nth=weeks, after=self.body.get("days_after") or 0, time=self.body.get("time"), on=True)
         return {"ok": True}
+
+    def do_paused(self):
+        self.whole()
+        now = paused(load_config())
+        return {"paused": bool(now), "until": now[1] or None if now else None, "reason": now[2] if now else ""}
+
+    def do_pause(self):
+        self.act("pause", do="pause", until=self.body.get("until", ""), why=self.body.get("reason", ""))
+        return self.do_paused()
+
+    def do_resume(self):
+        self.act("pause", do="resume")
+        return self.do_paused()
+
+    def do_hosts_down(self):
+        self.whole()
+        few = lambda L: [{"machine": x["id"], "name": x["name"], "reason": T(x["why"])} for x in L]
+        return {"hosts": [{"name": h["name"], "seconds": h["sec"], "quorum_stays": h["votes"], "ceph": h["ceph"] and {"state": h["ceph"][0], "text": T(h["ceph"][1])},
+                           "restart": {"moves": [{"machine": x["id"], "name": x["name"], "to": x["node"], "without_interruption": x["live"]} for x in h["moves"]], "off": few(h["stays"])},
+                           "failure": {"starts_elsewhere": [{"machine": x["id"], "name": x["name"]} for x in h["crash"]["go"]], "off": few(h["crash"]["down"])}} for h in self.act("hostplan")["hosts"]]}
 
     def do_unschedule(self):
         self.act("plandel", id=int(self.part["schedule"]) if re.fullmatch(r"\d{1,3}", self.part["schedule"]) else None)

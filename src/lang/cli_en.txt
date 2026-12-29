@@ -44,7 +44,7 @@ opdracht na een update (Linux)|command after an update (Linux)
 microsoft, of wsus als je die gebruikt|microsoft, or wsus if you use that
 Windows-updates met extra licentie accepteren|accept Windows updates with an extra licence
 run, problems (ook na check), of all|run, problems (also after check), or all
-rust: planning doet dan alleen controles|quiet: the schedule then only runs checks
+pauze: er begint dan niets vanzelf|pause: nothing starts by itself then
 SSH-adres voor Linux-VM's zonder guest agent|SSH address for Linux VMs without guest agent
 niet herstarten zolang er iemand werkt|do not restart while someone is working
 zo lang wachten, dan een volgende keer|wait this long, then leave it for next time
@@ -1552,7 +1552,7 @@ dag {} van de maand|day {} of the month
 en de laatste dag|and the last day
 de laatste dag van de maand|the last day of the month
 Ingesteld: {} om {} 'nightshift {}' vanaf deze node.|Set: {} at {} 'nightshift {}' from this node.
-gebruik: nightshift timer 06:00 run all, of met dagen ertussen: mon,thu of 1,15,last of 2-tue|use: nightshift timer 06:00 run all, or with days in between: mon,thu or 1,15,last or 2-tue
+gebruik: nightshift timer 06:00 run all, of met dagen ertussen: mon,thu of 1,15,last of 2-tue of 2-tue+3|use: nightshift timer 06:00 run all, or with days in between: mon,thu or 1,15,last or 2-tue or 2-tue+3
 een nieuwe hoofdversie kan alleen bij machines van Proxmox die je zelf kiest|a new major version is only possible for machines of Proxmox that you choose yourself
 ook apps van community-scripts en andere|also apps from community-scripts and others
 in plaats van days: dagen van de maand, 1 tot en met 31 of last|instead of days: days of the month, 1 to 31 or last
@@ -1778,3 +1778,65 @@ Werkt niet meer sinds de update|No longer works since the update
 Hoort te werken, maar doet het niet|Should work, but does not
 Hoort te werken, maar is hier niet na te kijken|Should work, but cannot be checked here
 Kijk in de machine waarom dit niet meer werkt, of ga terug naar de snapshot als die er is|Look in the machine why this no longer works, or go back to the snapshot if there is one
+## pausing the whole cluster
+Het cluster is gepauzeerd tot en met {}|The cluster is paused through {}
+Het cluster is gepauzeerd tot iemand hervat|The cluster is paused until someone resumes
+Dit is met de hand gestart en gaat gewoon door.|This was started by hand and goes ahead.
+Alleen controles gaan door. Zelf bijwerken kan gewoon. Weer aanzetten: nightshift resume|Only checks go on. You can still update yourself. To go on again: nightshift resume
+Hervat: de planning en de patchronde gaan weer door.|Resumed: the schedules and the patch round go on again.
+cluster gepauzeerd tot en met {}|cluster paused through {}
+cluster gepauzeerd tot en met {}: {}|cluster paused through {}: {}
+cluster gepauzeerd tot iemand hervat|cluster paused until someone resumes
+cluster gepauzeerd tot iemand hervat: {}|cluster paused until someone resumes: {}
+cluster hervat|cluster resumed
+het cluster is niet gepauzeerd|the cluster is not paused
+het cluster is gepauzeerd, hervat dat eerst|the cluster is paused, resume it first
+kies een datum vanaf vandaag, bijvoorbeeld 2027-01-02|choose a date from today on, for example 2027-01-02
+deze node heeft een eigen rustperiode in {}, haal die daar eerst weg|this node has a quiet period of its own in {}, remove it there first
+of het cluster gepauzeerd is|whether the cluster is paused
+het hele cluster pauzeren|pause the whole cluster
+het cluster hervatten|resume the cluster
+tot en met deze datum, zonder: tot je hervat|through this date, without: until you resume
+waarom|why
+## so many days after the day Microsoft brings out its updates
+{} dagen na de updatedag van Microsoft|{} days after Microsoft's update day
+1 dag na de updatedag van Microsoft|1 day after Microsoft's update day
+{} dagen na de {}|{} days after the {}
+1 dag na de {}|1 day after the {}
+kies 1 tot en met 28 dagen erna|choose 1 to 28 days after it
+bij weeks: zoveel dagen na die dag, 1 tot en met 28|with weeks: this many days after that day, 1 to 28
+of het eerste weekend zoveel dagen na de updatedag van Microsoft, 0 = niet|or the first weekend this many days after Microsoft's update day, 0 = not
+[round]: after moet 0 tot en met 21 zijn|[round]: after must be 0 to 21
+kies --week of --after, niet allebei|choose --week or --after, not both
+## what happens if a host goes down
+er is geen HA voor ingesteld|HA is not set up for it
+HA mag dit alleen op deze host starten|HA may only start this on this host
+zonder quorum start HA niets|without quorum HA starts nothing
+Ceph geeft niet alles door|Ceph does not tell everything
+Ceph blijft werken|Ceph keeps working
+Ceph verliest de meerderheid van zijn monitors, dan staat alle opslag op Ceph stil|Ceph loses the majority of its monitors, and then all storage on Ceph stands still
+Ceph zet {} stil: er blijven te weinig kopieën over|Ceph stops {}: too few copies are left
+in Ceph kan {} meer kopieën op één host hebben|in Ceph {} may have several copies on one host
+Geplande herstart|Planned restart
+Plotselinge uitval|Sudden failure
+verhuist|moves
+start daar opnieuw op|starts again there
+even uit|off meanwhile
+start elders|starts elsewhere
+blijft uit|stays off
+start weer mee met de host|starts again with the host
+zet je daarna zelf weer aan|you turn it on again yourself
+er draait hier geen enkele machine|no machine is running here
+niet te bekijken|cannot be seen
+blijft, het cluster werkt door|stays, the cluster keeps working
+weg: er kan niets meer starten of veranderen|lost: nothing can start or change any more
+weg: er kan niets meer starten of veranderen, en hosts met HA-machines starten zelf opnieuw op|lost: nothing can start or change any more, and hosts with HA machines restart themselves
+Er is niets veranderd. Bij plotselinge uitval verhuist er niets, alleen HA start machines elders.|Nothing was changed. In a sudden failure nothing moves, only HA starts machines elsewhere.
+Wat er gebeurt als een host uitvalt: nightshift hosts down|What happens if a host goes down: nightshift hosts down
+wat er gebeurt als een host herstart of uitvalt|what happens if a host restarts or fails
+tot en met {}|through {}
+tot iemand hervat|until someone resumes
+Het cluster is gepauzeerd {}|The cluster is paused {}
+de updatedag van Microsoft|Microsoft's update day
+, en hosts met HA-machines starten zelf opnieuw op|, and hosts with HA machines restart themselves
+Reden|Reason

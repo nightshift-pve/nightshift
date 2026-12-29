@@ -8,6 +8,7 @@ CORE = ("pve-cluster", "pvedaemon", "pveproxy", "pvestatd")
 LOCAL_CD = "in het cd-station zit een cd uit lokale opslag"
 LOCAL_DISK, HOST_DIR, HOST_DEV = "een schijf staat op lokale opslag", "een map van de host is gekoppeld", "er is hardware van de host gekoppeld"
 NO_ROOM, NO_NET, NO_CPU = "past niet in het geheugen van de andere hosts", "het netwerk bestaat niet op een andere host", "de processor is op elke host anders"
+NO_HA, HA_ONLY, NO_VOTES = "er is geen HA voor ingesteld", "HA mag dit alleen op deze host starten", "zonder quorum start HA niets"
 
 
 def quick(seconds):
@@ -93,8 +94,8 @@ class Room:
         full = int(size[1] if size else 512) << 20
         return full if g.kind == "vm" else min(full, max(self.used.get(g.key, 0) * 5 // 4, 64 << 20))
 
-    def targets(self, g, home):
-        """(hosts this machine can go to, why not)."""
+    def targets(self, g, home, cold=False):
+        """(hosts this machine can go to, why not). cold: it starts there from nothing, so the processor may be another one."""
         go = {n for n in self.free if n != home}
         disks = r"rootfs|mp\d+" if g.kind == "lxc" else r"(scsi|virtio|sata|ide|efidisk|tpmstate)\d+"
         cpu = False
@@ -126,7 +127,7 @@ class Room:
             elif k == "cpu" and g.kind == "vm":
                 cpu = re.match(r"(cputype=)?(host|max)(,|$)", v) is not None
         if g.kind == "vm":
-            if cpu:
+            if cpu and not cold:
                 go = {n for n in go if self.cpu[n] == self.cpu.get(home)}
                 if not go:
                     return set(), NO_CPU
@@ -149,6 +150,27 @@ class Room:
                 move.append((g, best))
         return move, stay
 
+    def crash(self, home, ha, votes):
+        """The same when the host suddenly fails: nothing can move any more. ([machines HA starts elsewhere], [(machine, why not)])."""
+        free, go, stay = dict(self.free), [], []
+        for g in sorted((g for g in self.cl.guests if g.node.name == home and g.status != "stopped" and not g.template), key=lambda g: (-self.need(g), g.id)):
+            allowed = ha.get(g.key)
+            where, why = self.targets(g, home, True) if g.key in ha else (set(), NO_HA)
+            if where and allowed is not None and not where & allowed:
+                where, why = set(), HA_ONLY
+            where = where if allowed is None else where & allowed
+            best = max(where, key=lambda n: (free[n], n), default=None)
+            if best is not None and free[best] < self.need(g):
+                best, why = None, NO_ROOM
+            if best is not None and votes is False:
+                best, why = None, NO_VOTES
+            if best is None:
+                stay.append((g, why))
+            else:
+                free[best] -= self.need(g)
+                go.append(g)
+        return go, stay
+
 
 def roll_seconds(move, stay, back=True):
     live = sum(g.kind == "vm" for g, _ in move)
@@ -156,14 +178,85 @@ def roll_seconds(move, stay, back=True):
 
 
 def host_plans(cluster, need=()):
-    """What happens to the machines of each host when it restarts. Changes nothing."""
-    room, out = Room(cluster), []
+    """What happens to the machines of each host when it restarts, and when it suddenly fails. Changes nothing."""
+    room, out, ha, votes, ceph = Room(cluster), [], ha_guests(), votes_now(cluster.local), Ceph(cluster.local)
     for n in cluster.nodes.values():
         if n.online:
             move, stay = room.plan(n.name)
+            keeps = None if votes is None else votes[0] - votes_of(n.name) >= votes[1]
+            go, down = room.crash(n.name, ha, keeps)
+            back = lambda g: g.key in ha or g.conf.get("onboot") == "1"
             out.append({"name": n.name, "self": n.local, "why": f"Herstart nodig, al {ago(room.up.get(n.name, 0))} aan" if n.name in need else f"Herstart is niet nodig, al {ago(room.up.get(n.name, 0))} aan",
                         "live": sum(g.kind == "vm" for g, _ in move), "kort": [g.name for g, _ in move if g.kind == "lxc"], "vast": [g.name for g, _ in stay],
-                        "waarom": list(dict.fromkeys(w for _, w in stay)), "sec": roll_seconds(move, stay)})
+                        "waarom": list(dict.fromkeys(w for _, w in stay)), "sec": roll_seconds(move, stay),
+                        "moves": [{"id": g.key, "name": g.name, "node": t, "live": g.kind == "vm"} for g, t in move], "stays": [{"id": g.key, "name": g.name, "why": w} for g, w in stay],
+                        "crash": {"go": [{"id": g.key, "name": g.name} for g in go], "down": [{"id": g.key, "name": g.name, "why": w, "back": back(g)} for g, w in down]},
+                        "votes": keeps, "fence": keeps is False and bool(ha), "ceph": ceph.without(n.name)})
+    return out
+
+
+class Ceph:
+    """What Ceph loses together with a host. Only reads."""
+
+    def __init__(self, node):
+        self.now = ceph_state(node)
+        if self.now is None:
+            return
+        ask = lambda *a: json.loads(node.run(["ceph", *a, "--format", "json"], timeout=30).out)
+        try:
+            self.mons = ask("mon", "dump")
+            self.tree, self.pools = ask("osd", "tree")["nodes"], ask("osd", "pool", "ls", "detail")
+            self.rules = {r["rule_id"]: [s["type"] for s in r["steps"] if str(s.get("op", "")).startswith("choose")] for r in ask("osd", "crush", "rule", "dump")}
+        except (ValueError, KeyError, TypeError):
+            self.now = self.now or "Ceph geeft niet alles door"
+            self.mons = self.tree = None
+
+    def without(self, name):
+        """None without Ceph, otherwise [ok, unsure or bad, what that means]."""
+        if self.now is None:
+            return None
+        if not self.tree or not self.mons:
+            return ["unsure", self.now]
+        try:
+            return self.judge(name)
+        except (KeyError, TypeError):
+            return ["unsure", "Ceph geeft niet alles door"]
+
+    def judge(self, name):
+        there = {i: m["name"] for i, m in enumerate(self.mons["mons"])}
+        up = [there[i] for i in self.mons.get("quorum", there)]
+        if name in up and (len(up) - 1) * 2 <= len(there):
+            return ["bad", "Ceph verliest de meerderheid van zijn monitors, dan staat alle opslag op Ceph stil"]
+        if not any(x["type"] == "host" and x["name"] == name and x.get("children") for x in self.tree):
+            return ["unsure", self.now] if self.now else ["ok", "Ceph blijft werken"]
+        stop, spread = [], []
+        for p in self.pools:
+            kinds = self.rules.get(p["crush_rule"], [])
+            if not kinds or kinds[-1] == "osd":          # several copies may be on the same host
+                spread.append(p["pool_name"])
+            elif p["size"] - 1 < p["min_size"]:
+                stop.append(p["pool_name"])
+        if stop:
+            return ["bad", f"Ceph zet {join_names(stop)} stil: er blijven te weinig kopieën over"]
+        if self.now:
+            return ["unsure", self.now]
+        return ["unsure", f"in Ceph kan {join_names(spread)} meer kopieën op één host hebben"] if spread else ["ok", "Ceph blijft werken"]
+
+
+def ha_guests():
+    """{machine: hosts it may run on according to HA, or None for all}. Only what HA really keeps running."""
+    ha = ETC_PVE / "ha"
+    out, groups = {}, {x["_name"]: x for x in pve_sections(ha / "groups.cfg")}
+    names = lambda text: {x.split(":")[0] for x in re.split(r"[,\s]+", text or "") if x}
+    on = lambda x, k: k in x and x[k] in ("", "1", "yes", "on", "true")
+    for x in pve_sections(ha / "resources.cfg"):
+        if x["_kind"] in ("vm", "ct") and x.get("state", "started") in ("started", "enabled"):
+            group = groups.get(x.get("group"), {})
+            out[x["_name"]] = names(group.get("nodes")) if on(group, "restricted") else None
+    for x in pve_sections(ha / "rules.cfg"):       # the same since Proxmox VE 9
+        if x["_kind"] == "node-affinity" and on(x, "strict") and not on(x, "disable"):
+            for key in {k.split(":")[-1] for k in re.split(r"[,\s]+", x.get("resources", ""))} & set(out):
+                out[key] = names(x.get("nodes"))
     return out
 
 
@@ -189,12 +282,18 @@ def ceph_state(node):
         return f"Ceph geeft geen antwoord: {r.error}"
 
 
-def votes_left(node, name):
-    """Does the cluster keep enough votes without this host?"""
+def votes_now(node):
+    """(votes there are, votes needed), or None."""
     r = node.run(["pvecm", "status"], timeout=30)
     have = re.search(r"^Total votes:\s*(\d+)", r.out, re.M)
     want = re.search(r"^Quorum:\s*(\d+)", r.out, re.M)
-    return bool(have and want) and int(have[1]) - votes_of(name) >= int(want[1])
+    return (int(have[1]), int(want[1])) if have and want else None
+
+
+def votes_left(node, name):
+    """Does the cluster keep enough votes without this host?"""
+    votes = votes_now(node)
+    return bool(votes) and votes[0] - votes_of(name) >= votes[1]
 
 
 def votes_of(name):
@@ -612,6 +711,8 @@ def roll_begin(names, vast="uit", terug=True, by="CLI"):
     old = read_roll()
     if old and not old.get("end"):
         raise Usage("de hosts worden al herstart")
+    if by_itself(by) and paused(cl.cfg):
+        raise Usage("het cluster is gepauzeerd, hervat dat eerst")
     odd = [n for n in names if n not in cl.nodes]
     if odd or not names:
         raise Usage(f"onbekende host: {odd[0]}" if odd else "geen host gekozen, er is niets gedaan")
@@ -788,15 +889,56 @@ def show_ready(names):
     return int(bad)
 
 
+def show_down(names):
+    """What happens if a host goes down: once planned, once all of a sudden."""
+    got = host_plans(Cluster(load_config()))
+    names = [x.removeprefix("host:") for part in names for x in part.split(",") if x]
+    if odd := [n for n in names if n not in [x["name"] for x in got]]:
+        raise Usage(f"onbekende host: {odd[0]}")
+    line = lambda label, text: print(Said(f"  {T(label):<18} {text}"))
+    for x in got:
+        if names and x["name"] not in names:
+            continue
+        print(Said(x["name"] + (f" ({T('hier draait Nightshift')})" if x["self"] else "")))
+        some = bool(x["moves"] or x["stays"])
+        print("  Geplande herstart" if some else "  er draait hier geen enkele machine")
+        for m in x["moves"]:
+            line("  verhuist", f"{m['name']} → {m['node']}" + ("" if m["live"] else f", {T('start daar opnieuw op')}"))
+        for m in x["stays"]:
+            line("  even uit", f"{m['name']}: {T(m['why'])}")
+        if some:
+            print("  Plotselinge uitval")
+        for m in x["crash"]["go"]:
+            line("  start elders", m["name"])
+        for m in x["crash"]["down"]:
+            line("  blijft uit", f"{m['name']}: {T(m['why'])}, {T('start weer mee met de host' if m['back'] else 'zet je daarna zelf weer aan')}")
+        line("Quorum", T(votes_text(x)))
+        if x["ceph"]:
+            line("Ceph", T(x["ceph"][1]))
+        print("")
+    print("Er is niets veranderd. Bij plotselinge uitval verhuist er niets, alleen HA start machines elders.")
+    return 0
+
+
+def votes_text(x):
+    if x["votes"] is None:
+        return "niet te bekijken"
+    if x["votes"]:
+        return "blijft, het cluster werkt door"
+    return "weg: er kan niets meer starten of veranderen" + (", en hosts met HA-machines starten zelf opnieuw op" if x["fence"] else "")
+
+
 def cmd_hosts(argv):
     p = parser("hosts")
-    p.add_argument("what", nargs="?", choices=("restart", "stop", "ready"))
+    p.add_argument("what", nargs="?", choices=("restart", "stop", "ready", "down"))
     p.add_argument("names", nargs="*")
     p.add_argument("--skip-fixed", action="store_true")
     p.add_argument("--leave", action="store_true")
     a = p.parse_args(argv)
     if a.what == "ready":
         return show_ready(a.names)
+    if a.what == "down":
+        return show_down(a.names)
     d = read_roll()
     busy = d and not d.get("end")
     if a.what == "stop":
@@ -834,5 +976,5 @@ def cmd_hosts(argv):
                 print(Said(f"  {'':<18} {T(text)}"))
         for w in x["waarom"]:
             print(Said(f"  {'':<18} - {T(w)}"))
-    print("\nAlles wat nodig is herstarten: nightshift hosts restart")
+    print("\nAlles wat nodig is herstarten: nightshift hosts restart\nWat er gebeurt als een host uitvalt: nightshift hosts down")
     return 0

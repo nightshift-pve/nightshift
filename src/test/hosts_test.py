@@ -78,6 +78,21 @@ def h_plan():
     try: r.ready({"name":"pve2"}); e=""
     except m.Fail as x: e=str(x)
     s.t("two hosts with HA: refused","quorum" in e)
+def h_down():
+    s=cl("uitval",mem={"pve1":[32,20],"pve2":[64,8],"pve3":[32,24]}); os.makedirs(s.d+"/pve/ha")
+    g(s,201,"web","pve2"); g(s,202,"nas","pve2",op="local-lvm",extra="onboot: 1\n"); g(s,203,"gpu","pve2",extra="cpu: host\n"); g(s,204,"vast","pve2"); g(s,102,"los","pve2","lxc"); g(s,205,"dood","pve2",status="stopped"); g(s,301,"db","pve3")
+    open(s.d+"/pve/ha/resources.cfg","w").write("vm: 201\n\tstate started\n\nvm: 202\n\tstate started\n\nvm: 203\n\nvm: 204\n\tgroup thuis\n\nvm: 301\n\tstate disabled\n"); open(s.d+"/pve/ha/groups.cfg","w").write("group: thuis\n\tnodes pve2:2\n\trestricted 1\n")
+    m=los(s); v=plan(s); look=lambda n="pve2": next(x for x in m.host_plans(m.Cluster(m.load_config())) if x["name"]==n); x=look(); s.st=None; s.j={}; s.rc=0; s.out=str(x); down={y["name"]:(y["why"],y["back"]) for y in x["crash"]["down"]}
+    s.t("planned: every machine with where it goes",{y["name"] for y in x["moves"]}=={"web","gpu","vast","los"} and all(y["node"] in("pve1","pve3") for y in x["moves"]) and [(y["name"],y["why"]) for y in x["stays"]]==[("nas",m.LOCAL_DISK)])
+    s.t("sudden: only HA with shared storage starts elsewhere",[y["name"] for y in x["crash"]["go"]]==["gpu","web"] or [y["name"] for y in x["crash"]["go"]]==["web","gpu"]); s.t("the rest is down, with why and whether it comes back by itself",down=={"nas":(m.LOCAL_DISK,True),"vast":(m.HA_ONLY,True),"los":(m.NO_HA,False)})
+    s.t("out of HA is not HA",{y["name"]:y["why"] for y in look("pve3")["crash"]["down"]}=={"db":m.NO_HA}); s.t("three hosts keep their quorum, without Ceph nothing about it",x["votes"] is True and x["ceph"] is None and not x["fence"])
+    os.remove(s.d+"/pve/ha/groups.cfg"); open(s.d+"/pve/ha/rules.cfg","w").write("node-affinity: a\n\tresources vm:201,vm:204\n\tnodes pve2\n\tstrict 1\n\nnode-affinity: b\n\tresources vm:203\n\tnodes pve2\n"); s.t("the rules of a newer Proxmox",{y["name"] for y in look()["crash"]["go"]}=={"gpu"})
+    s.pu("hosts","down","pve2"); s.t("the same in the command, one host",s.rc==0 and "nas: "+m.LOCAL_DISK in s.out and "Plotselinge uitval" in s.out and "gpu" in s.out and "db" not in s.out); s.pu("hosts","down","pve9"); s.t("unknown host is refused",s.rc==2 and "pve9" in s.out)
+    s.t("only looked",plan(s)==v and not s.calls("migrate") and not os.path.exists(s.d+"/reboots") and not [y for y in s.calls("pvesh") if " create " in y or " set " in y])
+    s.c["nodes"].pop("pve3"); s.save(); s.members(); shutil.rmtree(s.d+"/pve/nodes/pve3"); x=look(); s.out=str(x); s.t("two hosts: no quorum, so HA starts nothing either",x["votes"] is False and x["fence"] and not x["crash"]["go"] and "gpu" in [y["name"] for y in x["crash"]["down"] if y["why"]==m.NO_VOTES])
+    H3=["pve1","pve2","pve3"]; info={"mon":{"mons":[{"name":n} for n in H3],"quorum":[0,1,2]},"tree":{"nodes":[{"type":"host","name":n,"children":[i]} for i,n in enumerate(H3)]},"pools":[{"pool_name":"vm","size":3,"min_size":2,"crush_rule":0}],"rules":[{"rule_id":0,"steps":[{"op":"take"},{"op":"chooseleaf_firstn","type":"host"},{"op":"emit"}]}]}
+    s=cl("cephweg",ceph=1,cephinfo=info); open(s.d+"/pve/ceph.conf","w").close(); m=los(s); C=lambda: (s.save(),m.Ceph(m.Cluster(m.load_config()).local).without("pve2"))[1]; a=[C()]; info["pools"][0]["min_size"]=3; a.append(C()); info["pools"][0]["min_size"]=2; info["mon"]["quorum"]=[0,1]; a.append(C()); info["mon"]["quorum"]=[0,1,2]; info["rules"][0]["steps"][1]["type"]="osd"; a.append(C()); s.c.pop("cephinfo"); a.append(C()); s.st=None; s.j={}; s.rc=0; s.out=str(a)
+    s.t("Ceph: fine, too few copies, no majority of monitors, not certain, no answer",[x[0] for x in a]==["ok","bad","bad","unsure","unsure"] and "vm" in a[1][1] and "monitors" in a[2][1])
 PASS="= CHECKING VERSION INFORMATION FOR PVE PACKAGES =\n\nChecking for package updates..\n\x1b[32mPASS: all packages up-to-date\n\x1b[0m\nINFO: Checking running kernel version..\n"
 def SOM(w,f): return f"\n= SUMMARY =\n\nTOTAL:    30\nPASSED:   20\nSKIPPED:  3\n\x1b[33mWARNINGS: {w}\n\x1b[0m\x1b[1;31mFAILURES: {f}\n\x1b[0m\n\x1b[31mATTENTION: Please check the output for detailed information!\n\x1b[0m\n"
 def h_ready():

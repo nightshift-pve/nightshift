@@ -407,7 +407,7 @@ def pve_sections(path):
     except OSError:
         return out
     for line in lines:
-        if m := re.match(r"([a-z]+):\s+(\S+)\s*$", line):
+        if m := re.match(r"([a-z-]+):\s+(\S+)\s*$", line):
             now = {"_kind": m[1], "_name": m[2]}
             out.append(now)
         elif now is not None and line[:1].isspace() and line.strip():

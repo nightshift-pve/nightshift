@@ -62,7 +62,7 @@ class Follow:
     """The steps of the background service. Everything goes through ordinary runs, with the same lock and the same log."""
     def __init__(self, doer):
         self.doer, self.runs = doer, Runs()
-        self.off, self.last, self.ping, self.unit = {}, {}, {}, None
+        self.off, self.last, self.ping, self.unit, self.rest = {}, {}, {}, None, False
 
     def step(self):
         if home_node() or lock_held(cluster_node()) or self.unit and self.doer.state(self.unit)[0]:
@@ -76,6 +76,9 @@ class Follow:
             return
         self.stopped(rows, live)
         cfg = load_config()                     # last, so that what was just turned off really is off
+        was, self.rest = self.rest, bool(paused(cfg))
+        if was and not self.rest and Round(cfg).r["on"]:        # also when someone resumed on another node
+            round_kick()
         if self.ahead(cfg):
             return
         if cfg["follow_up"] and (todo := self.wanted(rows, live, cfg)):

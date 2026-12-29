@@ -167,6 +167,9 @@ class Busy(Usage):
 @@MAIL@@
 
 
+@@REST@@
+
+
 @@ROUND@@
 
 
@@ -213,6 +216,7 @@ def main():
         "watch": lambda: cmd_watch(rest), "stop": lambda: cmd_watch(rest, stop=True),
         "report": lambda: cmd_report(rest), "rollback": lambda: cmd_rollback(rest),
         "cleanup": lambda: cmd_cleanup(rest), "timer": lambda: cmd_timer(rest),
+        "pause": lambda: cmd_pause(rest), "resume": lambda: cmd_resume(rest),
         "config": lambda: cmd_config(rest), "web": lambda: cmd_web(rest),
         "install": lambda: cmd_install(rest), "uninstall": lambda: cmd_uninstall(rest), "self-update": lambda: cmd_self_update(rest),
         "checkmk": lambda: cmd_checkmk(rest), "api": lambda: cmd_api(rest), "round": lambda: cmd_round(rest), "_round": lambda: cmd_round_tick(rest), "hosts": lambda: cmd_hosts(rest), "mail": lambda: cmd_mail(rest), "external": lambda: cmd_external(rest), "changes": lambda: cmd_changes(rest), "power": lambda: cmd_switch(rest), "_look": lambda: cmd_look(rest), "_ahead": lambda: cmd_ahead(rest), "_hosts": lambda: cmd_roll(rest), "_worker": lambda: cmd_worker(rest), "_backups": lambda: cmd_backups(rest), "_power": lambda: cmd_power(rest)}
