@@ -48,7 +48,7 @@
   </div></div>
   <div class="step" style="--h:140"><div class="card">
     <h2>A way back, if you want one.</h2>
-    <p>Take a snapshot or a backup first. If services or ports don’t return afterwards, Nightshift can put the machine back.</p>
+    <p>Take a snapshot or a backup first. If services, ports or a web address you chose don’t return afterwards, Nightshift can put the machine back.</p>
   </div></div>
   <div class="step" style="--h:230"><div class="card">
     <h2>A few at a time, all night long.</h2>
@@ -92,7 +92,7 @@
 <section id="covers" class="band">
   <h2>What it looks after</h2>
   <ul class="rows">
-    <li class="glow"><h3>Linux and BSD</h3><p>Debian, Ubuntu, Alpine, Fedora, Red Hat, Rocky, Arch and FreeBSD, in containers and VMs. It cleans up, spots services running on old libraries, and warns about versions that no longer get updates.</p></li>
+    <li class="glow"><h3>Linux and BSD</h3><p>Debian, Ubuntu, Alpine, Fedora, Red Hat, Rocky, Arch and FreeBSD, in containers and VMs. It cleans up, spots services running on old libraries, and warns about versions that no longer get updates. An update against a flaw that is being attacked right now gets a mark.</p></li>
     <li class="glow"><h3>Windows</h3><p>From Microsoft directly or through your WSUS server. A failed update is read, repaired step by step and tried again.</p></li>
     <li class="glow"><h3>Docker</h3><p>Only the containers with a new image are renewed. If the new version doesn’t start, the previous one comes back.</p></li>
     <li class="glow"><h3>Home Assistant</h3><p>Core, OS and add-ons, from the same screen as everything else.</p></li>
@@ -107,9 +107,9 @@
 <section id="trust" class="band">
   <h2>You give it root. Here is why you can.</h2>
   <ul class="why6">
-    <li><h3>Nobody is watching</h3><p>No account and no telemetry. Once a day it asks GitHub whether there is a new version, without saying which cluster is asking. You can turn that off.</p></li>
+    <li><h3>Nobody is watching</h3><p>No account and no telemetry. Once a day it asks GitHub for a new version, and CISA, Debian and Ubuntu which flaws are being attacked. Nothing about your cluster goes along, and you can turn both off.</p></li>
     <li><h3>Every version is signed</h3><p>A file that was changed on the way is refused. Only the maintainer has the key to sign with, and it is kept off GitHub.</p></li>
-    <li><h3>Your own sign-in</h3><p>Proxmox accounts, their rights and two-factor. Only reachable from your own network, over HTTPS.</p></li>
+    <li><h3>Your own sign-in</h3><p>Proxmox accounts, their rights, two-factor and OpenID. Only reachable from your own network, over HTTPS.</p></li>
     <li><h3>It knows when to stop</h3><p>If one of a pair goes wrong, the other stays as it is. After a few failures nothing new is started.</p></li>
     <li><h3>There is a way back</h3><p>Snapshot or backup first, if you want. With a snapshot it can put a machine back by itself when services don’t return.</p></li>
     <li><h3>Tested on real systems</h3><p>Proxmox VE, eight kinds of Linux, Windows Server, FreeBSD and Home Assistant OS. <a href="tested.html">See the list</a></p></li>
@@ -122,7 +122,7 @@
     <details name="faq"><summary>Can it break my cluster?</summary><p>An update can always go wrong, with or without Nightshift. That is why it can make a snapshot or backup first, checks every machine afterwards, leaves the second of a pair alone when the first one goes wrong, and stops after a few failures.</p></details>
     <details name="faq"><summary>Does it work with a single host?</summary><p>Yes. Only moving machines away is not possible then, so they are down for a moment when the host itself restarts.</p></details>
     <details name="faq"><summary>Does it work with HA and Ceph?</summary><p>Yes. Machines under HA are restarted by HA. While a host restarts, Ceph is told not to move data around, and it has to be in order before the next host goes.</p></details>
-    <details name="faq"><summary>Does it need the internet?</summary><p>Your machines need the sources they already use, and that can be a mirror or WSUS server of your own. Nightshift itself only asks GitHub for a new version once a day, and you can turn that off.</p></details>
+    <details name="faq"><summary>Does it need the internet?</summary><p>Your machines need the sources they already use, and that can be a mirror or WSUS server of your own. Nightshift itself asks two things once a day: whether there is a new version, and which flaws are being attacked. You can turn both off.</p></details>
     <details name="faq"><summary>What happens when an update fails?</summary><p>It repairs what it knows how to repair and tries again. If that doesn’t help, you see on which machine it went wrong and why, with the whole log. With a snapshot it can go back by itself, with a backup it takes one command.</p></details>
     <details name="faq"><summary>What if Nightshift itself stops halfway?</summary><p>A machine that is being updated finishes that on its own. Nothing new is started, and you see that the run was broken off. Your cluster never needs Nightshift to keep running.</p></details>
     <details name="faq"><summary>Can I use it at work?</summary><p>Yes, also for customers, and it stays free. Only if you change Nightshift and let others use your version, you share those changes too. That is the AGPL.</p></details>

@@ -1306,3 +1306,4 @@ Er staat een update klaar tegen een lek dat aanvallers nu gebruiken.|An update i
 Aangevallen lekken aanwijzen|Point out flaws under attack
 vraagt elke dag bij CISA welke lekken aanvallers gebruiken, en bij Debian of Ubuntu welke versie ze dicht. Over je cluster gaat niets mee|asks CISA every day which flaws attackers use, and Debian or Ubuntu which version closes them. Nothing about your cluster goes along
 Moet werken na een update|Must work after an update
+Nu aangevallen|Attacked now
