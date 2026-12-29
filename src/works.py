@@ -8,6 +8,8 @@ def work_item(text):
     if kind in ("http", "https") and re.fullmatch(r"//[\w.~:/?#\[\]@!$&()*+,;=%-]+", rest, re.A):
         try:
             u = urllib.parse.urlsplit(text)
+            if "[" in u.netloc:
+                ipaddress.ip_address(u.hostname)        # older versions of Python do not look at what is between the brackets
             if u.hostname and re.fullmatch(r"[\w.-]+|[0-9a-f:.]*:[0-9a-f:.]*", u.hostname, re.A) and u.port != 0 and "@" not in u.netloc:
                 return "web", text
         except ValueError:      # a port or an address that cannot exist
@@ -43,11 +45,31 @@ def work_result(x, got):
 def work_at_home(url):
     """An address that means the machine itself: the host would be asking itself."""
     host = urllib.parse.urlsplit(url).hostname
-    return host == "localhost" or host.endswith(".localhost") or host.startswith(("127.", "::ffff:127.")) or bool(re.fullmatch(r"[0:.]+1?", host))
+    if host == "localhost" or host.endswith(".localhost"):
+        return True
+    try:        # also 2130706433, 0x7f.1 and a name that leads here
+        found = {ipaddress.ip_address(x[4][0].partition("%")[0]) for x in socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)}
+    except (OSError, ValueError):
+        return False
+    found = {getattr(x, "ipv4_mapped", None) or x for x in found}
+    return any(x.is_loopback or x.is_unspecified for x in found)
 
 
 def ask_web(url, limit=10):
-    """The code a web address answers with, or "" without an answer. No proxy, and it does not go where it is sent on to: only what was filled in is asked."""
+    """The code a web address answers with, or "" without an answer. The time counts for all of it, so a server that keeps talking cannot hold up a run."""
+    said, open_ = [], []
+    asking = threading.Thread(target=lambda: said.append(web_code(url, limit, open_)), daemon=True)
+    asking.start()
+    asking.join(limit * 1.5)
+    if asking.is_alive():
+        for c in open_:
+            with contextlib.suppress(OSError, AttributeError):
+                c.sock.shutdown(socket.SHUT_RDWR)       # this ends the thread too
+    return said[0] if said else ""
+
+
+def web_code(url, limit, open_):
+    """No proxy, and it does not go where it is sent on to: only what was filled in is asked."""
     u = urllib.parse.urlsplit(url)
     if u.scheme == "https":
         ctx = ssl.create_default_context()
@@ -55,6 +77,7 @@ def ask_web(url, limit=10):
         c = http.client.HTTPSConnection(u.hostname, u.port, timeout=limit, context=ctx)
     else:
         c = http.client.HTTPConnection(u.hostname, u.port, timeout=limit)
+    open_.append(c)
     try:
         c.request("GET", (u.path or "/") + (f"?{u.query}" if u.query else ""), headers={"User-Agent": "nightshift", "Connection": "close"})
         return str(c.getresponse().status)

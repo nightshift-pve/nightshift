@@ -178,15 +178,16 @@ class GuestWork:
         # An update that Windows refuses does not hold up the restart for the ones that did work
         only = d.get("only") == "1" and not self.cfg["auto_rollback"]
         must = d.get("mustboot") == "1"      # a firewall is only half updated until then
-        if res in ("ok", "uptodate") and not must and (job.d.get("changed") or job.fresh):
-            res = self.works_after(job) or res
         idle = res == "uptodate" and job.fresh      # nothing done since the last restart: another one will not clear it either
         if (res in ("ok", "uptodate") or only) and not idle and job.d["reboot"] and (must or self.may_reboot(job)):
             if must:
                 return self.reboot(job) or self.firewall_done(job) or res, d.get("msg", ""), True
-            if self.in_use(job):
-                return res if only else "ok", f"{d['msg']}, {job.d['hold']}" if d.get("msg") else job.d["hold"], False
-            return self.reboot(job) or res, d.get("msg", ""), True
+            if not self.in_use(job):        # what must work is looked at after the restart: until then a service may rightly be down
+                return self.reboot(job) or res, d.get("msg", ""), True
+            res = res if only else self.works_after(job) or "ok"
+            return res, f"{d['msg']}, {job.d['hold']}" if d.get("msg") else job.d["hold"], False
+        if res in ("ok", "uptodate") and (job.d.get("changed") or job.fresh):
+            res = self.works_after(job) or res
         return res, d.get("msg", ""), False
 
     def routes(self, g):

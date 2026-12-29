@@ -58,7 +58,7 @@ if [ "$1" = sh ] && [ "$2" = /var/lib/pve-update/agent.sh ]; then
       [ $# -gt 0 ] || no
       for a; do
         case $a in
-          tcp: | tcp:*[!0-9]* | service: | service:[!A-Za-z0-9_]*) no ;;
+          tcp: | tcp:*[!0-9]* | service: | service:[!A-Za-z0-9_]* | service:*[!A-Za-z0-9_.@-]*) no ;;
           tcp:* | service:*) ;;
           *) no ;;
         esac

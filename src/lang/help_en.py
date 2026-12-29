@@ -353,6 +353,7 @@ HELP_EN = {
     attention. With --auto-rollback it goes back to the snapshot
   - it gets 5 minutes to come up, Windows 10
   - what did not work beforehand either is only reported
+  - the address can appear in the report, so do not put a key in it
 """,
     "mail": """MAIL AND NOTIFICATIONS
   mail to ADDRESS[,ADDRESS]  who gets the report

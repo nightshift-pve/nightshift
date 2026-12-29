@@ -3,7 +3,7 @@ import os; os.environ.setdefault("PVU_LANG","nl")
 import base64,http.server,json,os,re,shutil,socket,ssl,subprocess,sys,threading,time
 H=os.path.dirname(os.path.abspath(__file__)); c=open(H+"/wider_test.py").read(); exec(compile(c[:c.index("def w_ext():")].replace("os.path.abspath(__file__)",repr(H+"/x")),"wider","exec"))
 # Names under .test are this computer, but no program can see that by looking at the name
-NET=T+"/net"; os.makedirs(NET); open(NET+"/sitecustomize.py","w").write('import socket\n_g=socket.getaddrinfo\nsocket.getaddrinfo=lambda h,*a,**k: _g("127.0.0.1" if str(h).endswith(".test") else h,*a,**k)\n'); os.environ["PYTHONPATH"]=NET
+NET=T+"/net"; os.makedirs(NET); open(NET+"/sitecustomize.py","w").write('import socket\n_g=socket.getaddrinfo\nsocket.getaddrinfo=lambda h,*a,**k: _g("192.0.2.1" if str(h).endswith(".test") else h,*a,**k)\n_c=socket.create_connection\nsocket.create_connection=lambda a,*x,**k: _c(("127.0.0.1" if str(a[0]).endswith(".test") else a[0],a[1]),*x,**k)\n'); os.environ["PYTHONPATH"]=NET
 WEB={}; ASKED=[]
 class Site(http.server.BaseHTTPRequestHandler):
     def log_message(s,*a): pass
@@ -32,7 +32,14 @@ def k_rules():
     WEB.update({"/goed":200,"/door":302,"/ziek":503}); os.environ["http_proxy"]="http://127.0.0.1:1"
     t("asked from the host",[M.ask_web(f"http://127.0.0.1:{P}/{x}") for x in("goed","door","ziek","weg?a=b")]==["200","302","503","404"]); t("not sent on, and with what was behind the question mark",ASKED[-4:]==["/goed","/door","/ziek","/weg?a=b"],ASKED); del os.environ["http_proxy"]
     t("a certificate of its own is fine",M.ask_web(f"https://127.0.0.1:{Q}/goed")=="200"); t("nobody there",M.ask_web("http://127.0.0.1:1/")=="" and M.ask_web(f"https://127.0.0.1:{P}/")=="")
-    t("the machine itself is never asked from the host",all(map(M.work_at_home,["http://localhost/","https://app.localhost:1/","http://127.0.0.1:80/","http://[::1]/","http://0.0.0.0/"])) and not any(map(M.work_at_home,["http://10.0.0.5/","http://127.lan.nl/x","http://[fd00::1]/"][::2])))
+    drip=socket.create_server(("127.0.0.1",0)); stop=[]
+    def talk():
+        c,_=drip.accept(); c.sendall(b"HTTP/1.1 200 OK\r\n")
+        while not stop:
+            try: c.sendall(b"a: b\r\n"[:1]); time.sleep(.2)
+            except OSError: stop.append(1)
+    threading.Thread(target=talk,daemon=True).start(); b=time.time(); t("a server that keeps talking does not hold up a run",M.ask_web(f"http://127.0.0.1:{drip.getsockname()[1]}/",limit=1)=="" and time.time()-b<4); time.sleep(1); t("and the line to it is closed",stop==[1],stop)
+    t("the machine itself is never asked from the host",all(map(M.work_at_home,["http://localhost/","https://app.localhost:1/","http://127.0.0.1:80/","http://[::1]/","http://0.0.0.0/","http://2130706433/","http://127.1/","http://[::ffff:7f00:1]/"])) and not any(map(M.work_at_home,["http://10.0.0.5/","http://127.lan.nl/x","http://[fd00::1]/"][::2])))
     R=lambda x,g: M.work_result(x,g); t("below 400 is good",[R("http://a/",g)[0] for g in("200","302","399","400","503","")]==[True,True,True,False,False,False]); t("no way to tell is not the same as broken",R("http://a/",None)[0] is None and R("tcp:1",None)[0] is None); t("what may be a key is not shown","geheim" not in R("http://a/x?k=geheim","503")[1])
     # who may see it and change it
     cfg(s,'[machines.101]\nmust_work = ["http://10.7.7.7/"]\nautoremove = false\n'); G_=M.Gate.__new__(M.Gate) if hasattr(M,"Gate") else None
@@ -64,7 +71,7 @@ def k_agent():
     # what the restricted account lets through
     r=T+"/deur"; os.makedirs(r+"/var/lib/pve-update"); open(r+"/var/lib/pve-update/agent.sh","w").write('echo "$@"\n'); D=lambda x: subprocess.run(["/bin/dash",H+"/../door.sh","sudo -n sh /var/lib/pve-update/agent.sh works"+x],env=dict(os.environ,PVU_ROOT=r),capture_output=True,text=True)
     o=D(" tcp:5432 service:getty@tty1.service"); t("restricted account: ports and services",o.returncode==0 and o.stdout=="works tcp:5432 service:getty@tty1.service\n",o)
-    for x in(""," http://10.0.0.1/"," https://10.0.0.1/ tcp:22"," tcp:"," tcp:22x"," service:"," service:-x"," service:$(id)"," id"," tcp:22 poll"): o=D(x); t("restricted account, refused: "+repr(x),o.returncode==77 and not o.stdout,o)
+    for x in(""," http://10.0.0.1/"," https://10.0.0.1/ tcp:22"," tcp:"," tcp:22x"," service:"," service:-x"," service:a/../../tmp/x"," service:$(id)"," id"," tcp:22 poll"): o=D(x); t("restricted account, refused: "+repr(x),o.returncode==77 and not o.stdout,o)
 def k_look():
     s=C("kijk"); s.g(101,"a",state={"up":["a"],"uitval":["app"],"ports":[22]}); s.g(102,"b"); s.g(103,"c",status="stopped"); WEB.update({"/ja":200,"/nee":500})
     must(s,(101,["service:app","service:nginx","tcp:40000","tcp:22",U+"/ja",U+"/nee?sleutel=geheim"]),(103,["tcp:22"])); s.pu("check","all"); w=W(s,"101")
@@ -89,6 +96,7 @@ def k_wait():
     s=C("herstart"); s.g(101,"a",state={"up":[],"naboot":{"uitval":["app"]}}); s.g(102,"b",state={"up":[],"naboot":{"straks":{"app":2}}}); must(s,(101,["service:app"]),(102,["service:app"])); s.pu("reboot","101","102","--always")
     s.t("looked at after a restart",s.r(101)=="unhealthy" and "werkt niet meer: service app" in W(s,"101") and s.r(102)=="ok")
     s=C("herstart2"); s.g(101,"a",state={"up":["a"],"naboot":{"uitval":["app"]}}); f=s.d+"/guests/101/var/run"; os.makedirs(f); open(f+"/reboot-required","w").close(); must(s,(101,["service:app"])); s.pu("run","101","--reboot","--auto-rollback"); s.t("updated and restarted: back when it does not come up",s.r(101)=="rolledback" and G(s,101)["up"]==["a"] and s.calls("snapshot 101"))
+    s=C("herstart3"); s.g(101,"a",state={"up":["a"],"naupdate":{"uitval":["app"]},"naboot":{"uitval":[]}}); f=s.d+"/guests/101/var/run"; os.makedirs(f); open(f+"/reboot-required","w").close(); must(s,(101,["service:app"])); s.pu("run","101","--reboot","--auto-rollback"); s.t("down until the restart that comes anyway: looked at after it",s.r(101)=="ok" and G(s,101)["up"]==[] and not s.calls("rollback") and not W(s,"101"))
     s=C("wakker"); s.g(101,"a",status="stopped",state={"up":["a"],"straks":{"app":2}}); must(s,(101,["service:app"])); s.pu("run","101","--start-stopped"); s.t("only just turned on: it may still come up",s.r(101)=="ok" and not W(s,"101"))
     s=C("klaar"); s.g(101,"a",state={"up":[]}); must(s,(101,["service:app"])); s.pu("run","101","--snapshot"); s.t("nothing to update: nothing to look at",s.r(101)=="uptodate" and not ran(s,101,"is-active"))
 def k_win():

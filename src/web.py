@@ -414,9 +414,9 @@ def powered(row, p, look):
     if p["st"] == "bad" and time.time() - p["at"] < 3600:
         row["pwe"] = [p["at"], p["msg"]]
     if p["at"] > look and p["now"] is True:         # also when starting failed: then it really is off
-        row.update(s="no", t="staat uit", why="staat uit", u=0, reboot=False)
+        row.update(s="no", t="staat uit", why="staat uit", u=0, hot=0, reboot=False)
     elif p["at"] > look and p["now"] is False and p["chk"]:     # just turned on: what it said before no longer counts
-        row.update(s="new", t="start op" if p["chk"] == "start" else "controle volgt", why="", u=0, reboot=False, chk=True)
+        row.update(s="new", t="start op" if p["chk"] == "start" else "controle volgt", why="", u=0, hot=0, reboot=False, chk=True)
     elif p["at"] > look and p["now"] is False and row["t"] == "staat uit":
         row.update(s="new", t="nog niet gecontroleerd", why="")
 
@@ -1140,7 +1140,9 @@ class Gate:
         with self.lock:
             now, ip = time.time(), self.keys("")[0][0][1]
             self.away = {k: v for k, v in self.away.items() if v[0] > now}
-            if sum(v[1] == ip for v in self.away.values()) >= 20 or len(self.away) >= 1000:
+            for k in [k for k, v in self.away.items() if v[1] == ip][:-19]:       # begun and left: the oldest goes, nobody else has to wait
+                del self.away[k]
+            if len(self.away) >= 1000:
                 raise Deny("te vaak begonnen met aanmelden, probeer het over een paar minuten opnieuw", 429)
         status, url = pve_call("POST", "/access/openid/auth-url", {"realm": realm, "redirect-url": site})
         parts = urllib.parse.urlsplit(url) if status == 200 and isinstance(url, str) else None
@@ -1168,6 +1170,8 @@ class Gate:
         if not isinstance(user, str) or not str(data.get("ticket")).startswith(f"PVE:{user}:"):
             raise Deny(f"Proxmox kan nu niemand aanmelden (fout {status})", 503)
         self.allowed(user)
+        with self.lock:
+            self.fails.pop(self.keys("openid")[0][0], None)
         return self.enter(user, "aangemeld via OpenID")
 
     def allowed(self, user):

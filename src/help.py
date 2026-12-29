@@ -353,6 +353,7 @@ HELP = {
     orde. Met --auto-rollback gaat hij terug naar de snapshot
   - het krijgt 5 minuten om op te komen, Windows 10
   - wat vooraf al niet werkte, wordt alleen gemeld
+  - het adres kan in het verslag staan, dus zet er geen sleutel in
 """,
     "mail": """MAIL EN MELDINGEN
   mail to ADRES[,ADRES]    wie het verslag krijgt
