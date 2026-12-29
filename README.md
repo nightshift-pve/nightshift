@@ -95,6 +95,8 @@ Nightshift is an independent project and is not affiliated with or endorsed by P
 
 Everything here is free, for any number of machines and at work too. No account. It never tells anyone about your cluster unless you ask it to.
 
+Looking after several clusters or customers? [Nightshift Business](https://nightshift-pve.app/business.html) is coming soon. This edition stays free.
+
 ## Licence
 
 [GNU AGPL 3.0 or later](LICENSE). Use it anywhere, at work too. If you offer a modified version to others, also as an online service, share your changes under the same licence.
