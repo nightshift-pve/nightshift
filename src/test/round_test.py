@@ -108,6 +108,19 @@ def r_rest():
     put("2020-01-01.."); R=M.Round(); t=R.current(M.round_state()); s.t("open end: the round has a date again as soon as it is over",t["begin"]>time.time())
     put(f"{D(0)}.."); F=M.follow=M.Follow(None); K=[]; M.round_kick=lambda: K.append(1); M.home_node=lambda: None; M.Follow.ahead=lambda *a: True; F.step(); a=len(K); open(TF(s),"w").write(f); F.step(); F.step(); s.t("resumed on another node: the round goes on by itself, once",(a,len(K))==(0,1))
     open(s.d+"/etc/nightshift.toml","w").write('pause = "2020-01-01..2020-01-02"\n') if M.config_files()[1]==M.Path(s.d+"/etc/nightshift.toml") else None; s.pu("pause"); s.t("a period of the node itself would hide it: refused",s.rc==2 and "eigen rustperiode" in s.out)
+def r_need():      # what the message says when not all is well after all
+    ST=lambda s,k,**v:(lambda f,d:(d.update(v),json.dump(d,open(f,"w"))))(f"{s.d}/guests/{k}/state.json",json.load(open(f"{s.d}/guests/{k}/state.json"))); GOOD="niets dat je hoeft te doen"
+    def pair(name,tag=""):
+        s=cl(name); open(s.d+"/pve/nightshift.toml","w").write(f'notify = "ntfy:{URL}"\n'); [s.g(k,n,no,tags=tag,state={"up":["a"],"ports":[22,53]}) for k,n,no in((110,"dns01","pve1"),(111,"dns02","pve2"))]
+        s.pu("check","all"); s.pu("check","all"); ST(s,111,ports=[22]); return s
+    s=pair("paarstuk"); ST(s,111,up=[]); MSG.clear(); s.pu("run","all"); s.out+=str(MSG); s.t("the other of a pair is broken: skipped, and the message says so",s.r(110)=="skipped" and s.j["110"]["msg"].startswith("niet aangeraakt, want dns02 mist poort 53") and len(MSG)==1 and GOOD not in MSG[0] and "dns01" in MSG[0] and "mist poort 53" in MSG[0])
+    M=mod(s); f=M.mail_facts({"110":s.j["110"]},M.inventory()[1]); s.out=str(f["need"]); s.t("the round says it too",len(f["need"])==1 and GOOD not in M.verdict_line(f)[1])
+    s.t("skipped on purpose stays quiet",not M.stuck({"result":"skipped","msg":"niet aangeraakt, want dit is een firewall"}) and not M.stuck({"result":"skipped","msg":"staat uit"}))
+    s=pair("paarlaatst","last"); s.pu("run","all"); s.t("tag last: the broken one of the pair really goes first",s.r(111)=="ok" and s.r(110)=="skipped" and s.j["110"]["end"]>=s.j["111"]["end"])
+    s=cl("repo"); toml=lambda x="": open(s.d+"/pve/nightshift.toml","w").write(f'notify = "ntfy:{URL}"\n{x}'); toml(); s.g(101,"web",state={"up":[]}); s.g(102,"db",state={"up":[]}); L=s.d+"/guests/101/etc/apt/sources.list"; goed="deb http://deb.debian.org/debian trixie main\n"; open(L,"w").write(goed)
+    MSG.clear(); s.pu("run","all"); s.out+=str(MSG); s.t("all is well: said so",len(MSG)==1 and GOOD in MSG[0])
+    open(L,"w").write(goed+"deb http://stuk.example/debian-security trixie-security main\n"); MSG.clear(); s.pu("run","all"); s.out+=str(MSG); s.t("a repo that does not answer: not all is up to date",s.r(101)=="uptodate" and len(MSG)==1 and "1 van 2 machines is bij" in MSG[0] and GOOD not in MSG[0] and "0 bijgewerkt, 1 was al bij" in MSG[0] and "repo bestaat niet" in MSG[0] and "web" in MSG[0])
+    toml('notify_when = "problems"\n'); MSG.clear(); s.pu("run","all"); s.out=str(MSG); s.t("messages only about problems: this is one",len(MSG)==1); open(L,"w").write(goed); MSG.clear(); s.pu("run","all"); s.out=str(MSG); s.t("and quiet once it answers again",not MSG)
 if __name__=="__main__":
     try:
         for n in sys.argv[1:] or [x for x in dir() if x.startswith("r_")]: globals()[n]()

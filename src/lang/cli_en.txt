@@ -1842,3 +1842,5 @@ Het cluster is gepauzeerd {}|The cluster is paused {}
 de updatedag van Microsoft|Microsoft's update day
 , en hosts met HA-machines starten zelf opnieuw op|, and hosts with HA machines restart themselves
 Reden|Reason
+kan niet alle updates zien|cannot see all updates
+kunnen niet alle updates zien|cannot see all updates

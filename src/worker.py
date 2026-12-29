@@ -30,7 +30,7 @@ class Job:
         self.beat = None            # CPU time of Windows Update: shows that it is still going, even without a log
         self.group = {t for t in target.tags if t.startswith("group-")} | series(target)
         self.extra_args = []
-        self.waited, self.ill = False, None       # one of a pair: let the other go first; was something wrong here already?
+        self.waited, self.behind, self.ill = False, None, None       # one of a pair: let the other go first; was something wrong here already?
         self.early = []             # said before it began: stays when the look beforehand is wiped
         self.saved = 0              # last backup of a machine outside Proxmox, according to the machine itself
         self.works = None           # what must work and did before anything changed: {thing: where that was asked}
@@ -317,8 +317,10 @@ class Worker(Inside, SafetyNet, Works, Apps, Reach, Restart, GuestWork, Pairs):
             with self.cond:
                 if not job.gone:
                     active.remove(job)
-                    if again:       # at the back, unless the order matters
-                        waiting.insert(0 if parallel == 0 else len(waiting), job)
+                    if again:       # at the back, unless the order matters: then right after the other of the pair, or first again when it did not answer
+                        pair = next((i + 1 for i, j in enumerate(waiting) if j is job.behind), 0)
+                        waiting.insert(pair if parallel == 0 else len(waiting), job)
+                        job.behind = None
                     else:
                         judge(job)
                 self.cond.notify_all()
@@ -420,7 +422,7 @@ class Worker(Inside, SafetyNet, Works, Apps, Reach, Restart, GuestWork, Pairs):
                 write_atomic(self.dir / "state.json", json.dumps(st))
             except OSError as e:        # the message still has to go out
                 self.log(None, f"status bewaren mislukt: {e}")
-        bad = str(st["stop"] or "").startswith("interne fout") or any(j["result"] in ("failed", "unhealthy", "rolledback") or self.mode != "check" and stuck(j) for j in st["jobs"])
+        bad = str(st["stop"] or "").startswith("interne fout") or any(j["result"] in ("failed", "unhealthy", "rolledback") or self.mode != "check" and (stuck(j) or blind(j)) for j in st["jobs"])
         if not self.plan.get("round") and {"run": self.mode in ("run", "reboot", "remove", "upgrade"), "problems": bad, "all": True}[self.cfg.get("notify_when", "run")]:
             try:
                 notify(self.cfg["notify"], st)

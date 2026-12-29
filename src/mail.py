@@ -221,6 +221,7 @@ def mail_facts(jobs, inv, hot=()):
     bad = [j for j in jobs.values() if j["result"] in ("failed", "unhealthy", "rolledback")]
     left = [j for j in jobs.values() if j["result"] is None or j["result"] == "skipped" and j["msg"].startswith("run ge")]
     stay = [j for j in jobs.values() if stuck(j)]
+    half = [j for j in jobs.values() if blind(j)]
     down = [j for j in jobs.values() if j.get("down")]
     boot = [j for j in jobs.values() if j["reboot"] and j["kind"] != "host" and j not in bad]
     hosts = [j for j in jobs.values() if j["reboot"] and j["kind"] == "host"]
@@ -229,15 +230,19 @@ def mail_facts(jobs, inv, hot=()):
     for g in inv:
         if g["kind"] != "host":
             nodes.setdefault(g["node"], []).append(look.get(id(jobs.get(g["key"])), "skip"))
+    full = sum(not blind(j) for j in same)
     head = {"failed": "is niet goed bijgewerkt", "unhealthy": "heeft je nodig na de update", "rolledback": "is teruggezet"}
     need = [{"name": Said(j["name"]), "head": head[j["result"]], "bad": True, "text": "; ".join(dict.fromkeys([j["msg"], *j["warnings"][-1:]]))[:400]} for j in bad]
     why = {}
     for j in stay:
         why.setdefault("teruggezet, daarom slaat de planning ze over." if j["msg"].startswith("teruggezet op ") else
-                       re.split(r"[:(.]", j["msg"])[0].strip() if not j["msg"].startswith("geen vangnet") else j["msg"], []).append(j)
+                       re.split(r"[:(.]", j["msg"])[0].strip() if not re.match(r"^(geen vangnet|niet aangeraakt)", j["msg"]) else j["msg"], []).append(j)
     for text, js in why.items():
         need.append({"name": named([j["name"] for j in js]), "head": "is overgeslagen" if len(js) == 1 else "zijn overgeslagen", "bad": False,
                      "text": js[0]["msg"][:400] if len(js) == 1 else cap(text)})
+    if half:
+        need.append({"name": named([j["name"] for j in half]), "head": "kan niet alle updates zien" if len(half) == 1 else "kunnen niet alle updates zien", "bad": False,
+                     "text": "; ".join(dict.fromkeys(blind(j) for j in half))[:400]})
     if left:
         need.append({"name": count(len(left), "machine", "machines"), "head": "niet aan de beurt gekomen", "bad": False, "text": named([j["name"] for j in left])})
     for js, text in ((boot, "De updates staan erop, alleen de herstart moet nog."), (hosts, "Nightshift kan de hosts één voor één herstarten: kies op het overzicht Herstart nodig.")):
@@ -260,14 +265,15 @@ def mail_facts(jobs, inv, hot=()):
         rows.append(("Verwijderd", join_names(gone[:6]), count(sum(bool(j.get("removed")) for j in jobs.values()), "machine", "machines")))
     long = max(down, key=lambda j: j["down"], default=None)
     notes = [("Langste onderbreking", f"{long['name']}, herstart", clock(long["down"]))] if long else []
-    return {"ok": ok, "same": same, "bad": bad, "left": left, "stay": stay, "down": down, "need": need, "changes": rows, "notes": notes, "nodes": list(nodes.values()),
-            "stats": [(len(ok), "bijgewerkt", "gold"), (len(same), "waren al bij" if len(same) != 1 else "was al bij", ""), (len(down), "herstart", ""),
+    return {"ok": ok, "same": same, "bad": bad, "left": left, "stay": stay, "half": half, "down": down, "need": need, "changes": rows, "notes": notes, "nodes": list(nodes.values()),
+            "stats": [(len(ok), "bijgewerkt", "gold"), (full, "waren al bij" if full != 1 else "was al bij", ""), (len(down), "herstart", ""),
                       (len(need), "vragen aandacht" if len(need) != 1 else "vraagt aandacht", "bad" if bad else "gold") if need else (0, "problemen", "ok")]}
 
 
 def verdict_line(f, what="machines"):
     """The heading and the sentence below it."""
     n, good = len(f["ok"]) + len(f["same"]) + len(f["bad"]) + len(f["left"]) + len(f["stay"]), len(f["ok"]) + len(f["same"])
+    good -= len(f["half"])
     if not n:
         return "Er was niets te doen", "Geen enkele machine kwam aan de beurt."
     head = ("Alles is bij" if n == 1 else f"Alle {n} {what} zijn bij") if good == n else f"{good} van {n} {what} {'is' if good == 1 else 'zijn'} bij"

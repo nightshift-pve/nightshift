@@ -124,7 +124,7 @@ class Pairs:
             return False
         first = next((j for j in self.jobs if j.t.key == stop[0].key), None)
         if first and not first.d["result"] and not job.waited:
-            job.waited = True                   # that one goes first, maybe this repairs it
+            job.waited, job.behind = True, first        # that one goes first, maybe this repairs it
             return True
         raise Skip(f"niet aangeraakt, want {stop[0].name} {stop[1]}")
 

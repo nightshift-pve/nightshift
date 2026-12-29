@@ -105,11 +105,17 @@ SNAP_RE = re.compile(r"^pveupd-(\d{8}-\d{6})$")
 @@HELP@@
 @@SETTINGS@@
 STUCK = re.compile(r"geen vangnet|geen backup bevestigd|het beperkte account|niet bereikbaar via SSH|geen verse backup|guest agent (reageert|staat)|(Windows )?moet eerst herstarten|node .*is offline|vergrendeld door|"
-                   r"cluster heeft geen quorum|de guest agent in deze VM|status is|wacht op de testgroep: |teruggezet op ")
+                   r"cluster heeft geen quorum|de guest agent in deze VM|status is|wacht op de testgroep: |teruggezet op |niet aangeraakt, (?!want dit is een firewall)")
+BLIND = re.compile(r"^(repo (niet bereikbaar|bestaat niet|is verouderd)|sleutel van repo|de klok van deze machine loopt achter)")      # then "up to date" is only half true
 
 
 def stuck(j):
     return j["result"] == "skipped" and bool(STUCK.match(j["msg"]))
+
+
+def blind(j):
+    """The warning that says updates may be missing on a machine that went well otherwise, or None."""
+    return next((w for w in j.get("warnings") or [] if BLIND.match(w)), None) if j["result"] in ("ok", "uptodate") else None
 
 
 class Skip(Exception):
