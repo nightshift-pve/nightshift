@@ -342,6 +342,18 @@ HELP_EN = {
   - each takes 15 minutes at most
   - if 'before' fails, the machine is not updated
   - 'after' always runs once 'before' had its turn
+ What must work (must_work), per machine
+    [machines.120]
+    must_work = ["https://10.0.0.5/login", "tcp:5432", "service:nginx"]
+  - a web address must return a code below 400, its own certificate is fine.
+    Asked from the host. If that cannot reach it, then in the machine itself,
+    just like an address with localhost. Redirects are not followed
+  - tcp:PORT listens on the machine itself, service:NAME runs
+  - if it no longer works after an update or restart, the machine needs
+    attention. With --auto-rollback it goes back to the snapshot
+  - it gets 5 minutes to come up, Windows 10
+  - what did not work beforehand either is only reported
+  - the address can appear in the report, so do not put a key in it
 """,
     "mail": """MAIL AND NOTIFICATIONS
   mail to ADDRESS[,ADDRESS]  who gets the report
@@ -387,6 +399,9 @@ HELP_EN = {
   - encrypted, with the certificate of Proxmox itself
   - only reachable from your own network (private addresses)
   - sign in with your Proxmox account, with 2FA if it is enabled there
+  - if Proxmox has a realm with OpenID (Entra, Authentik, Keycloak), it is
+    there as a button. At your provider, also allow the address of
+    Nightshift: https://node:8008
   - rights come from Proxmox, for people who have them on the entire cluster:
     Administrator manages, PVEVMAdmin operates, PVEAuditor views
   - or add someone to one of these groups in Proxmox:
@@ -438,6 +453,8 @@ CHECKMK (through piggyback)
   api remove NAME          revoke
   api test NAME            test message to the report address
   api docs                 all addresses; also at /api/v1/openapi.json
+  - for a dashboard: summary gives a few numbers (Home Assistant), metrics
+    gives them per machine (Prometheus). view is enough
   - creating keys and placing a new version is never possible via the API
   - a key may never do more than whoever created it or took it over
   - what a key does is in the log under its name

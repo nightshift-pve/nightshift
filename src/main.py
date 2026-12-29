@@ -15,6 +15,7 @@ if __name__ == "__main__" and not sys.flags.isolated and not getattr(sys.flags, 
 import argparse
 import builtins
 import base64
+import bz2
 import calendar
 import contextlib
 import copy
@@ -60,11 +61,12 @@ import types
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree
 import zlib
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait as wait_for
 from pathlib import Path
 
-VERSION = "5.40.0"
+VERSION = "5.41.0"
 OURS = r"nightshift|pve-update"         # the name up to and including 5.17
 ETC_PVE = Path(os.environ.get("PVU_ETC_PVE", "/etc/pve"))
 ETC = Path(os.environ.get("PVU_ETC", "/etc"))
@@ -94,7 +96,7 @@ SWITCHES = ("autoremove", *OFFS, *ONS, "ensure_install", "firewalls")
 SOFT_LISTS = ("remove", "hold", "ensure")
 CONTAINERS = "leftover-containers"   # also a task: containers that are no longer in any compose file
 LEFTOVERS = "old-libraries"         # not a program but a task: old libraries that nothing uses any more
-OWN = (*SWITCHES, *SOFT_LISTS, "extras", "before", "after", "wait_users", "external_backup")      # may differ per machine, under [machines.NUMBER]
+OWN = (*SWITCHES, *SOFT_LISTS, "extras", "before", "after", "must_work", "wait_users", "external_backup")      # may differ per machine, under [machines.NUMBER]
 NOT_YET = ("sles", "opensuse-leap", "opensuse-tumbleweed", "gentoo", "nixos", "void", "slackware")
 FAMILIES = ("debian", "alpine", "rpm", "arch", "bsd", "firewall")      # what the agent can handle
 SNAP_RE = re.compile(r"^pveupd-(\d{8}-\d{6})$")
@@ -177,6 +179,9 @@ class Busy(Usage):
 
 
 @@NEWER@@
+
+
+@@ATTACKED@@
 
 
 @@EXTERNAL@@

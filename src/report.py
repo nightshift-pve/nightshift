@@ -9,6 +9,9 @@ OLD_BACKUP = 8 * 86400      # older than this stands out, even with only a weekl
 NOTES = [(re.compile(p), short, title, detail) for p, short, title, detail in (
     (r"^service omgevallen[^:]*: (.*)", "gestopt: {1}", "Service omgevallen", "{1}"),
     (r"^poort luistert niet meer[^:]*: (.*)", "poort dicht: {1}", "Poort luistert niet meer", "{1}"),
+    (r"^werkt niet meer: (.*)", "werkt niet meer", "Werkt niet meer sinds de update", "{1}"),
+    (r"^(?:werkt niet|werkte vooraf al niet): (.*)", "werkt niet", "Hoort te werken, maar doet het niet", "{1}"),
+    (r"^niet na te kijken: (.*)", "niet na te kijken", "Hoort te werken, maar is hier niet na te kijken", "{1}"),
     (r"^service (\S+) draait niet", "{1} draait niet", "Service draait niet", "{1}"),
     (r"^(apt/dpkg|apk) is kapot, vanzelf", "{1} is kapot", "Pakketbeheer is kapot, vanzelf repareren staat uit", "{1}"),
     (r"^bestandsconflict", "pakketconflict", "Conflict tussen pakketten, vanzelf oplossen staat uit", ""),
@@ -118,6 +121,7 @@ ADVICE = [(re.compile(p), text) for p, text in (
     (r"eigen opdracht", "Kijk je eigen opdracht na, die staat bij de vaste regels van deze machine"),
     (r"ook na reparatie|niet worden gerepareerd|hielp deze week al niet|niet te herstellen", "Vanzelf repareren lukte niet. In het logboek staat wat er al is geprobeerd"),
     (r"upgrade mislukt|niet in orde|is kapot|berekenen|0x[0-9A-Fa-f]{8}", "Kies Repareren, en daarna opnieuw Bijwerken"),
+    (r"werkt niet meer: ", "Kijk in de machine waarom dit niet meer werkt, of ga terug naar de snapshot als die er is"),
     (r"service|poort", "Kijk waarom de service niet start, of ga terug naar de snapshot als die er is"))]
 
 
@@ -525,6 +529,8 @@ def report(st, color=True, width=120, short=False, order=None):
     stale = [(label(j), "geen gevonden" if j["net"] == "geen" else time.strftime("%d-%m-%Y", time.localtime(j["btime"])))
              for j in jobs if j["result"] != "skipped" and backup_look(j, now)[1] in ("red", "yellow")]
     section("BACKUP ONTBREEKT OF IS OUD", "yellow", stale and detailed(stale, width, 2), len(stale))
+    hot = [(label(j), Said(", ".join(names))) for j, names in attacked_in(st)]
+    section("WORDT NU AANGEVALLEN, UPDATE STAAT KLAAR", "yellow", hot and detailed(hot, width, 2), len(hot))
     boot = [label(j) for j in jobs if j["reboot"]]
     section("REBOOT NODIG", "yellow", boot and grid(boot, width, 2), len(boot))
     title = T({"reboot": "HERSTART", "remove": "VERWIJDERD"}.get(mode, "BIJGEWERKT")) + T(", MAAR CONTROLEREN")
@@ -588,6 +594,7 @@ def summary(st, color=True, width=120):
     for res, title, col in (("failed", "MISLUKT", "red"), ("unhealthy", "CONTROLEREN", "yellow"),
                             ("rolledback", "TERUGGEDRAAID", "yellow")):
         each(title, col, [(label(j), why(j)) for j in jobs if j["result"] == res])
+    add("AANGEVALLEN", "yellow", [f"{label(j)} ({', '.join(names)})" for j, names in attacked_in(st)])
     todo = [j for j in jobs if pending(j, mode)]
     add("UPDATES", "blue", [f"{label(j)} ({verdict(j, mode)[2].split()[0]})" if j["msg"][:1].isdigit() and j["msg"][0] != "0"
                             else label(j) for j in todo])

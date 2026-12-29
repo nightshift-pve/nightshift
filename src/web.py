@@ -260,10 +260,13 @@ def packs(run, key):
 
 def changes(key, past):
     """What is ready according to the last look, and what changed the last time."""
-    ready, done, back = None, None, rolled().get(key, 0)
+    ready, done, back, fixes = None, None, rolled().get(key, 0), fixes_now()
     for run in past:
         d = packs(run, key)
         if d and d["at"] > back:
+            if ready is None and d["ready"]:
+                hot = attacked(run, key, fixes)
+                d["ready"] = [{**x, "hot": x["n"] in hot} for x in d["ready"]]
             ready = d["ready"] if ready is None else ready
             done = done or (d["done"] and {"at": d["at"], "L": d["done"]})
             if ready is not None and done:
@@ -293,7 +296,7 @@ def cmd_changes(argv):
         for x in rows:
             text = f"{x['o'] or '-'} -> {x['v']}" if x["v"] else T("verwijderd") + f" ({x['o']})"
             on = "  " + (", ".join(x["on"][:4]) + (T(f" en {len(x['on']) - 4} meer") if len(x["on"]) > 4 else "")) if where else ""
-            print(Said(f"  {cut(x['n'], wide)}  {text}" + (f"  [{T('beveiliging')}]" if x["s"] else "") + on))
+            print(Said(f"  {cut(x['n'], wide)}  {text}" + (f"  [{T('beveiliging')}]" if x["s"] else "") + (f"  [{T('wordt nu aangevallen')}]" if x.get("hot") else "") + on))
     if not a.target:
         st = next((st for st in runs if st["done"] and st["mode"] != "check" and run_changes(st)), None)
         if not st:
@@ -334,7 +337,7 @@ def standing(g, m):
     r["snap"] = max(g.get("times", {}).values(), default=None) or (g.get("snap") and snapshot_time(g["snap"]))
     # Same rule as in a run: machines from one group never go together
     r["group"] = sorted(series(types.SimpleNamespace(**g)) | {t for t in g["tags"] if t.startswith("group-")})
-    r.update(s="new", u=0, t="nog niet gecontroleerd", o="", why="", at=None, reboot=bool(m.get("reboot")),
+    r.update(s="new", u=0, hot=0, t="nog niet gecontroleerd", o="", why="", at=None, reboot=bool(m.get("reboot")),
              backup=m.get("backup"), docker=m.get("docker"), sys=m.get("sys") or guess_os(g), cur=m.get("cur"), left=m.get("left") or 0)
     # Never seen up to date: then it counts from the first time anyone looked
     since = m.get("cur") or m.get("first")
@@ -411,9 +414,9 @@ def powered(row, p, look):
     if p["st"] == "bad" and time.time() - p["at"] < 3600:
         row["pwe"] = [p["at"], p["msg"]]
     if p["at"] > look and p["now"] is True:         # also when starting failed: then it really is off
-        row.update(s="no", t="staat uit", why="staat uit", u=0, reboot=False)
+        row.update(s="no", t="staat uit", why="staat uit", u=0, hot=0, reboot=False)
     elif p["at"] > look and p["now"] is False and p["chk"]:     # just turned on: what it said before no longer counts
-        row.update(s="new", t="start op" if p["chk"] == "start" else "controle volgt", why="", u=0, reboot=False, chk=True)
+        row.update(s="new", t="start op" if p["chk"] == "start" else "controle volgt", why="", u=0, hot=0, reboot=False, chk=True)
     elif p["at"] > look and p["now"] is False and row["t"] == "staat uit":
         row.update(s="new", t="nog niet gecontroleerd", why="")
 
@@ -619,13 +622,15 @@ def machines(runs):
     for k, (ts, _, _, at) in known_backups().items():
         if at >= seen.get(k, {}).get("bat", 0):
             seen.setdefault(k, {})["backup"] = ts
-    rows, away, cfg = [], outsiders(), calm_config()
+    rows, away, cfg, fixes = [], outsiders(), calm_config(), fixes_now()
     notes = ext_notes() if away else {}
     for g in inv:
         try:
             m = seen.get(g["key"], {})
             old = "look" in m and (m["look"][0]["end"] or m["look"][1]["start"]) < back.get(g["key"], 0)
             rows.append(standing(g, {k: m.get(k) for k in ("backup", "sys")} if old else m))
+            if "look" in m and not old:
+                rows[-1]["hot"] = len(attacked(m["look"][1]["run"], g["key"], fixes))
             if g["kind"] == "ext":      # what the machine said last, or what someone confirmed since
                 at = max(m.get("backup") or 0, ext_confirmed(g["name"], away.get(g["name"], ""), notes))
                 rows[-1].update(backup=at, unsafe=ext_old(at, ext_limit(cfg, g["key"])))
@@ -979,6 +984,7 @@ class Gate:
         self.runs, self.lock = Runs(), threading.Lock()
         self.told, self.here = {}, threading.local()
         self.sessions, self.half, self.fails, self.asking = {}, {}, {}, []
+        self.away = {}      # who is signing in elsewhere right now: state -> (end, address)
         self.started, self.api = time.time(), Api(self)
 
     # -- log
@@ -1055,8 +1061,8 @@ class Gate:
     def op_realms(self, q):
         _, data = pve_call("GET", "/access/domains")
         Lang.at = -9.0          # the page is being loaded: not in the language of a moment ago
-        return {"realms": [{"realm": d["realm"], "name": str(d.get("comment") or d["realm"])} for d in data or []
-                           if d.get("type") != "openid"], "version": VERSION, "cluster": cluster_name(), "lang": Lang.get()}
+        return {"realms": [{"realm": d["realm"], "name": str(d.get("comment") or d["realm"]), **({"sso": True} if d.get("type") == "openid" else {})}
+                           for d in data or []], "version": VERSION, "cluster": cluster_name(), "lang": Lang.get()}
 
     def op_login(self, q):
         user, password = f"{q.get('user', '')}@{q.get('realm', '')}", q.get("password")
@@ -1079,9 +1085,7 @@ class Gate:
         real = data.get("username")     # with AD and LDAP a capital sometimes makes no difference; Proxmox knows the real name
         if isinstance(real, str) and real.lower() == user.lower():
             user = real
-        if user not in access_list():
-            self.audit(user, "geweigerd: geen rechten op deze webinterface", True)
-            raise Deny(f"je account mag hier niet in. Daarvoor heb je in Proxmox rechten op het hele cluster nodig, of een van de groepen {', '.join(ROLES)}")
+        self.allowed(user)
         if not data.get("NeedTFA"):     # Proxmox itself decides whether an account needs a code
             if data.get("username") != user or not data["ticket"].startswith(f"PVE:{user}:"):
                 self.failed(user, "aanmelden mislukt")
@@ -1126,6 +1130,54 @@ class Gate:
             if not self.half.pop(token, None):      # a code can be used only once
                 raise Deny("meld je opnieuw aan", 401)
         return self.enter(user, "aangemeld met 2FA")
+
+    # Through OpenID: Proxmox does the talking with the provider and says who it is, we only pass on
+    def op_sso(self, q):
+        realm, site = str(q.get("realm") or ""), str(q.get("site") or "")
+        _, data = pve_call("GET", "/access/domains")
+        if not any(d.get("realm") == realm and d.get("type") == "openid" for d in data or []):
+            raise Deny("deze realm bestaat niet", 400)
+        with self.lock:
+            now, ip = time.time(), self.keys("")[0][0][1]
+            self.away = {k: v for k, v in self.away.items() if v[0] > now}
+            for k in [k for k, v in self.away.items() if v[1] == ip][:-19]:       # begun and left: the oldest goes, nobody else has to wait
+                del self.away[k]
+            if len(self.away) >= 1000:
+                raise Deny("te vaak begonnen met aanmelden, probeer het over een paar minuten opnieuw", 429)
+        status, url = pve_call("POST", "/access/openid/auth-url", {"realm": realm, "redirect-url": site})
+        parts = urllib.parse.urlsplit(url) if status == 200 and isinstance(url, str) else None
+        state = dict(urllib.parse.parse_qsl(parts.query)).get("state") if parts else None
+        if not state or parts.scheme not in ("https", "http"):
+            raise Deny(f"Proxmox krijgt geen antwoord van de aanmelddienst van {realm} (fout {status}). Werkt aanmelden bij Proxmox zelf wel?", 503)
+        with self.lock:
+            self.away[self.digest(state)] = (time.time() + 600, ip)
+        return {"url": url, "state": state}
+
+    def op_ssoback(self, q):
+        state, code = q.get("state"), q.get("code")
+        if not all(isinstance(x, str) and re.fullmatch(r"[\x21-\x7e]{1,4096}", x) for x in (state, code)):
+            raise Deny("onleesbare vraag", 400)
+        with self.lock:
+            end = self.away.pop(self.digest(state), (0, ""))[0]      # begun here, and only once
+        if end < time.time():
+            raise Deny("duurde te lang, meld je opnieuw aan", 401)
+        with self.turn("openid"):
+            status, data = pve_call("POST", "/access/openid/login", {"state": state, "code": code, "redirect-url": str(q.get("site") or "")})
+            if status == 401:
+                self.failed("openid", "aanmelden mislukt")
+                raise Deny("Proxmox laat dit account niet toe. Bestaat het daar, en staat het aan?", 401)
+        user = data.get("username") if status == 200 and isinstance(data, dict) else None
+        if not isinstance(user, str) or not str(data.get("ticket")).startswith(f"PVE:{user}:"):
+            raise Deny(f"Proxmox kan nu niemand aanmelden (fout {status})", 503)
+        self.allowed(user)
+        with self.lock:
+            self.fails.pop(self.keys("openid")[0][0], None)
+        return self.enter(user, "aangemeld via OpenID")
+
+    def allowed(self, user):
+        if user not in access_list():
+            self.audit(user, "geweigerd: geen rechten op deze webinterface", True)
+            raise Deny(f"je account mag hier niet in. Daarvoor heb je in Proxmox rechten op het hele cluster nodig, of een van de groepen {', '.join(ROLES)}")
 
     def enter(self, user, text):
         key, now = secrets.token_urlsafe(32), time.time()
@@ -1278,11 +1330,11 @@ class Gate:
             for k in [k for k, v in out[name].items() if k not in DEFAULTS or type(v) is not type(DEFAULTS[k])]:       # otherwise the page cannot even show it
                 del out[name][k]
                 out["wrong"] = f"{path}: " + (T(f"'{k}' heeft het verkeerde type") if k in DEFAULTS else T(f"onbekende instelling '{k}'"))
-            for k in ("notify", "ssh", "external", "before", "after", "mail"):     # this may contain secrets and addresses
+            for k in ("notify", "ssh", "external", "before", "after", "must_work", "mail"):     # this may contain secrets and addresses
                 if role < 3 and out[name].get(k):
                     out[name][k] = T("alleen zichtbaar voor beheer")
             if role < 3 and isinstance(out[name].get("machines"), dict):
-                out[name]["machines"] = {m: {k: v for k, v in d.items() if k not in ("before", "after")}
+                out[name]["machines"] = {m: {k: v for k, v in d.items() if k not in ("before", "after", "must_work")}
                                          for m, d in out[name]["machines"].items() if isinstance(d, dict)}
         if role < 3 and "wrong" in out:
             out["wrong"] = HUSH
@@ -1395,7 +1447,7 @@ class Gate:
             raise Deny("alleen root@pam kan een nieuwe versie plaatsen")
         return {}
 
-    OPEN = {"realms": op_realms, "login": op_login, "code": op_code}
+    OPEN = {"realms": op_realms, "login": op_login, "code": op_code, "sso": op_sso, "ssoback": op_ssoback}
     CLOSED = {"round": op_round, "forecast": op_forecast, "logout": op_logout, "overview": op_overview, "runs": op_runs, "run": op_run, "machine": op_machine,
               "config": op_config, "software": op_software, "planning": op_planning, "access": op_access, "checkmk": op_checkmk,
               "mayupload": op_mayupload, "apiview": op_apiview}
@@ -2666,7 +2718,7 @@ def ask_unix(path, q, timeout=60):
 
 def cmd_do(argv):
     doer = Doer()
-    serve_unix(DO_SOCK, doer.answer, {0} if os.geteuid() == 0 else None, size=UPLOAD_MAX, loops=(doer.queue_loop, doer.backup_loop, doer.follow_loop, doer.news.loop, newer_loop))
+    serve_unix(DO_SOCK, doer.answer, {0} if os.geteuid() == 0 else None, size=UPLOAD_MAX, loops=(doer.queue_loop, doer.backup_loop, doer.follow_loop, doer.news.loop, newer_loop, attacked_loop))
 
 
 def cmd_gate(argv):
@@ -2767,6 +2819,8 @@ class Web(http.server.BaseHTTPRequestHandler):
         self.clock.cancel()
         a = self.gate({"op": "api", "method": self.command, "path": path[7:], "query": query, "body": body, "key": auth[7:] if auth.startswith("Bearer ") else "",
                        "once": self.headers.get("Idempotency-Key") or "", "ip": self.client()})
+        if isinstance(a.get("body"), str):      # only the numbers for Prometheus
+            return self.reply(a.get("code", 500), a["body"], "text/plain; version=0.0.4")
         return self.reply(a.get("code", 500), a["body"] if "body" in a else {"error": {"code": "unavailable", "message": a.get("error", "")}})
 
     def do_PATCH(self):
@@ -2782,7 +2836,7 @@ class Web(http.server.BaseHTTPRequestHandler):
             return self.outside()
         if self.headers.get("Content-Length", "0") != "0" or self.headers.get("Transfer-Encoding"):
             self.close_connection = True        # what comes along with it is not read, and must not count as the next question
-        if self.path != "/":
+        if self.path != "/" and not re.fullmatch(r"/\?([\x21-\x7e]*&)?(code|error)=[\x21-\x7e]*", self.path):      # the second: back from an OpenID provider
             return self.reply(404, {"code": 404, "error": "niet gevonden"})
         nonce = secrets.token_urlsafe(18)
         lang = self.gate({"op": "realms", "ip": self.client()}).get("lang")       # this part may not read the settings
@@ -2805,7 +2859,7 @@ class Web(http.server.BaseHTTPRequestHandler):
         if self.headers.get_content_type() != "application/json" or not re.fullmatch(r"\d{1,7}", size) or (
                 int(size) > most or self.headers.get("Transfer-Encoding")):
             return self.refuse(400, "onleesbare vraag")
-        who = {"session": auth[7:] if auth.startswith("Bearer ") else "", "ip": self.client()}
+        who = {"session": auth[7:] if auth.startswith("Bearer ") else "", "ip": self.client(), "site": f"{self.server.scheme}://{self.headers['Host']}"}
         if big:     # only accept such a large file once it is certain that it is allowed, and one at a time
             a = self.gate({"op": "mayupload", **who})
             if a.get("code") != 200:

@@ -53,6 +53,7 @@ class GuestWork:
 
     def guest_running(self, job):
         g = job.t
+        job.works = None
         self.set(job, phase="verkennen")
         if g.kind == "vm" and (g.os == "windows" or not g.ssh):
             r = g.node.run(["qm", "guest", "cmd", g.key, "get-osinfo"], timeout=30)
@@ -117,6 +118,7 @@ class GuestWork:
             return
         if self.mode == "check":
             self.safety(job, dry=True)
+            self.works_before(job)
             self.finish_check(job, self.agent_run(job, "check"))
             return
         if self.mode == "run" and (self.wants_net(g) or self.wants_backup(g) or g.kind == "ext" and ext_old(*self.ext_backup(job))):
@@ -180,9 +182,12 @@ class GuestWork:
         if (res in ("ok", "uptodate") or only) and not idle and job.d["reboot"] and (must or self.may_reboot(job)):
             if must:
                 return self.reboot(job) or self.firewall_done(job) or res, d.get("msg", ""), True
-            if self.in_use(job):
-                return res if only else "ok", f"{d['msg']}, {job.d['hold']}" if d.get("msg") else job.d["hold"], False
-            return self.reboot(job) or res, d.get("msg", ""), True
+            if not self.in_use(job):        # what must work is looked at after the restart: until then a service may rightly be down
+                return self.reboot(job) or res, d.get("msg", ""), True
+            res = res if only else self.works_after(job) or "ok"
+            return res, f"{d['msg']}, {job.d['hold']}" if d.get("msg") else job.d["hold"], False
+        if res in ("ok", "uptodate") and (job.d.get("changed") or job.fresh):
+            res = self.works_after(job) or res
         return res, d.get("msg", ""), False
 
     def routes(self, g):
@@ -295,6 +300,7 @@ class GuestWork:
             return
         if self.mode == "check":
             self.safety(job, dry=True)
+            self.works_before(job)
         c = self.agent_run(job, "check")
         if self.mode == "check":
             self.finish_check(job, c)

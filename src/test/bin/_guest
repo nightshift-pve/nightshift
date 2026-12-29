@@ -31,6 +31,9 @@ if me=="dpkg-query":
     if "ceph-base" in a: 
         if s.get("ceph"): out("ii ")
         sys.exit(0 if s.get("ceph") else 1)
+    if "source:Package" in " ".join(a):      # src: {package: [version, source package, version of the source]}
+        for p in dict.fromkeys([*s.get("pkgs",[]),*s.get("up",[]),"bash"]): v,b,w=s.get("src",{}).get(p) or [s.get("nieuw",{}).get(p,"1.0"),p,s.get("nieuw",{}).get(p,"1.0")]; out(f"ii |{p}|{v}|{b}|{w}")
+        sys.exit(0)
     if "Version" in " ".join(a):
         V={p:"1.0" for p in [*s.get("pkgs",[]),*s.get("up",[]),"bash"]}; V.update(s.get("nieuw",{})); [out(f"ii |{p} {v}") for p,v in V.items()]; sys.exit(0)
     if "Priority" in " ".join(a):
@@ -121,7 +124,7 @@ elif me=="apt-get":
         rem=s.get("remv",[]) if c=="full-upgrade" else []
         if simu:
             for p in s.get("up",[]):
-              if p not in s.get("hold",[]): out(f"Inst {p} [1.0] (1.1 Debian:13/stable [amd64])")
+              if p not in s.get("hold",[]): out(f"Inst {p} "+s.get("inst",{}).get(p,"[1.0] (1.1 Debian:13/stable [amd64])"))
             for p in rem: out(f"Remv {p} [1.0]")
             sys.exit(0)
         if s.get("hang"): time.sleep(s["hang"])
@@ -136,6 +139,7 @@ elif me=="apt-get":
         s["nieuw"]={**s.get("nieuw",{}),**{p:"1.1" for p in s.get("up",[]) if p not in s.get("hold",[])}}; s["pkgs"]=[p for p in s.get("pkgs",[]) if p not in s.get("remv",[])]
         s["up"]=[p for p in s.get("up",[]) if p in s.get("hold",[])]; s["remv"]=[]
         if s.get("breaksvc"): s["failed"]=["nginx.service"]; s["ports"]=[x for x in s.get("ports",[]) if x!=443]
+        s.update(s.pop("naupdate",{}))      # what is different once the update is on: a service that stays off for example
         if s.get("newconf"): open(root+"/etc/foo.conf.dpkg-dist","w").write("x")
         save()
     if c=="purge":
@@ -168,7 +172,10 @@ elif me=="systemctl":
     if "list-units" in a and "--state=running" not in a: [out(u+" loaded failed failed x") for u in s.get("failed",[])]
     if "--state=running" in a: [out(u+" loaded active running x") for u in s.get("runs",[])]
     if "start" in a and a[-1] in s.get("stopt",[]): s["runs"]=s.get("runs",[])+[a[-1]]; s["stopt"]=[x for x in s["stopt"] if x!=a[-1]]; save()
-    if "is-active" in a: sys.exit(0)
+    if "is-active" in a:
+        n=s.get("straks",{}).get(a[-1],0)       # takes this many questions to come up
+        if n: s["straks"][a[-1]]=n-1; save()
+        sys.exit(3 if n or a[-1] in s.get("uitval",[]) else 0)
     if "is-enabled" in a: out("enabled" if a[-1] in s.get("enabled",[]) else "disabled")
     if "try-restart" in a:
         import shutil
@@ -180,6 +187,7 @@ elif me=="pvesubscription":
     if s.get("sub")=="stuk": sys.exit(1)
     out("message: x\nstatus: "+s.get("sub","notfound"))
 elif me=="proxmox-backup-manager": out('{\n "message":"x",\n "status": "%s"\n}'%s.get("sub","notfound"))
+elif me=="curl" and "binnen" in s and "%{http_code}" in a: out(s["binnen"].get(a[-1],"000"))        # web addresses as seen from the machine itself
 elif me=="curl" and "web" in s:
     u=a[-1]; w=s["web"]
     if "%{http_code}" in a:

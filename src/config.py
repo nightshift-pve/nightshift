@@ -182,6 +182,9 @@ def check_config(cfg):
         for k in ("before", "after"):
             if len(c.get(k, "")) > 4000 or re.search(r"[\x00-\x08\x0b-\x1f\x7f]", c.get(k, "")):
                 raise Usage(f"{where}{k} is te lang of bevat een vreemd teken")
+        if c.get("must_work") and not where:
+            raise Usage("must_work kan alleen per machine, onder [machines.NUMMER]")
+        work_check(c.get("must_work", []), where)
     round_check(cfg["round"])
     if not 0 <= cfg["test_days"] <= 60:
         raise Usage("test_days moet tussen 0 en 60 liggen")

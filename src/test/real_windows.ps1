@@ -25,6 +25,12 @@ if (Test-Path $small) {
     if (Compare-Object $apps $same) { throw "32-bit sees $($same.Count) programs instead of $($apps.Count)" }
 }
 
+# What must work: a service by both of its names, a port, and web addresses
+$items = 'service:EventLog', 'service:Windows Event Log', 'service:Nope', 'tcp:135', 'tcp:1', 'http://127.0.0.1:1/', 'https://github.com/'
+$answers = @(Invoke-Agent works ([Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($items -join "`n")))) -join ' '
+"works: $answers"
+if ($answers -notmatch '^w=yes w=yes w=no w=yes w=no w= w=[23]\d\d$') { throw 'what must work is not seen right' }
+
 function Invoke-Round([string]$Mode, [int]$Minutes) {
     $began = Invoke-Agent start $Mode role=vm maxrem=20 autoremove=1 eula=0 source=microsoft
     Write-Information "start ${Mode}: $began" -InformationAction Continue

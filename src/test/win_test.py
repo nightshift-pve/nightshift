@@ -203,6 +203,15 @@ def audit2():
     r=mk("dismvol",dismCode=112,iso=I(),updates=[U("KB1",err="80073712")]); d=go(r,"update",MS); t("DISM on a full disk: an ISO does not help","/Source" not in calls(r) and "vraagt de Proxmox" not in d["log"],d)
     r=mk("turks",culture="tr-TR",dismCode=SRCWEG,iso=I(),updates=X()); d=go(r,"update",MS); t("Turkish Windows: the source of DISM is spelled right","/Source:WIM:D:" in calls(r) and d.get("updated")=="1",d)
     r=mk("inno",apps=[dict(id="Notitie_is1",name="Appje",cmd='"C:\\N\\unins000.exe"',quiet='"C:\\N\\unins000.exe" /SILENT',key="unins000.exe")]); d=go(r,"remove","drop="+base64.b64encode(b"x|Appje").decode()); t("Inno Setup: no questions and no restart of its own","unins000.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART" in calls(r) and d.get("result")=="ok",dict(d,log=calls(r)))
+    # what must work according to the owner, with a real web server that has a certificate of its own
+    import http.server,ssl,threading
+    class Site(http.server.BaseHTTPRequestHandler):
+        def log_message(s,*a): pass
+        def do_GET(s): s.send_response({"/goed":200,"/door":302}.get(s.path,503)); s.send_header("Location","/goed"); s.send_header("Content-Length","0"); s.end_headers()
+    key=T+"/k.pem"; subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes","-keyout",key,"-out",T+"/c.pem","-days","2","-subj","/CN=nep"],check=True,capture_output=True); tls=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); tls.minimum_version=ssl.TLSVersion.TLSv1_2; tls.load_cert_chain(T+"/c.pem",key)
+    L=[http.server.ThreadingHTTPServer(("127.0.0.1",0),Site) for _ in "ab"]; L[1].socket=tls.wrap_socket(L[1].socket,server_side=True); [threading.Thread(target=x.serve_forever,daemon=True).start() for x in L]; A,S=[x.server_address[1] for x in L]
+    for want,items in ((["yes","yes","no","no"],["service:MSSQL","service:W3SVC op het scherm","service:Spooler","service:MSS"]),(["yes","no"],["tcp:3389","tcp:338"]),(["200","302","503","200",""],[f"http://127.0.0.1:{A}/goed",f"http://127.0.0.1:{A}/door",f"http://127.0.0.1:{A}/ziek",f"https://127.0.0.1:{S}/goed","http://127.0.0.1:1/"]),(["?"],["iets"])):
+        p=ps(mk("werkt"+items[0].partition(":")[0]),"works",base64.b64encode("\n".join(items).encode()).decode()); t("what must work: "+items[0].partition(":")[0],[x[2:] for x in p.stdout.splitlines() if x.startswith("w=")]==want,{"log":p.stdout+p.stderr})
     d=go(mk("poort",ports=[80,7680],portsAfter=[80],updates=[U("KB1")]),"update"); t("the port of the download service may go",d.get("health")!="bad" and not d["warn"],d)
     d=go(mk("poort2",ports=[80,443],portsAfter=[80],updates=[U("KB1")]),"update"); t("another port may not",d.get("health")=="bad" and W(d,"443"),d)
     for sku,name,want in ((4,"Microsoft Windows 11 Entreprise","enterprise"),(164,"Microsoft Windows 11 Pro Education","client"),(48,"Microsoft Windows 11 Pro","client"),(121,"Microsoft Windows 11 Education","enterprise"),(125,"Microsoft Windows 11 Enterprise LTSC","ltsc")):

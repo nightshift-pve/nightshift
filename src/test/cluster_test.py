@@ -31,7 +31,7 @@ class Cl:
         open(f"{s.d}/status/{id}","w").write(status); s.root(f"guests/{id}",state if state is not None else {"up":["a","b"]})
         if backup is not None: s.c["backups"]["pbs"].append({"volid":f"pbs:backup/{'ct' if kind=='lxc' else 'vm'}/{id}/x","vmid":id,"ctime":int(NOW-backup*3600),"size":1e9})
         s.save()
-    def env(s): return dict({"PVU_RELEASES":"http://127.0.0.1:1/r",**os.environ},PVU_FAKE=s.d,PVU_ETC_PVE=s.d+"/pve",PVU_ETC=s.d+"/etc",PVU_LOG=s.d+"/log",PVU_RUN=s.d+"/run",PVU_POLL="0.1",PATH=H+"/pbin:"+os.environ["PATH"])
+    def env(s): return dict({"PVU_RELEASES":"http://127.0.0.1:1/r","PVU_KEV":"http://127.0.0.1:1/kev",**os.environ},PVU_FAKE=s.d,PVU_ETC_PVE=s.d+"/pve",PVU_ETC=s.d+"/etc",PVU_LOG=s.d+"/log",PVU_RUN=s.d+"/run",PVU_POLL="0.1",PATH=H+"/pbin:"+os.environ["PATH"])
     def pu(s,*a):
         p=subprocess.run([sys.executable,PU,*a],env=s.env(),capture_output=True,text=True,timeout=400); s.out=p.stdout+p.stderr; s.rc=p.returncode
         # the screen is done a moment before the run itself: that still lets go of the lock and sends its message

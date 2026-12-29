@@ -116,7 +116,7 @@ function global:Get-CimInstance {
                 $m = 'Manual'; if (@($global:M.off) -contains $Matches[1]) { $m = 'Disabled' }
                 return MObj @{ Name = $Matches[1]; StartMode = $m }
             }
-            foreach ($n in $global:M.services) { if ($n -eq $global:M.manual -and $Filter -like '*StartMode*') { continue }; MObj @{ Name = $n } }
+            foreach ($n in $global:M.services) { if ($n -eq $global:M.manual -and $Filter -like '*StartMode*') { continue }; MObj @{ Name = $n; DisplayName = "$n op het scherm" } }
         }
     }
 }

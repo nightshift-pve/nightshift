@@ -12,7 +12,7 @@ API_MOST = 50                           # this many keys
 # What the executing part accepts from a key. The second group is about the whole cluster and does not fit a key for a few machines
 API_OPS = {"start", "stop", "queue", "power", "rollback", "release", "tag"}
 API_WHOLE = {"plan", "plandel", "roundact", "configset", "hostgo", "hoststop"}
-API_NEVER = {"proxmox_roles", "mail", "notify", "ssh", "external", "before", "after", "machines"}     # who may come in, where messages go and commands of your own
+API_NEVER = {"proxmox_roles", "mail", "notify", "ssh", "external", "before", "after", "must_work", "machines"}     # who may come in, where messages go, commands of your own and what the host asks
 
 
 def api_conf():
@@ -120,7 +120,7 @@ def api_machine(m):
     off = m["t"] == "staat uit"
     return {"id": m["key"], "name": m["name"], "node": m["node"], "type": API_TYPE[m["kind"]], "os": "proxmox" if m["os"] == "host" else m["os"] if m["os"] != "onbekend" else "unknown",
             "system": m["sys"], "state": "off" if off else "no_agent" if m["t"].startswith("guest agent") else API_STATE.get(m["s"], "unknown"), "updates": m["u"],
-            "security_updates": m["sec"], "docker_updates": len(d.get("new") or []) + len(d.get("solo") or []) if d.get("n") else None, "restart_needed": m["reboot"],
+            "security_updates": m["sec"], "attacked_updates": m["hot"], "docker_updates": len(d.get("new") or []) + len(d.get("solo") or []) if d.get("n") else None, "restart_needed": m["reboot"],
             "held": bool(m.get("held")), "text": T(m["t"]), "reason": T(m["why"]), "checked": stamp(m["at"]), "backup": stamp(m["backup"]), "snapshot": stamp(m["snap"]), "tags": m["tags"]}
 
 
@@ -206,6 +206,8 @@ ROUTES = (
     ("GET", "machines", 1, "machines", "alle machines met hun stand (?state= ?os= ?node= ?tag=)", {}),
     ("GET", "machines/{machine}", 1, "machine", "één machine, met wat er klaarstaat", {}),
     ("GET", "machines/{machine}/software", 1, "software_of", "wat er op die machine staat", {}),
+    ("GET", "summary", 1, "summary", "de stand in een paar getallen, voor een dashboard", {}),
+    ("GET", "metrics", 1, "metrics", "dezelfde stand per machine, voor Prometheus", {}),
     ("GET", "software", 1, "software", "alle software en op welke machines", {}),
     ("GET", "runs", 1, "runs", "wat er is gedaan (?limit=)", {}),
     ("GET", "runs/{run}", 1, "run", "één run, per machine", {}),
@@ -275,7 +277,7 @@ class Ask:
             if type(v) is not fields[f][0]:
                 raise Deny(f"veld {f}: verkeerd soort waarde", 400)
         a = getattr(self, f"do_{name}")()
-        if name in ("about", "openapi"):      # nothing about other machines in it, and an address has to stay an address
+        if name in ("about", "openapi", "summary", "metrics"):      # nothing about other machines in it, and an address has to stay an address
             return a
         return (a[0], api_clean(a[1], self.inv, self.mine)) if isinstance(a, tuple) else api_clean(a, self.inv, self.mine)
 
@@ -354,11 +356,56 @@ class Ask:
     def do_machine(self):
         key = self.one(self.part["machine"])["key"]
         d = self.gate.op_machine({"key": key}, None, self.role)
-        packs_of = lambda L: [{"name": x["n"], "from": x["o"] or None, "to": x["v"] or None, "security": x["s"]} for x in L]
+        packs_of = lambda L: [{"name": x["n"], "from": x["o"] or None, "to": x["v"] or None, "security": x["s"], **({"attacked": x["hot"]} if "hot" in x else {})} for x in L]
         return {**api_machine(d["row"]), "ready": packs_of(d["ready"]), "last_changes": {"at": stamp(d["done"]["at"]), "packages": packs_of(d["done"]["L"])} if d["done"] else None,
                 "snapshots": d["snaps"], "notes": [{"title": T(n["title"]), "detail": T(n["detail"] or ""), "info": bool(n["info"])} for n in d["notes"]],
                 "docker": {k: d["row"]["docker"].get(k) for k in ("n", "new", "solo")} if (d["row"].get("docker") or {}).get("n") else None,
                 "history": [{"run": p["run"], "type": API_MODE.get(p["mode"], p["mode"]), "started": stamp(p["start"]), "text": T(p["t"])} for p in d["past"]]}
+
+    def latest(self):
+        """The latest run that did more than look, of what this key may see; and whether something runs now."""
+        busy, last = False, None
+        for st in self.gate.runs.all():
+            r = api_run(st, self.mine)
+            busy = busy or bool(r and r["state"] == "running")
+            if r and not last and r["state"] != "running" and r["type"] != "check":
+                last = api_run(Runs.read(LOGDIR / st["run"]) if st["light"] else st, self.mine)
+            if last:
+                break
+        return busy, last
+
+    def do_summary(self):
+        L = [api_machine(m) for m in self.rows()]
+        n = lambda state: sum(m["state"] == state for m in L)
+        (busy, last), seen = self.latest(), [m["checked"] for m in L if m["checked"]]
+        return {"machines": len(L), "up_to_date": n("up_to_date"), "with_updates": sum(bool(m["updates"]) for m in L), "updates": sum(m["updates"] or 0 for m in L),
+                "security_updates": sum(m["security_updates"] or 0 for m in L), "attacked_updates": sum(m["attacked_updates"] or 0 for m in L), "restart_needed": sum(bool(m["restart_needed"]) for m in L), "attention": n("attention"),
+                "unknown": n("unknown"), "checked": max(seen, default=None), "running": busy,
+                "last_run": last and {k: last[k] for k in ("id", "type", "ok", "ended")}, "version": VERSION}
+
+    def do_metrics(self):
+        """The text form of Prometheus. What is not known is left out, so it never looks like zero."""
+        quote = lambda v: str(v).replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ")
+        out, rows = [], [(m, api_machine(m)) for m in self.rows()]
+        busy, last = self.latest()
+
+        def add(name, text, values):
+            out.extend((f"# HELP nightshift_{name} {text}", f"# TYPE nightshift_{name} gauge"))
+            out.extend(f"nightshift_{name}{'{' + ','.join(f'{k}=' + chr(34) + quote(v) + chr(34) for k, v in tags.items()) + '}' if tags else ''} {value:.15g}" for tags, value in values)
+        who = lambda a: {"id": a["id"], "name": a["name"], "node": a["node"], "type": a["type"]}
+        known = [(m, a) for m, a in rows if m["at"]]
+        add("info", "Version of Nightshift", [({"version": VERSION, "cluster": cluster_name()}, 1)])
+        add("machine_state", "How a machine stands: always 1, the state is a label", [({**who(a), "state": a["state"]}, 1) for _, a in rows])
+        add("machine_updates", "Updates that wait", [(who(a), a["updates"] or 0) for _, a in known])
+        add("machine_security_updates", "Security updates that wait", [(who(a), a["security_updates"] or 0) for _, a in known])
+        add("machine_attacked_updates", "Updates that wait and close a flaw that is being attacked now", [(who(a), a["attacked_updates"] or 0) for _, a in known])
+        add("machine_restart_needed", "1 if a restart is needed", [(who(a), bool(a["restart_needed"])) for _, a in known])
+        add("machine_checked_timestamp_seconds", "When it was last looked at", [(who(a), m["at"]) for m, a in known])
+        add("machine_backup_timestamp_seconds", "When the newest backup was made", [(who(a), m["backup"]) for m, a in rows if m["backup"]])
+        add("run_active", "1 if something is running now", [({}, busy)])
+        if last:
+            add("last_run_ok", "1 if the latest run that changed something went well", [({"type": last["type"]}, last["ok"] is True)])
+        return "\n".join(out) + "\n"
 
     def do_software_of(self):
         key = self.one(self.part["machine"])["key"]

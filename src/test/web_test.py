@@ -5,14 +5,21 @@ H=os.path.dirname(os.path.abspath(__file__)); src=open(H+"/cluster_test.py").rea
 KEEP="--laat" in sys.argv
 def port():
     with socket.socket() as x: x.bind(("127.0.0.1",0)); return x.getsockname()[1]
-PWS={"jan@pve":"goed","piet@pve":"goed","sanne@pve":"goed","vreemd@pve":"goed","zonder@pve":"goed","uit@pve":"goed","root@pam":"goed"}; seen=[]
+PWS={"jan@pve":"goed","piet@pve":"goed","sanne@pve":"goed","vreemd@pve":"goed","zonder@pve":"goed","uit@pve":"goed","root@pam":"goed"}; seen=[]; SSO={"who":{"c-anna":"anna@sso","c-vreemd":"onbekend@sso"}}
 class Api(http.server.BaseHTTPRequestHandler):
     def log_message(s,*a): pass
     def out(s,c,d):
         b=json.dumps({"data":d}).encode(); s.send_response(c); s.send_header("Content-Length",str(len(b))); s.end_headers(); s.wfile.write(b)
     def do_GET(s): s.out(200,[{"realm":"pam","comment":"Linux PAM","type":"pam"},{"realm":"pve","comment":"Proxmox VE","type":"pve"},{"realm":"sso","type":"openid"}])
     def do_POST(s):
-        q=dict(urllib.parse.parse_qsl(s.rfile.read(int(s.headers["Content-Length"])).decode())); u=q["username"]; seen.append(q)
+        q=dict(urllib.parse.parse_qsl(s.rfile.read(int(s.headers["Content-Length"])).decode()))
+        if s.path.endswith("/openid/auth-url"):      # Proxmox makes the address of the provider, and remembers what it gave out
+            if q["realm"]!="sso" or SSO.get("down"): return s.out(500,None)
+            SSO["n"]=SSO.get("n",0)+1; SSO["at"]=q["redirect-url"]; return s.out(200,f"https://login.example/authorize?client_id=x&state=st{SSO['n']}&scope=openid")
+        if s.path.endswith("/openid/login"):
+            u=SSO["who"].get(q["code"]); seen.append(q)
+            return s.out(200,{"username":u,"ticket":f"PVE:{u}:vol","cap":{}}) if u and q["redirect-url"]==SSO["at"] and q["state"].startswith("st") else s.out(401,None)
+        u=q["username"]; seen.append(q)
         if "tfa-challenge" in q:
             if q["tfa-challenge"]!="PVE:!tfa!{\"totp\"%3Atrue,\"recovery\"%3A[1]}:"+u or q["password"] not in("totp:123456","recovery:aaaa-bbbb"): return s.out(401,None)
             return s.out(200,{"username":u,"ticket":"PVE:"+u+":vol"})
@@ -95,12 +102,19 @@ except OSError: x=400
 T("a file that is too large is not even read",x==400)
 T("only json, not too large",req("POST","/api/realms","{}",Content_Type="text/plain")[0].status==400 and req("POST","/api/realms",{"x":"a"*70000})[0].status==400 and req("POST","/api/realms","[1]")[0].status==400)
 T("no other paths",all(req("GET",p)[0].status==404 for p in("/../etc/passwd","/api/overview","/x","/?x=1","/web.log")) and req("POST","/api/../x",{})[0].status==404)
-T("cluster name on the sign-in page",api("realms")["cluster"]==json.load(open(s.d+"/pve/.members"))["cluster"]["name"]); T("realms without openid",[x["realm"] for x in api("realms")["realms"]]==["pam","pve"])
+T("cluster name on the sign-in page",api("realms")["cluster"]==json.load(open(s.d+"/pve/.members"))["cluster"]["name"]); T("realms: OpenID stands apart",[(x["realm"],x.get("sso",False)) for x in api("realms")["realms"]]==[("pam",False),("pve",False),("sso",True)])
 ACTS=["start","stop","queue","task","rollback","cleanup","configset","plan","plandel","tag","checkmkset","notifytest","upload","newer","renew"]; OPS=ACTS+["overview","runs","run","machine","config","planning","access","checkmk","logout"]
 T("nothing comes out without a session",all(api(o)["code"]==401 and set(api(o,"onzin"))=={"code","error"} for o in OPS)); T("unknown question",api("rm")["code"]==404 and api("answer")["code"]==404)
 z=api("login",user="zonder",realm="pve",password="goed"); T("without 2FA in Proxmox: password is enough",z["code"]==200 and api("overview",z["session"])["role"]==1); z=api("login",user="jan",realm="pve",password="goed"); T("with 2FA in Proxmox: the code first","session" not in z and z["half"]); T("no group: refused",inlog("vreemd")["code"]==403); T("disabled account refused",inlog("uit")["code"]==403)
 T("wrong password",api("login",user="jan",realm="pve",password="x")["code"]==401); T("odd user name",all(api("login",user=u,realm="pve",password="goed")["code"]==400 for u in("a:b","a b","","a\nb","a/b")) and api("login",user="jan",realm="pve",password=["x"])["code"]==400)
 T("wrong code",inlog("jan",code="000000")["code"]==401); a=api("login",user="jan",realm="pve",password="goed"); [api("code",half=a["half"],code="9999") for _ in range(1)]; T("half signed in gives no access",api("overview",a["half"])["code"]==401)
+open(s.d+"/pve/user.cfg","w").write(CFG+"user:anna@sso:1:0:::::\nacl:1:/:anna@sso:PVEAuditor:\n")
+a=api("sso",realm="sso"); T("OpenID: off to the provider, and back to this very address",a["code"]==200 and a["url"].startswith("https://login.example/") and a["state"]=="st1" and SSO["at"]==f"http://localhost:{WP}"); T("OpenID: only realms that have it",all(api("sso",realm=r)["code"]==400 for r in("pve","x","",None,["sso"])))
+z=api("ssoback",state="st1",code="c-anna"); T("OpenID: signed in with the rights of Proxmox",z["code"]==200 and z["user"]=="anna@sso" and api("overview",z["session"])["role"]==1); T("OpenID: a code works only once",api("ssoback",state="st1",code="c-anna")["code"]==401)
+T("OpenID: what did not begin here is refused",api("ssoback",state="st99",code="c-anna")["code"]==401 and not any(q.get("state")=="st99" for q in seen)); a=api("sso",realm="sso"); z=api("ssoback",state=a["state"],code="c-vreemd"); T("OpenID: without rights in Proxmox no entry",z["code"]==403 and "session" not in z)
+a=api("sso",realm="sso"); T("OpenID: Proxmox says no",api("ssoback",state=a["state"],code="onzin")["code"]==401 and all(api("ssoback",state=x,code=y)["code"]==400 for x,y in((None,"a"),("a",None),("a b","c"),("a","\n"),("a",["c"])))); SSO["down"]=1; T("OpenID: provider away: said plainly",api("sso",realm="sso")["code"]==503); SSO["down"]=0
+T("OpenID: the page comes back with a code",all(req("GET",p)[0].status==200 for p in("/?state=a&code=b","/?code=b&state=a&session_state=c","/?error=access_denied&state=a")) and all(req("GET",p)[0].status==404 for p in("/?code","/x?code=1","/?state=1")))
+z=[api("sso",realm="sso") for _ in range(21)]; T("OpenID: begun and left never locks anyone out, the oldest goes",all(x["code"]==200 for x in z) and api("ssoback",state=z[0]["state"],code="c-anna")["code"]==401 and api("ssoback",state=z[1]["state"],code="c-anna")["code"]==200); open(s.d+"/pve/user.cfg","w").write(CFG)
 J=inlog("jan"); K=J["session"]; T("signing in with 2FA",J["code"]==200 and J["user"]=="jan@pve"); T("recovery code works too",inlog("jan",code="aaaa-bbbb",kind="recovery")["code"]==200)
 a=api("login",user="jan",realm="pve",password="goed"); api("code",half=a["half"],code="123456"); T("sign-in can be used only once",api("code",half=a["half"],code="123456")["code"]==401)
 v=api("overview",K); m={x["key"]:x for x in v["machines"]}; z=open(H+"/../web.py").read(); z=z[z.index("def short_os"):z.index("def guess_os")]; so={"re":re}; exec(z,so); so=so["short_os"]; z=open(H+"/../report.py").read(); y=open(H+"/../web/app.js").read(); y=re.search(r"NO=\{(.*?)\}",y)[1]; T("reasons on the screen really exist",len(re.findall(r"'([^']+)':",y))==3 and all('"'+x+'", "' in z for x in re.findall(r"'([^']+)':",y))); T("system name short",[so(x) for x in("Debian GNU/Linux 12 (bookworm)","Ubuntu 24.04.1 LTS","Alpine Linux v3.22","Microsoft Windows Server 2022 Standard","Microsoft Windows Server 2012 R2 Datacenter","Windows 11 Pro",None)]==["Debian 12","Ubuntu 24.04","Alpine 3.22","Server 2022","Server 2012 R2","Windows 11",""]); s.out=str({k:x["sys"] for k,x in m.items()}); T("system name per machine",m["101"]["sys"] and m["101"]["sys"][0].isupper() and m["host:pve1"]["sys"]==""); T("name of the cluster",v["cluster"]=="testcluster"); T("overview is right",m["101"]["s"]=="up" and m["101"]["u"]==2 and m["102"]["s"]=="re" and m["104"]["t"]=="staat uit" and m["210"]["t"]=="guest agent uit" and m["106"]["s"]=="ok" and m["103"]["backup"]==0 and m["host:pve1"]["kind"]=="host" and v["role"]==3 and not v["live"])
@@ -108,7 +122,7 @@ R=api("runs",K)["runs"]; q=api("run",K,run=R[0]["run"]); T("history",R[0]["mode"
 z=api("runs",K)["runs"]; T("old and broken logs give no error",len(z)==len(R)+1 and not z[-1]["live"] and api("run",K,run="20250101-010101")["code"]==200 and api("machine",K,key="101")["code"]==200 and api("overview",K)["code"]==200)
 T("run name is checked",all(api("run",K,run=x)["code"]==404 for x in("../..","20260101-000000",None,["x"])))
 d=api("machine",K,key="101"); T("machine with log","resultaat: ok" in d["log"] and d["cmk"]["name"]=="WEB-EEN" and d["past"]); T("machine: odd key",all(api("machine",K,key=x)["code"]==404 for x in("../x","9999",None))); T("machine: explanation when there is no agent","qm set" in str(api("machine",K,key="210")["hint"]))
-T("overview knows whether the planning is on",v["plans"]==api("planning",K)["plans"] and v["pause"]==""); T("planning",[(p["id"],p["on"],p["time"],p["days"],p["argv"],p["spec"]["act"],p["spec"]["os"]) for p in api("planning",K)["plans"]]==[(0,True,"06:00",list(range(7)),["check","all","host"],"check",["linux","windows","host"])] and api("planning",K)["tags"][0]["tags"]==["noupdate"]); g=api("config",K); NDEF=63; T("settings with their origin","notify" in g["cluster"] and not g["node"] and set(g["defaults"])==set(g["text"]) and len(g["defaults"])==NDEF)
+T("overview knows whether the planning is on",v["plans"]==api("planning",K)["plans"] and v["pause"]==""); T("planning",[(p["id"],p["on"],p["time"],p["days"],p["argv"],p["spec"]["act"],p["spec"]["os"]) for p in api("planning",K)["plans"]]==[(0,True,"06:00",list(range(7)),["check","all","host"],"check",["linux","windows","host"])] and api("planning",K)["tags"][0]["tags"]==["noupdate"]); g=api("config",K); NDEF=65; T("settings with their origin","notify" in g["cluster"] and not g["node"] and set(g["defaults"])==set(g["text"]) and len(g["defaults"])==NDEF)
 Q=inlog("piet")["session"]; T("viewer sees no secrets or log","geheim-kanaal" in json.dumps(api("config",K)) and "geheim-kanaal" not in json.dumps(api("config",Q)) and not {"log","people","sessions"}&set(api("access",Q))); T("checkmk screen",len(api("checkmk",Q)["rows"])==len(m))
 klok=lambda r: re.sub(r"[\d.]+(?= (?:minuten|uur|dagen) geleden)|age=[\d.]+","T",json.dumps(r))      # the age goes on between two questions
 c0=api("checkmk",K); w0=[r["services"][0] for r in c0["rows"] if r["key"]=="101"][0]; c1=api("checkmk",K,draft={"warn":9999,"names":{"101":"nieuw-web"}}); r1=[r for r in c1["rows"] if r["key"]=="101"][0]

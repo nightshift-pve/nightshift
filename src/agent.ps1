@@ -844,6 +844,48 @@ function Get-HealthProblems {
     return $problems
 }
 
+# ---------- what must work according to the owner ----------
+# The code a web address answers with, or nothing. Its own certificate is fine, and it is not followed to another address
+function Get-WebCode([string]$Address) {
+    try {
+        $allowed = [Net.ServicePointManager]::SecurityProtocol       # 0: Windows itself chooses, that is better still
+        if ([int]$allowed) { [Net.ServicePointManager]::SecurityProtocol = $allowed -bor [Net.SecurityProtocolType]::Tls12 }
+    } catch { Write-Verbose 'geen TLS 1.2' }
+    $response = $null
+    try {
+        # A script block as the check of a certificate has no runspace on the thread that asks for it, compiled code has no need for one
+        if (-not ('NightshiftTrust' -as [type])) {
+            $callback = 'System.Net.Security.RemoteCertificateValidationCallback'
+            Add-Type -TypeDefinition "public static class NightshiftTrust { public static $callback Any() { return delegate { return true; }; } }"
+        }
+        $request = [Net.WebRequest]::Create($Address)
+        $request.ServerCertificateValidationCallback = [NightshiftTrust]::Any()
+        $request.AllowAutoRedirect = $false
+        $request.Proxy = $null
+        $request.Timeout = 10000
+        $request.ReadWriteTimeout = 10000
+        $request.UserAgent = 'nightshift'
+        $response = $request.GetResponse()
+        return "$([int]$response.StatusCode)"
+    } catch {
+        $problem = $_.Exception
+        while ($problem -and $problem -isnot [Net.WebException]) { $problem = $problem.InnerException }
+        if ($problem -and $problem.Response) { return "$([int]$problem.Response.StatusCode)" }
+        return ''
+    } finally { if ($response) { $response.Close() } }
+}
+function Get-WorkAnswer([string]$Item) {
+    $kind, $value = $Item -split ':', 2
+    if ($kind -eq 'http' -or $kind -eq 'https') { return Get-WebCode $Item }
+    $found = @()
+    if ($kind -eq 'tcp') { $found = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { "$($_.LocalPort)" -eq $value }) }
+    elseif ($kind -eq 'service') {      # by its short name or the one on the screen
+        $found = @(Get-CimInstance Win32_Service -Filter "State='Running'" | Where-Object { $_.Name -eq $value -or $_.DisplayName -eq $value })
+    } else { return '?' }
+    if ($found.Count) { return 'yes' }
+    return 'no'
+}
+
 # ---------- removing software (only what was chosen for it) ----------
 function Get-InstalledApp([string]$Pattern) {
     $roots = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall',
@@ -1287,6 +1329,14 @@ switch ($verb) {
         Get-RunningServices | ForEach-Object { Write-Raw "unit=$($_ -replace '\s', '_')" }
         Write-Raw 'pulse=1'
     }
+    # One line for every thing: a code, yes, no, or ? when there is no way to tell
+    'works' {
+        foreach ($item in @(ConvertFrom-Packed $AgentArgs[1])) {
+            $answer = '?'
+            try { $answer = Get-WorkAnswer $item } catch { Write-Verbose "$item niet te zien" }
+            Write-Raw "w=$answer"
+        }
+    }
     'health' {
         $problems = @(Get-HealthProblems)
         if ($problems.Count) { Write-Raw 'health=bad'; $problems | ForEach-Object { Write-Raw "warn=$_" } }
@@ -1304,6 +1354,6 @@ switch ($verb) {
             exit 1
         }
     }
-    default { Write-Raw 'gebruik: agent.ps1 probe|start|poll|users|prereboot|health|reboot'; exit 2 }
+    default { Write-Raw 'gebruik: agent.ps1 probe|start|poll|users|prereboot|works|health|reboot'; exit 2 }
 }
 exit 0

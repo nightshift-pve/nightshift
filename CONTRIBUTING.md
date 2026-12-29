@@ -24,6 +24,7 @@ On GitHub every change also runs on real systems: `src/test/real_linux.sh` updat
 | `src/guest.py`, `src/inside.py` | one guest from start to finish, and talking to the agent in it |
 | `src/pairs.py` | whether the other of a pair is well before one is touched |
 | `src/net.py`, `src/restart.py`, `src/reach.py` | the way back, restarting and looking whether all is well, getting into a machine |
+| `src/works.py` | what must work on a machine, before and after |
 | `src/apps.py` | apps from community-scripts |
 | `src/settings.py`, `src/config.py`, `src/software.py` | settings and their explanation, reading and checking them, names of software |
 | `src/commands.py`, `src/report.py`, `src/help.py` | command line, what a run looks like, help |
@@ -32,6 +33,7 @@ On GitHub every change also runs on real systems: `src/test/real_linux.sh` updat
 | `src/web.py`, `src/web/` | web interface |
 | `src/api.py`, `src/follow.py`, `src/mail.py` | API, follow-up checks, reports |
 | `src/newer.py` | looking for a new version and installing it |
+| `src/attacked.py` | which waiting updates close a flaw that is being attacked now |
 | `src/external.py`, `src/door.sh` | machines outside Proxmox: confirming a backup, and the restricted account |
 | `src/lang.py`, `src/lang/` | languages: every text with its translation |
 

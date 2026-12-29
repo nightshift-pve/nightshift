@@ -31,6 +31,7 @@ SOURCE = [
     ("cap(j.t||'bezig')", "cap(j.t||'busy')"),
     ("m.at||/opnieuw/.test(m.t)", "m.at||/again/.test(m.t)"),
     ("/opnieuw aan/.test(x.message)", "/sign in again/.test(x.message)"),
+    ("<span>of</span>", "<span>or</span>"),
     ("'eerst doen':'nakijken'", "'do this first':'check'"),
     ("'nodig':'niet nodig'", "'needed':'not needed'"),
     ("aria-label=\"Alles op ${n.name} bijwerken\"", "aria-label=\"Update everything on ${n.name}\""),

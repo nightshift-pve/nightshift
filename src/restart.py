@@ -57,6 +57,8 @@ class Restart:
         itself: ask for nothing, only look whether Windows is restarting once more by itself. False when it is not."""
         t = job.t
         self.still(job)
+        if job.works is None and not itself:
+            self.works_before(job)
         if not itself:
             self.set(job, phase="herstarten")
         for _ in range(0 if itself else 4):
@@ -126,7 +128,7 @@ class Restart:
         while True:
             d, warns = self.parse(t.agent("health", timeout=120).out)
             if d.get("health") == "ok":
-                return None
+                return self.works_after(job)
             if time.time() >= end:
                 break
             time.sleep(20)

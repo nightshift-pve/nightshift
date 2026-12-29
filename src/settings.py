@@ -46,6 +46,7 @@ SETTINGS = {
     "firewalls": "pfSense en OPNsense bijwerken en herstarten",
     "before": "opdracht voor een update (Linux)",
     "after": "opdracht na een update (Linux)",
+    "must_work": "moet werken na een update, per machine",
     "windows_source": "microsoft, of wsus als je die gebruikt",
     "windows_accept_eula": "Windows-updates met extra licentie accepteren",
     "notify": "mail:adres,adres of ntfy:URL of webhook:URL",
@@ -59,6 +60,7 @@ SETTINGS = {
     "wait_users_max": "zo lang wachten, dan een volgende keer",
     "proxmox_roles": "rechten van mensen uit Proxmox overnemen",
     "look_for_new": "elke dag kijken naar een nieuwe versie",
+    "look_for_attacked": "aangevallen lekken via CISA en Debian/Ubuntu",
     "round": "de maandelijkse patchronde",
     "checkmk": "namen en grenzen voor Checkmk",
     "machines": "afwijkingen per machine",
@@ -112,6 +114,7 @@ DEFAULTS = {
     "firewalls": False,           # pfSense and OPNsense: always looked at, only updated with this, behind a snapshot or backup, and they restart
     "before": "",
     "after": "",
+    "must_work": [],              # per machine only: a web address, tcp:5432 or service:nginx, see works.py
     "windows_source": "microsoft",  # microsoft | wsus = as configured in Windows
     "windows_accept_eula": False, # accept updates with extra licence terms
     "notify": "",                 # mail:address, ntfy:https://... or webhook:https://...
@@ -123,6 +126,7 @@ DEFAULTS = {
     "ssh": {},                    # VMs without a guest agent: "120" = "root@10.0.0.5"
     "proxmox_roles": True,        # rights from Proxmox also apply in the web interface
     "look_for_new": True,         # once a day, at GitHub; placing it is up to you
+    "look_for_attacked": True,    # once a day, at CISA and at Debian or Ubuntu; only a mark next to an update, see attacked.py
     "wait_users": True,           # do not restart while someone is working
     "wait_users_max": "2h",       # after that the restart is left for another time
     "round": {},                  # patch round, see ROUND
