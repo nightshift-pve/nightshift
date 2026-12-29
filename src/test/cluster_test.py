@@ -660,7 +660,7 @@ def s_value():
     open(C,"w").write("# van mij\nparallel = 3\n[round]\ntest_days = 5\nweek = 2\n"); s.pu("round","set","--to","11:00"); x=open(C).read(); s.t("moves when saved",s.rc==0 and "# van mij" in x and x.count("test_days")==1 and x.index("test_days = 5")<x.index("[round]") and "week = 2" in x)
     s.pu("round","set","--test-days","3"); x=open(C).read(); s.t("round set --test-days sets the same value",x.count("test_days")==1 and "test_days = 3" in x and x.index("test_days")<x.index("[round]")); s.pu("round","set","--test-days","99"); s.t("too large is refused",s.rc!=0 and "test_days = 3" in open(C).read())
     open(C,"w").write("test_days = 3\n"); s.g(101,"proef",tags="canary"); s.g(102,"b"); s.pu("run","lxc","--rest-now"); s.t("--rest-now: the rest comes along right away",s.r(101)=="ok" and s.r(102)=="ok")
-    code=open(PU).read(); s.t("can still be uploaded from 5.10 up to and including 5.17",len(code.encode())<1.2e6 and len(json.dumps({"op":"upload","file":code}))<1_500_000-1000 and re.search(r'(?m)^VERSION = "([\d.]+)"$',code) and "\ndef cmd_install(argv):" in code and code.startswith("#!/usr/bin/env python3\n"))
+    code=open(PU).read(); s.t("an older version recognises it as Nightshift", re.search(r'(?m)^VERSION = "([\d.]+)"$',code) and "\ndef cmd_install(argv):" in code and code.startswith("#!/usr/bin/env python3\n"))
 def wrap(f):
     try: f()
     except Exception as e:

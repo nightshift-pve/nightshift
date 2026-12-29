@@ -89,9 +89,9 @@ Nightshift is an independent project and is not affiliated with or endorsed by P
 
 [Documentation](https://nightshift-pve.app/docs.html) · [When something goes wrong, and removing](docs/recovery.md) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
-## Free, all of it
+## Free and open source
 
-No paid edition, no price per node, no account. It never tells anyone about your cluster unless you ask it to.
+Everything here is free, for any number of machines and at work too. No account. It never tells anyone about your cluster unless you ask it to.
 
 ## Licence
 

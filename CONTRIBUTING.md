@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping. Bug reports with a log are just as welcome as code.
+A bug report with a log helps a lot, and ideas are welcome: [open an issue](https://github.com/nightshift-pve/nightshift/issues/new/choose). Code from others is not taken in, so please no pull requests. You may of course change your own copy, the licence is there for that.
 
 ## Build and test
 
@@ -49,5 +49,3 @@ On GitHub every change also runs on real systems: `src/test/real_linux.sh` updat
 ## Releasing
 
 Raise `VERSION` in `src/main.py`, add the changes to `CHANGELOG.md`, bring the site along (`python3 src/demo.py` and `src/docs.py`), merge, and push the tag `v<version>`. The workflow makes a draft. `./release.sh <version>` compares it with the source, signs it and publishes it. Making your own version that updates from your own repository? Change `RELEASES` and `SIGNERS` in `src/newer.py`.
-
-By contributing you agree that your work is published under the AGPL-3.0-or-later.
