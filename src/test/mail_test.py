@@ -79,7 +79,7 @@ os.rename(s.d+"/pve/notifications.cfg",s.d+"/n"); t("target later gone from Prox
 # --- through the mail program of the host, with the postfix log
 X=s.d+"/hostbin"; os.makedirs(X); LOG=s.d+"/postfix.log"
 def prog(n,x): open(X+"/"+n,"w").write("#!/usr/bin/env python3\n"+x); os.chmod(X+"/"+n,0o755)
-prog("sendmail",f"import sys,re\nb=sys.stdin.read(); open({s.d+'/post'!r},'w').write(b); i=re.search('Message-ID: (\\\\S+)',b)[1]; open({LOG!r},'w').write('4AB1: message-id='+i+chr(10)+open({s.d+'/regel'!r}).read())\n"); prog("journalctl",f"print(open({LOG!r}).read())\n")
+prog("sendmail",f"import sys,re\nb=sys.stdin.read(); open({s.d+'/post'!r},'w').write(b); i=re.search('Message-ID:\\\\s+(\\\\S+)',b)[1]; open({LOG!r},'w').write('4AB1: message-id='+i+chr(10)+open({s.d+'/regel'!r}).read())\n"); prog("journalctl",f"print(open({LOG!r}).read())\n")
 def host(r): open(s.d+"/regel","w").write(r); return cli("mail","test",PATH=X+":"+s.env()["PATH"])
 cfg('notify = "mail:een@test.example"\n[mail]\nvia = "host"\n')
 t("host: really gone according to the log",host("4AB1: to=<een@test.example>, relay=mx.test[1.2.3.4]:25, delay=1, dsn=2.0.0, status=sent (250 ok)\n")==0 and "aangenomen door mx.test" in s.out,s.out)
