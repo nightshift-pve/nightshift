@@ -89,11 +89,12 @@ def cmd_run(mode, argv, proof=False):
     if mode == "upgrade":       # never by accident, never at night
         if by == "planning":
             raise Usage("een nieuwe hoofdversie gaat niet via de planning, alleen met de hand")
-        if any(not re.fullmatch(r"[\w.-]+", x) or x.lower() in ("all", "linux", "windows", "onbekend", "unknown", "lxc", "vm", "external", "host") for x in a.targets):
+        if not a.targets or any(not re.fullmatch(r"[\w.-]+", x) or x.lower() in ("all", "linux", "windows", "onbekend", "unknown", "lxc", "vm", "external", "host") for x in a.targets):
             raise Usage("noem de machines zelf, bijvoorbeeld: nightshift upgrade 103 webserver")
     if not a.targets and not also:
-        raise Usage(f"geen doel opgegeven, er is niets gedaan. Bijvoorbeeld: nightshift {mode} 103, "
-                    f"nightshift {mode} lxc of nightshift {mode} all")
+        does = f"{mode} {what}" if what else mode
+        raise Usage(f"geen doel opgegeven, er is niets gedaan. Bijvoorbeeld: nightshift {does} 103, "
+                    f"nightshift {does} lxc of nightshift {does} all")
     if getattr(a, "remove", None):
         known_software(a.remove, by == "CLI")
     order = sorting(a)
@@ -106,6 +107,8 @@ def cmd_run(mode, argv, proof=False):
             cfg["check_stopped" if k == "start_stopped" and mode == "check" else k] = getattr(a, k)
     if a.parallel is not None:
         cfg["parallel_check"] = a.parallel
+    elif mode == "upgrade":         # a whole new Debian: one machine at a time, unless someone asks for more
+        cfg["parallel"] = 1
     if a.until and not re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", a.until):
         raise Usage("geef de eindtijd als 05:00")
     if getattr(a, "backup_always", False):
@@ -183,7 +186,9 @@ def cmd_run(mode, argv, proof=False):
         raise Usage("Proxmox-hosts herstart je met: nightshift hosts restart")
     if getattr(a, "preview", False):
         ends = cfg["until"] and next(x for x in (time.mktime((*time.localtime()[:2], time.localtime().tm_mday + d, *map(int, cfg["until"].split(":")), 0, 0, 0, -1)) for d in (0, 1)) if x > time.time())
-        return print_forecast(cfg, {t.key for t in jobs}, cfg["reboot"] == "if-needed", ends)
+        named = {t.key for t in jobs if {t.key.lower(), t.name.lower()} & {x.lower() for x in [*a.targets, *also]}}
+        late = wait_for_test(cfg, jobs, cluster.guests, named)
+        return print_forecast(cfg, {t.key for t in jobs} - late, cfg["reboot"] == "if-needed", ends, sorted(t.name for t in jobs if t.key in late))
     # Fixed before any waiting: otherwise an end time that has passed meanwhile suddenly means tomorrow's
     ends = float(os.environ.get("PVU_ENDS") or 0) or (clock_after(cfg["until"], time.time()) if cfg["until"] else None)
     run = new_run()
@@ -466,6 +471,8 @@ def cmd_rollback(argv):
     p.add_argument("--to", metavar="SNAPSHOT")
     p.add_argument("--release", action="store_true")
     a = p.parse_intermixed_args(argv)
+    if a.from_backup + bool(a.to) + a.release > 1:
+        raise Usage("kies er één: --from-backup, --to of --release")
     cfg = load_config()
     cl = Cluster(cfg)
     hits = cl.match(a.guest)
@@ -630,9 +637,13 @@ def cmd_config(argv):
             print("[mail]")
             for x, text in MAIL_TEXT.items():
                 print(f"{x + ' = ' + json.dumps({**MAIL, **v}[x]):<34} # {T(text)}")
+        elif k in ("external", "round"):
+            print(f"[{k}]   # {T(SETTINGS[k])}")
+            for x, y in v.items():
+                print(Said(f"{x if k == 'round' else json.dumps(x)} = {json.dumps(y)}"))
         elif k == "machines":
             for vm, d in v.items():
-                print(f"[machines.{vm}]   # afwijkingen voor deze machine")
+                print(f"[machines.{vm if vm.isdigit() else json.dumps(vm)}]   # afwijkingen voor deze machine")
                 for x, y in d.items():
                     print(Said(f"{x} = {json.dumps(y)}"))
         else:
@@ -663,7 +674,7 @@ def color_help(text):
 
 def show_help(topic=None, short=False):
     if topic and topic not in HELP_FOR:
-        raise Usage(f"geen hulp over '{topic}', kies uit: {', '.join(HELP_FOR)}")
+        raise Usage(f"geen hulp over '{topic}', kies uit: {', '.join(x for x in HELP_FOR if x != 'ronde')}")
     parts = HELP_FOR[topic] if topic else SHORT_HELP if short else HELP
     settings = "".join(f"  {k:<20} {json.dumps(DEFAULTS[k]):<11} {T(text)}\n" for k, text in SETTINGS.items())
     text = "\n".join((HELP if Lang.get() == "nl" else HELP_EN)[x].format(log=LOGDIR, cfg=str(config_files()[0]), local=str(config_files()[1]),

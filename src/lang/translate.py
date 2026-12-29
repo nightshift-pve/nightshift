@@ -25,6 +25,7 @@ SOURCE = [
      "D=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],DN=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],DL=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'],MND=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']"),
     ("'vandaag '+t:days===1?'gisteren '+t:days===-1?'morgen '+t", "'today '+t:days===1?'yesterday '+t:days===-1?'tomorrow '+t"),
     ("{d:['dag','dagen'],h:['uur','uur'],m:['minuut','minuten']}", "{d:['day','days'],h:['hour','hours'],m:['minute','minutes']}"),
+    ("s<172800?`${Math.floor(s/3600)} uur aan`", "s<172800?pl(Math.floor(s/3600),'hour up','hours up')"),
     ("NT={1:'eerste',2:'tweede',3:'derde',4:'vierde','-1':'laatste'}", "NT={1:'first',2:'second',3:'third',4:'fourth','-1':'last'}"),
     ("[['m','minuten'],['h','uur'],['d','dagen']]", "[['m','minutes'],['h','hours'],['d','days']]"),
     ("cap(j.t||'bezig')", "cap(j.t||'busy')"),
@@ -100,7 +101,7 @@ SOURCE = [
     ("startsWith('Je bent afgemeld')", "startsWith('You are signed out')"),
 ]
 # Everywhere it occurs
-ALWAYS = [("'dag','dagen'", "'day','days'"), ("'aan':'uit'", "'on':'off'"), ("'aan':o[k]===false?'uit'", "'on':o[k]===false?'off'"), ("'opdracht','opdrachten'", "'task','tasks'"),
+ALWAYS = [("'dag','dagen'", "'day','days'"), ("'aan':'uit'", "'on':'off'"), ("||'leeg':", "||'empty':"), ("'aan':o[k]===false?'uit'", "'on':o[k]===false?'off'"), ("'opdracht','opdrachten'", "'task','tasks'"),
           ("'wijziging','wijzigingen'", "'change','changes'"), ("'herstart','herstarten'", "'restart','restarts'"), ("||'geen'", "||'none'"), (":'uit':String(v)", ":'off':String(v)"),
           (",'geen',m.u", ",'none',m.u"), ("||'onbekend'}", "||'unknown'}"),
           (":'geen'}</i>", ":'none'}</i>"), (":'geen',m.u", ":'none',m.u"), ("'opdracht'}\" spell", "'command'}\" spell"), ("list(m.agents.map(cap))+' weg'", "'Remove '+list(m.agents.map(cap))")]

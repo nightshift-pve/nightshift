@@ -59,9 +59,9 @@ def r_choose():
     q("on","--week","2","--from","21:30","--approve","on"); x=open(s.d+"/pve/nightshift.toml").read(); s.t("on with options",s.rc==0 and "week = 2" in x and '"21:30"' in x and "approve = true" in x and "parallel = 4" in x); f=s.d+"/etc/systemd/system/nightshift-round.timer"; s.t("timer is ready",os.path.exists(f) and "21:30" in open(f).read()); s.t("a tip without a test group","testgroep" in s.out)
     q("skip"); m1=mod(s).round_state()["skip"]; s.t("skip",s.rc==0 and len(m1)==1); q("unskip"); q("move","2020-01-04"); s.t("moving to the past refused",s.rc==2); q("zomaar"); s.t("unknown word refused",s.rc==2); q("set","--week","9"); s.t("wrong weekend refused and not saved",s.rc==2 and "week = 2" in open(s.d+"/pve/nightshift.toml").read()); q("off"); s.t("timer gone when turned off",not os.path.exists(f))
 def r_forecast():
-    s=cl("vooruit"); [s.g(100+i,f"m{i}",node="pve1") for i in range(6)]; s.g(110,"laatste",tags="last"); s.g(111,"eerst",tags="canary"); s.pu("check","all"); s.pu("run","all","--preview"); n=len(rr(s))
+    s=cl("vooruit"); [s.g(100+i,f"m{i}",node="pve1") for i in range(6)]; s.g(110,"laatste",tags="last"); s.g(111,"eerst",tags="canary"); s.pu("check","all"); s.pu("run","all","--preview","--rest-now"); n=len(rr(s))
     s.t("forecast: no run, order is right",s.rc==0 and "er wordt niets gedaan" in s.out and s.out.index("eerst")<s.out.index("m0")<s.out.index("laatste") and "Klaar rond" in s.out and n==1)
-    s.pu("run","all","--preview","--until",hm(120)); s.t("end time: who drops out","niet aan de beurt" in s.out); M=mod(s); row=lambda k,**x: {"key":k,"id":int(k),"name":k,"node":"n","kind":"vm","os":"linux","tags":[],"group":[],"s":"up","reboot":False,"u":3,"t":"",**x}
+    s.pu("run","all","--preview","--rest-now","--until",hm(120)); s.t("end time: who drops out","niet aan de beurt" in s.out); M=mod(s); row=lambda k,**x: {"key":k,"id":int(k),"name":k,"node":"n","kind":"vm","os":"linux","tags":[],"group":[],"s":"up","reboot":False,"u":3,"t":"",**x}
     z=M.forecast([row(str(i)) for i in range(1,5)],{},{"parallel":2},1000); s.t("two at once",[x["start"] for x in z]==[1000,1000,1300,1300]); z=M.forecast([row("1",group=["g"]),row("2",group=["g"])],{},{"parallel":2},0); s.t("twins one after another",[x["start"] for x in z]==[0,300])
     s.t("restart expected",M.expected(row("1",os="windows"),{},True)==(2100,True) and M.expected(row("1"),{},True)==(300,False) and M.expected(row("1"),{"1":([100,90,200],[True])},True)==(100,True) and M.expected(row("1",s="ok",u=0),{},True)==(40,False))
 def r_busy():
@@ -81,6 +81,13 @@ def r_mail():
     h=next(p for p in e.walk() if p.get_content_type()=="text/html").get_payload(decode=True).decode(); s.t("mail: text, layout and picture",parts==["multipart/alternative","text/plain","multipart/related","text/html","image/png"] and "cid:nacht" in h and e["To"]=="test@example.org"); s.t("names cannot become html","<b>web</b>" not in h and "&lt;b&gt;web" in h)
     r=sorted(x for x in os.listdir(s.d+"/log") if x[:2]=="20")[-1]; M.send_mail("mail:test@example.org",M.run_mail({**M.filled(M.read_state(M.LOGDIR/r)),"run":r})); s.t("mail after an ordinary run",len(got)==2 and len(got[1])<200000)
     open(H+"/mail.html","w").write(M.mail_html(m)) if os.environ.get("BEWAAR") else 0
+def r_through():
+    ST=lambda s,i: json.load(open(f"{s.d}/guests/{i}/state.json"))
+    s=cl("gadoor"); s.g(101,"t",tags="canary"); [s.g(110+i,f"w{c}",state={"up":["a"],**({"upfail":9} if i==0 else {})}) for i,c in enumerate("abc")]; s.g(120,"db",tags="important"); M=mod(s); nu(s,M); f=s.d+"/pve/nightshift.toml"; x=open(f).read(); open(f,"w").write(x.replace("parallel = 4","parallel = 1\nmax_failures = 1"))
+    tik(s); a=[ST(s,i)["up"] for i in(111,112)]; s.pu("round","go"); tik(s); s.t("going on anyway: also for whoever did not get a turn in the wave that stopped",a==[["a"],["a"]] and not any(ST(s,i)["up"] for i in(111,112,120)))
+    s=cl("rondepaar"); s.g(110,"dns01",state={"up":["a"],"ports":[22,53]}); s.g(111,"dns02","pve2",state={"up":["a"],"ports":[22,53]}); s.pu("check","all"); s.pu("check","all"); d=ST(s,111); d["ports"]=[22]; json.dump(d,open(f"{s.d}/guests/111/state.json","w"))
+    M=mod(s); nu(s,M,hosts=False); tik(s); s.t("one half of a pair is broken: the round leaves the other alone",ST(s,110)["up"]==["a"] and not ST(s,111)["up"])
+    s=cl("testuit"); s.g(101,"test1",tags="canary",status="stopped"); s.g(102,"web"); M=mod(s); nu(s,M,hosts=False); MSG.clear(); tik(s); s.t("a test group that was off did not go well, it was skipped",bool(MSG) and "1 machine, overgeslagen" in str(MSG[-1]))
 if __name__=="__main__":
     try:
         for n in sys.argv[1:] or [x for x in dir() if x.startswith("r_")]: globals()[n]()

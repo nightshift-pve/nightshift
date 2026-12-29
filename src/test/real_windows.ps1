@@ -18,6 +18,12 @@ if (-not ($probe -match '^family=windows$')) { throw 'probe does not recognise t
 $apps = @((ConvertFrom-Answer (Invoke-Agent software)) -split "`n" | Where-Object { $_ })
 "software: $($apps.Count) programs"
 if (-not $apps.Count) { throw 'no software found' }
+# A 32-bit guest agent starts the 32-bit PowerShell: the answer has to be the same
+$small = Join-Path $env:SystemRoot 'SysWOW64\WindowsPowerShell\v1.0\powershell.exe'
+if (Test-Path $small) {
+    $same = @((ConvertFrom-Answer (& $small -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $agent software)) -split "`n" | Where-Object { $_ })
+    if (Compare-Object $apps $same) { throw "32-bit sees $($same.Count) programs instead of $($apps.Count)" }
+}
 
 function Invoke-Round([string]$Mode, [int]$Minutes) {
     $began = Invoke-Agent start $Mode role=vm maxrem=20 autoremove=1 eula=0 source=microsoft
@@ -56,6 +62,7 @@ if ($Install) {
     $again = Invoke-Round check 10
     $left = (Get-Number $again 'inst') + (Get-Number $again 'defs')
     "left: $left"
-    if ($left -ge $ready) { throw 'the same updates are still waiting' }
+    # Windows keeps offering the platform of Defender for a while after it was installed: only real updates count here
+    if ($left -ge $ready -and (Get-Number $again 'inst')) { throw 'the same updates are still waiting' }
 }
 'all good'

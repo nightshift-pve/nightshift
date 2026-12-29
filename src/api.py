@@ -135,7 +135,7 @@ def api_run(st, mine=None, rows=False):
         r = API_RESULT.get(j["result"]) or ("running" if live and j["start"] else "waiting" if live else "aborted")
         count_of[r] = count_of.get(r, 0) + 1
     out = {"id": st["run"], "order": st.get("task"), "type": API_MODE.get(st["mode"], st["mode"]), "state": "running" if live else "stopped" if st["stop"] else "finished" if st["done"] else "aborted",
-           "ok": None if live else bool(st["done"] and not st["stop"]) and not any(count_of.get(x) for x in ("failed", "attention", "rolled_back", "aborted")),
+           "ok": None if live else bool(st["done"] and not st["stop"]) and not any(count_of.get(x) for x in ("failed", "attention", "rolled_back", "aborted")) and not (st["mode"] != "check" and any(map(stuck, J)) and not (count_of.get("ok") or count_of.get("up_to_date"))),
            "by": st.get("by") or "CLI", "started": stamp(st["start"]), "ended": stamp(st["end"]), "stopped_because": None if not st["stop"] else T(st["stop"]) if mine is None else "stopped", "count": count_of}
     if rows:
         out["machines"] = [{"id": j["key"], "name": j["name"], "node": j["node"], "result": API_RESULT.get(j["result"]) or ("running" if live and j["start"] else "waiting" if live else "aborted"),
@@ -275,6 +275,8 @@ class Ask:
             if type(v) is not fields[f][0]:
                 raise Deny(f"veld {f}: verkeerd soort waarde", 400)
         a = getattr(self, f"do_{name}")()
+        if name in ("about", "openapi"):      # nothing about other machines in it, and an address has to stay an address
+            return a
         return (a[0], api_clean(a[1], self.inv, self.mine)) if isinstance(a, tuple) else api_clean(a, self.inv, self.mine)
 
     def act(self, op, **q):
@@ -675,6 +677,8 @@ class News:
                     self.step()
                     self.send()
                     self.rights()
+                elif read_json(API_NEWS, {}).get("seen") is not None:      # off: what happens now is no news once it is on again
+                    self.change(lambda d: d.update(seen=None, tasks={}))
             except Exception:       # again next time; nothing gets lost
                 traceback.print_exc()
 
@@ -964,16 +968,17 @@ def api_view():
 def api_document():
     """OpenAPI 3.0: the same list, readable for programs."""
     kinds = {list: {"type": "array", "items": {"type": "string"}}, int: {"type": "integer"}, bool: {"type": "boolean"}, str: {"type": "string"}, dict: {"type": "object"}}
+    days = {"type": "array", "items": {"oneOf": [{"type": "integer"}, {"type": "string", "enum": ["last"]}]}}
     paths = {}
-    for how, path, role, _, text, fields in ROUTES:
+    for how, path, role, name, text, fields in ROUTES:
         op = {"operationId": f"{how.lower()}_{re.sub(r'[^a-z]+', '_', path).strip('_') or 'about'}", "summary": T(text), "x-role": API_ROLES[role - 1],
-              "responses": {"200": {"description": "OK"}, "default": {"description": "Error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}}}
+              "responses": {"202" if name in ("start", "power", "restore", "hosts") else "200": {"description": "OK"}, "default": {"description": "Error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}}}
         args = [{"name": x, "in": "path", "required": True, "schema": {"type": "string"}} for x in re.findall(r"\{(\w+)\}", path)]
         args += [{"name": x, "in": "query", "schema": {"type": "string"}} for x in re.findall(r"\?(\w+)=", text)]
         if how != "GET":
             args.append({"name": "Idempotency-Key", "in": "header", "schema": {"type": "string", "maxLength": 100}})
         if fields:
-            op["requestBody"] = {"content": {"application/json": {"schema": {"type": "object", "additionalProperties": False, "properties": {f: {**kinds[t], "description": T(x)} for f, (t, x) in fields.items()}}}}}
+            op["requestBody"] = {"content": {"application/json": {"schema": {"type": "object", "additionalProperties": False, "properties": {f: {**(days if f in ("dates", "weeks") else kinds[t]), "description": T(x)} for f, (t, x) in fields.items()}}}}}
         paths.setdefault(f"/{path}" if path else "/", {})[how.lower()] = {**op, **({"parameters": args} if args else {})}
     return {"openapi": "3.0.3", "info": {"title": "Nightshift", "version": "1"}, "servers": [{"url": f"{web_url()}/api/v1"}], "security": [{"key": []}], "paths": paths, "components": {
         "securitySchemes": {"key": {"type": "http", "scheme": "bearer"}},
@@ -1002,9 +1007,16 @@ def cmd_api(argv):
         q = {"do": {"remove": "del", "test": "try"}.get(a.what, a.what)}
         if a.what == "new":
             inv = inventory()[1]
-            key = {g["name"].lower(): g["key"] for g in inv if g["kind"] != "host"}
             split = lambda x: [y for y in re.split(r"[,\s]+", x or "") if y]
-            q.update(name=a.name, role=API_ROLES.index(a.role or "view") + 1, only=[key.get(x.lower(), x) for x in split(a.only)] if a.only else None,
+            key = {}
+            for g in inv:
+                if g["kind"] != "host":
+                    key.setdefault(g["name"].lower(), []).append(g["key"])
+            if a.only is not None and not split(a.only) or a.begin is not None and not split(a.begin):      # an empty variable in a script must not open everything
+                raise Usage("zo werkt dat niet, zie: nightshift help api")
+            if twice := next((x for x in split(a.only) if len(key.get(x.lower(), [])) > 1), None):
+                raise Usage(f"er zijn meer machines met de naam {twice}, gebruik het nummer")
+            q.update(name=a.name, role=API_ROLES.index(a.role or "view") + 1, only=[key.get(x.lower(), [x])[0] for x in split(a.only)] if a.only else None,
                      until=a.until, hook=a.hook, loose=a.no_check, **{"from": split(a.begin)})
         elif a.name:
             q["id"] = next((k["id"] for k in v["keys"] if k["name"].lower() == a.name.lower()), None)

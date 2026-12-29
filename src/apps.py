@@ -158,7 +158,7 @@ class Apps:
     def app_back(self, job, snap):
         self.set(job, phase="terugdraaien")
         job.patience = 1800
-        do_rollback(job.t, snap)
+        do_rollback(job.t, snap, on=True)
         self.set(job, phase="wacht op de machine")
         self.wait_ready(job.t, 240)
         job.t.install_agent()

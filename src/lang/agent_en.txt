@@ -334,3 +334,57 @@ alleen beveiliging: niets bijgewerkt|security only: nothing updated
 de eigenaar van de map is niet te bepalen|the owner of the folder cannot be determined
 de upgrade naar {} is halverwege gestopt, start hem opnieuw om hem af te maken|the upgrade to {} stopped halfway, start it again to finish it
 de functies van community-scripts waren niet op te halen|the functions of community-scripts could not be fetched
+al geprobeerd: {}|already tried: {}
+Windows Update-fout {}|Windows Update error {}
+kies Repareren|choose Repair
+beschikbaar: {}|available: {}
+downloaden: {}|downloading: {}
+installeren: {}|installing: {}
+niet meer nodig: {}|no longer needed: {}
+niet meer nodig|no longer needed
+updatebron: WSUS-server {}|update source: WSUS server {}
+ForceQuiet niet beschikbaar|ForceQuiet not available
+{} kan geen upgrade berekenen: {}|{} cannot calculate an upgrade: {}
+{} kon niet worden gerepareerd, zie het log|{} could not be repaired, see the log
+{} is na de upgrade niet in orde, zie het log|{} is not in order after the upgrade, see the log
+{} gerepareerd: {}|{} repaired: {}
+{} kan niet zien of er updates zijn: {}|{} cannot see whether there are updates: {}
+niet alles past bij elkaar, dat deel wacht: {}|not everything fits together, that part waits: {}
+de database van rpm|the rpm database
+de database van pacman|the pacman database
+een slot dat is blijven staan|a lock that was left behind
+pkg zelf|pkg itself
+sleutels van pacman opnieuw inlezen|loading the pacman keys again
+nog {} MB vrij: oude pakketten en journals opruimen|{} MB free: cleaning up old packages and journals
+{} pakketten, {} van {} naar {}|{} packages, {} from {} to {}
+{} pakketten, van {} naar {}|{} packages, from {} to {}
+van {} naar {}, {} pakketten|from {} to {}, {} packages
+de eerste, kleine stap lukte niet helemaal: {}|the first, small step did not work completely: {}
+{} Docker beschikbaar|{} Docker available
+{} snap beschikbaar|{} snap available
+{} flatpak beschikbaar|{} flatpak available
+1 app beschikbaar|1 app available
+{} apps beschikbaar|{} apps available
+{} op te ruimen|{} to clean up
+de eigen opdracht kon niet worden klaargezet|the custom command could not be prepared
+{}, zo nog een keer|{}, trying again in a moment
+nog vastgezet, gaat er de volgende keer af: {}|still held, will be released next time: {}
+er wordt nog geprint|it is still printing
+geen versie voor deze processor|no version for this processor
+niet te downloaden|cannot be downloaded
+download klopt niet met de controlesom|the download does not match its checksum
+de nieuwe versie start hier niet|the new version does not start here
+na {} minuten nog niet klaar|not finished after {} minutes
+deze stap vraagt om een keuze van jou|this step asks you to choose
+er is een ingrijpende wijziging, lees die eerst op community-scripts.org|there is a breaking change, read about it on community-scripts.org first
+de updater wil meer geheugen of processors: {}|the updater wants more memory or processors: {}
+even wachten, het netwerk of een server gaf geen antwoord|waiting a moment, the network or a server did not answer
+geen nieuwe versies van apps|no new versions of apps
+{}: geen nieuwe versie|{}: no new version
+te weinig ruimte voor een app ({} MB vrij), niets bijgewerkt|not enough room for an app ({} MB free), nothing updated
+app {} werkt niet goed na de update: {}|app {} does not work well after the update: {}
+de webpagina geeft een fout op poort {}|the web page returns an error on port {}
+nieuwe hoofdversie, kijk de app even na: {} van {} naar {}|new major version, have a look at the app: {} from {} to {}
+apt wil daarvoor iets verwijderen: {}|apt wants to remove something for that: {}
+te weinig ruimte op de schijf|not enough room on the disk
+te weinig geheugen|not enough memory

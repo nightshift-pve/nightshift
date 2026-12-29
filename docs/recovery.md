@@ -51,7 +51,7 @@ If a new version does not start, the previous one is put back by itself. To choo
 
 ```bash
 nightshift uninstall                    # command, schedules and web interface
-nightshift uninstall --purge            # settings and logs as well, cannot be undone
+nightshift uninstall --purge            # or this instead: settings and logs as well, cannot be undone
 ```
 
 Do this on every node where you installed it. Your machines are not touched. This is what stays behind:
@@ -62,3 +62,4 @@ Do this on every node where you installed it. Your machines are not touched. Thi
 | `/var/lib/pve-update` in Linux guests and on hosts | the helper, and copies of repositories it changed |
 | `C:\Program Files\pve-update` in Windows | the helper |
 | Tags such as `canary`, `last` and `noupdate` | ordinary Proxmox tags |
+| The account `nightshift` on machines outside Proxmox | delete the account, `/home/nightshift`, `/usr/local/lib/nightshift` and `/etc/sudoers.d/nightshift` |

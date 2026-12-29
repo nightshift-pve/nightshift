@@ -2,6 +2,12 @@
 # Use ASCII only: PowerShell 5.1 reads a file without a BOM as ANSI.
 param([Parameter(ValueFromRemainingArguments = $true)][string[]]$AgentArgs)
 $ErrorActionPreference = 'Stop'
+# A 32-bit guest agent on a 64-bit Windows starts the 32-bit PowerShell: that one sees another registry, and DISM refuses it
+if (-not [Environment]::Is64BitProcess -and [Environment]::Is64BitOperatingSystem) {
+    & "$env:SystemRoot\sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $PSCommandPath @AgentArgs |
+        ForEach-Object { [Console]::Out.WriteLine($_) }
+    exit $LASTEXITCODE
+}
 $ProgressPreference = 'SilentlyContinue'
 
 # Program Files, not ProgramData: ordinary users cannot write there
@@ -160,7 +166,7 @@ function Get-ErrorGroup([string]$Code) {
         '^0x(80070070|80071AB1|C01A001D)$' { return 'space' }
         '^0x(80242014|80070BC2|80070BC7|80070BC9|800F082F)$' { return 'pending' }
         '^0x(80070422|80070424|80070641|800706BA|800706BE|80080005|8024001E|8024A10A)$' { return 'service' }
-        '^0x(80073712|80073701|800736CC|800736B3|8007371B|8007370[ABD]|800705B9|80070246|80070490|80070570|80092003|800B010[01]|800F0805|800F080D|800F081F|800F0825|800F083[01]|800F090[04567]|800F0911|800F0920|800F0821|800F0922|800F0954|800F098[2-9]|800F0991)$' { return 'store' }
+        '^0x(80073712|80073701|800736CC|800736B3|8007371B|8007370[ABD]|800705B9|80070246|80070490|80070570|80092003|800B010[01]|800F0805|800F080D|800F081F|800F0825|800F083[01]|800F090[04567]|800F0911|800F0915|800F0920|800F0821|800F0922|800F0954|800F098[2-9]|800F0991)$' { return 'store' }
         '^0x(8007000D|80070002|80070003|80242006|8024200D|80240034|80240439|80244007|8024000[BE]|80246\w{3}|80248\w{3})$' { return 'cache' }
         '^0x(80070005|80070020)$' { return 'access' }
         '^0x800F0823$' { return 'stack' }
@@ -483,7 +489,7 @@ function Find-ImageSource {
                     if (("$($detail.EditionId)" -replace 'Eval$', '') -eq ("$($now.EditionID)" -replace 'Eval$', '')) { $points += 1 }
                     if ($points -gt $score) {
                         $score = $points
-                        $best = '{0}:{1}:{2}' -f $kind.ToUpper(), $path, $image.ImageIndex
+                        $best = '{0}:{1}:{2}' -f $kind.ToUpperInvariant(), $path, $image.ImageIndex
                     }
                 }
             } catch { Write-Verbose "$path is niet leesbaar" }
@@ -544,8 +550,8 @@ function Repair-Image {
     $begin = Get-Date
     $code = Invoke-RestoreHealth ''
     $hex = Get-DismCode $code
-    # Files to repair with are missing or cannot be fetched: then from a Windows ISO
-    if ($hex -match '^0x(800F081F|800F0906|800F0907|800F0950|800F0954|80073712|80073701)$' -or (Test-NetworkError $hex) -or (Test-PolicyError $hex)) {
+    # Files to repair with are missing or cannot be fetched, whatever code this Windows has for that: then from a Windows ISO
+    if (@(0, 3010) -notcontains $code -and @('space', 'pending', 'busy', 'access') -notcontains (Get-ErrorGroup $hex)) {
         $script:ImageSource = Find-ImageSource
         if (-not $script:ImageSource) { $script:ImageSource = Wait-ImageSource }
         if ($script:ImageSource) {
@@ -788,6 +794,7 @@ function Install-Updates($List) {
             }
         } catch { $code = Get-ErrorCode $_ }
         # 80240017: no longer applicable because of an earlier update
+        if ($code -eq '0x80240017') { Write-Log "niet meer nodig: $title" }
         if ($code -and $code -ne '0x80240017') {
             Write-Log "mislukt ($code): $title"
             $real = Get-RealCode $code $begin
@@ -816,8 +823,9 @@ function Get-RunningServices {
         ForEach-Object { $_.Name } | Sort-Object -Unique
 }
 function Get-OpenPorts {
+    # 7680 is the download service of Windows Update itself, which comes and goes on demand
     Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
-        Where-Object { $_.LocalPort -lt 32768 } | ForEach-Object { "$($_.LocalPort)" } | Sort-Object -Unique
+        Where-Object { $_.LocalPort -lt 32768 -and $_.LocalPort -ne 7680 } | ForEach-Object { "$($_.LocalPort)" } | Sort-Object -Unique
 }
 function Save-Baseline {
     Write-Quiet (Join-Path $BaseDir 'services.base') (@(Get-RunningServices) -join "`n") $false
@@ -866,7 +874,8 @@ function Start-Uninstall($App) {
         $options = '/S'
         if ($App.Id -like '*_is1') { $options = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' }   # Inno Setup
         if ($own -cmatch '(^|\s)/(S|VERYSILENT)(\s|$)') { $options = $own } elseif ($own) { $options = "$options $own" }
-        if ($App.Quiet -match '^\s*"([^"]+\.exe)"\s*(.*)$' -or $App.Quiet -match '^\s*(.+?\.exe)\s*(.*)$') {
+        # Inno Setup itself only says /SILENT there, and then it may still ask whether to restart
+        if ($App.Id -notlike '*_is1' -and ($App.Quiet -match '^\s*"([^"]+\.exe)"\s*(.*)$' -or $App.Quiet -match '^\s*(.+?\.exe)\s*(.*)$')) {
             $file = $Matches[1]
             $options = $Matches[2]
             if (-not $options) { $options = '/S' }
@@ -1197,7 +1206,8 @@ switch ($verb) {
         $kind = 'server'
         if ($os.ProductType -eq 1) {
             $kind = 'client'
-            if ("$($os.Caption)" -match 'Enterprise|Education') { $kind = 'enterprise' }
+            # By number, because the name is translated and Pro Education is not Education
+            if (@(4, 27, 72, 84, 121, 122, 175, 188) -contains [int]$os.OperatingSystemSKU) { $kind = 'enterprise' }
         }
         if ("$($os.Caption)" -match 'LTS[BC]') { $kind = 'ltsc' }
         Write-Raw "os=mswindows`nfamily=$family`npretty=$($os.Caption)`nver=$($os.BuildNumber)`nkind=$kind"

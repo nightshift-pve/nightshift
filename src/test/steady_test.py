@@ -19,6 +19,7 @@ def busy(s,key,phase):
     raise SystemExit("never got to "+phase)
 def z_power():
     os.environ["PVU_POWERWAIT"]="0.02"; s=cl("aanuit"); s.g(101,"a"); s.g(102,"oud",status="stopped"); s.pu("power","restart","all"); s.t("restarting leaves alone what is off",on(s,101)=="running" and on(s,102)=="stopped" and "staat uit, dus niet herstart" in s.out and s.rc==0)
+    c=[x for x in s.calls("shutdown") if "/101/" in x]; s.pu("power","off","101"); d=[x for x in s.calls("shutdown") if "/101/" in x][len(c):]; s.t("a restart waits longer than turning off: Windows may be installing",c and d and "600" in c[0] and "180" in d[0])
     s=cl("midden"); s.g(101,"a",state={"up":["a","b"],"slow":1}); p=begin(s,"run","101"); busy(s,"101","updaten"); s.pu("power","off","101"); s.t("not turned off halfway an update",s.rc==2 and "daar loopt nog iets: a" in s.out and on(s,101)=="running"); p.communicate()
 def z_reboot():
     for x in("--snapshot","--backup"):

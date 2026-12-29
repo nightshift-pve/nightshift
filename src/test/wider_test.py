@@ -62,6 +62,7 @@ def w_door():
     cfg(s,OFF+'[external]\nweb = "root@10.9.8.7 canary"\ndb = "ik@10.9.8.8"\n'); os.makedirs(r+"/thuis/.ssh"); K=r+"/thuis/.ssh/authorized_keys"; open(K,"w").write("ssh-ed25519 EIGENSLEUTEL jan\nssh-ed25519 PVE1"+"A"*60+" root@pve1\n")
     s.c["zondersudo"]=1; s.save(); s.pu("external","setup","web"); s.t("no sudo there: says so, changes nothing",s.rc==1 and "sudo ontbreekt" in s.out and "root@10.9.8.7" in open(T1).read()); del s.c["zondersudo"]; s.save()
     s.pu("external","setup","web","--print"); s.t("only the script",s.rc==0 and s.out.startswith("set -e") and subprocess.run(["/bin/dash","-n"],input=s.out,text=True).returncode==0 and "root@10.9.8.7" in open(T1).read())
+    x=[subprocess.run([sys.executable,PU,"external","setup","web","--print"],env=dict(s.env(),PVU_LANG=l),capture_output=True,text=True).stdout for l in("nl","en")]; s.t("and that script is the same in every language",x[0]==x[1] and len(x[0])>1000)
     s.pu("external","setup","web"); L=r+"/usr/local/lib/nightshift"; k=open(r+"/home/nightshift/.ssh/authorized_keys").read(); s.t("set up",s.rc==0 and '"nightshift@10.9.8.7 canary"' in open(T1).read() and "bestaat nog" in s.out)
     s.t("every key may only open the door",len(k.splitlines())==len(s.c["nodes"]) and all(x.startswith('restrict,command="exec sudo -n /usr/local/lib/nightshift/door \\"$SSH_ORIGINAL_COMMAND\\"" ssh-ed25519 ') for x in k.splitlines())); s.t("root may only be that",open(r+"/etc/sudoers.d/nightshift").read().endswith("/usr/local/lib/nightshift/door\n") and "NOPASSWD" in open(r+"/etc/sudoers.d/nightshift").read())
     s.pu("external"); s.t("shown in the overview","beperkt account" in s.out and s.rc==0); s.pu("check","web"); s.t("checking",s.r("ext:web")=="ok" and s.j["ext:web"]["updated"]==1)
@@ -87,6 +88,8 @@ def w_door():
     open(L+"/version","w").write("5.30.0\n"); hub=s.d+"/leeg"; os.environ["PVU_RELEASES"]="http://127.0.0.1:1/r"; s.pu("check","web"); s.t("an old agent there and no signature here",s.r("ext:web")=="skipped" and "nightshift external setup web" in s.j["ext:web"]["msg"])
     der="".join(pub.split("\n")[1:-2]); os.environ["PVU_SIGNER"]=der; open(s.d+"/log/nightshift.sig","wb").write(subprocess.run(["openssl","dgst","-sha256","-sign",key],input=open(PU,"rb").read(),check=True,capture_output=True).stdout)
     s.pu("check","web"); s.t("with a signature it brings itself up to date",s.r("ext:web") in("ok","uptodate") and open(L+"/version").read().strip()==NU); del os.environ["PVU_RELEASES"],os.environ["PVU_SIGNER"]
+    s=C("deurster"); s.g(101,"a"); buiten(s); s.c["buiten"]["nightshift@10.9.8.7"]="buiten/web"; s.save(); r=s.d+"/buiten/web"; os.makedirs(r+"/thuis/.ssh"); cfg(s,OFF+'[external]\nweb = "root@10.9.8.7"\n'); s.pu("external","setup","web")
+    cfg(s,'hold = ["mariadb*"]\nextras = ["apps"]\n'+open(s.d+"/pve/nightshift.toml").read()); s.pu("check","web"); s.t("a hold with a star does not keep the door closed",s.r("ext:web")=="ok" and s.j["ext:web"]["updated"]==1)
 def w_fw():
     s=C("muur"); 
     for i,k in((201,"opn"),(202,"pf")): s.g(i,k+"muur",kind="vm",state={"kind":k,"up":["unbound"] if k=="opn" else [],"pkgs":[],"basis":"26.1.3" if k=="opn" else "2.8.1","naboot":{"basis":None}}); os.makedirs(f"{s.d}/guests/{i}/etc",exist_ok=True); open(f"{s.d}/guests/{i}/etc/version","w").write("2.8.0\n"); os.makedirs(f"{s.d}/guests/{i}/cf",exist_ok=True)
@@ -116,6 +119,7 @@ def w_up():
     s=C("hoofd"); deb(s,101,"goed"); deb(s,102,"andere"); s.g(103,"nieuw"); s.pu("upgrade","101")
     s.t("to the next version: snapshot, upgrade, restart",s.r(101)=="ok" and "Debian 12 naar 13" in s.j["101"]["msg"] and "trixie main" in SRC(s,101) and "trixie-security" in SRC(s,101) and "bookworm" not in SRC(s,101) and G(s,101).get("reboots")==1 and len(s.calls("pct snapshot 101"))==1 and s.rc==0)
     s.t("only that machine, and the way back is named","bookworm" in SRC(s,102) and not s.calls("snapshot 102") and "nightshift rollback 101" in W(s,"101")); s.t("in the list of what changed",["bash","1.0","2.0"] in [x[:3] for x in json.load(open(sorted(glob.glob(f"{s.d}/log/*/packs/101.json"))[-1]))["done"]])
+    q=lambda: json.load(open(sorted(glob.glob(s.d+"/log/20*/plan.json"))[-1]))["cfg"]["parallel"]; n=q(); s.pu("upgrade","103","--parallel","3"); s.t("one at a time per node, unless asked",(n,q())==(1,3))
     s.pu("upgrade","103"); s.t("already there: says so",s.r(103)=="skipped" and "Debian 11 en 12" in s.j["103"]["msg"])
     for w in("all","linux","lxc","node:pve1","tag:x","web*","pve1","external"): s.pu("upgrade",w); s.t("never a group or a host: "+w,s.rc==2 and "bookworm" in SRC(s,102))
     os.environ["PVU_BY"]="planning"; s.pu("upgrade","102"); s.t("never from a schedule",s.rc==2 and "met de hand" in s.out); del os.environ["PVU_BY"]
@@ -132,6 +136,13 @@ def w_up():
     s=C("hoofd7"); deb(s,101,"doof",st={"fail":0,"nocalc":0,"mb":100}); os.remove(s.d+"/guests/101/usr/lib/apt/apt-helper"); y=SRC(s,101); s.pu("upgrade","101"); s.t("stopped before anything changed: sources as they were",s.r(101)!="ok" and SRC(s,101)==y)
     s=C("hoofd5",nosnap=[101],dumpfail=1); deb(s,101,"zonder",backup=None); s.pu("upgrade","101"); s.t("without a way back it does not happen",s.r(101) in("failed","skipped") and "bookworm" in SRC(s,101) and G(s,101)["up"]==["a"])
     s=C("hoofd6"); deb(s,101,"a"); M=mod(s); inv=M.inventory()[1]; ok=M.clean_spec({"act":"upgrade","pick":["101"]},inv); s.out=str(ok); s.t("a new version counts as updated in the overview",M.mode_of({"mode":"upgrade"},{"result":"ok"})=="run" and M.mode_of({"mode":"upgrade"},{"result":"skipped"})=="upgrade"); s.t("from the page",M.spec_argv(ok)[:2]==["upgrade","101"] and M.role_for("start",{"spec":ok})==3 and all(deny(lambda q=q: M.clean_spec({"act":"upgrade",**q},inv)) for q in({"os":["linux"]},{"pick":["host:pve1"]},{"pick":["101"],"also":["101"]})))
+    s=C("hoofd8"); deb(s,101,"vreemd"); r=s.d+"/guests/101"; F=r+"/etc/apt/sources.list.d/eigen.list"; open(F,"w").write("deb https://eigen.example/repo/debian bookworm main\n")
+    open(r+"/usr/lib/apt/apt-helper","w").write('#!/bin/sh\ncase "$*" in *eigen.example*trixie*) exit 100 ;; esac\n'); s.pu("upgrade","101")
+    s.t("a repo of somebody else without the new version stays and is named, also when its address ends in /debian",s.r(101)=="ok" and "trixie main" in SRC(s,101) and "bookworm" in open(F).read() and "eigen.example" in W(s,"101"))
+    s=C("hoofd9"); r=s.d+"/x"; os.makedirs(r+"/etc/apt/sources.list.d"); os.makedirs(r+"/etc/apt/keyrings"); src=open(os.path.dirname(H)+"/agent.sh").read(); src=src[:src.index("\ncase $1 in\n  probe)")]
+    for x in("sources.list","keyrings/docker.asc"): open(r+"/etc/apt/"+x,"w").write("x\n")
+    p=subprocess.run(["/bin/dash"],input=src+'\nmkdir -p "$W"; UPBK=$D/bk BK=$D/bk UPDUE=1; keep_copy "$R/etc/apt/sources.list"; keep_copy "$R/etc/apt/keyrings/docker.asc"; up_undo\n',env=dict(os.environ,PVU_ROOT=r),capture_output=True,text=True)
+    s.out=str(p); s.t("back to the old sources: a key does not end up between them",os.path.exists(r+"/etc/apt/sources.list") and os.listdir(r+"/etc/apt/sources.list.d")==[])
 def w_wake():
     s=C("wakker"); s.g(101,"aan"); s.g(102,"uit",status="stopped"); st=lambda i: open(f"{s.d}/status/{i}").read()
     s.pu("check","all","--start-stopped"); f=s.d+"/log/gewekt.json"; s.t("nothing left to remember afterwards",st(102)=="stopped" and json.load(open(f))=={})
@@ -145,6 +156,11 @@ def w_plan():
     for t,want in(("mon,thu",["Mon,Thu *-*-* 06:00"]),("1,15,last",["*-*-01,15 06:00","*-*~01 06:00"]),("2-tue",["Tue *-*-08..14 06:00"]),("last-sun",["Sun *-*~07/1 06:00"]),("1-mon,3-mon",["Mon *-*-01..07,15..21 06:00"])):
         m=M.moments(t); L=M.cal_lines(m["days"],"06:00",m["dates"],m["nth"]); b=M.cal_read("".join(f"OnCalendar={x}\n" for x in L)); s.out=str((m,L,b)); s.t(t,L==want and b["time"]=="06:00" and all(sorted(b[k])==sorted(m[k]) for k in m))
     s.t("nonsense is refused",not any(M.moments(x) for x in("32","0","5-mon","1-mon,3-tue","mon,1","","maandag"))); s.t("changed by hand is not ours",all(deny(lambda x=x: M.cal_read("OnCalendar="+x)) for x in("weekly","Mon..Fri 03:00","*-01-01 03:00")))
+    was=os.environ.get("TZ"); gap=lambda *a,z="Europe/Amsterdam",**k: (os.environ.update(TZ=z),time.tzset(),M.cal_gap(*a,today=(2027,1,1),**k))[2]; every=range(7)
+    got=[gap(every,"02:30"),gap([6],"02:00",(),(-1,)),gap(every,"02:30",(1,28,-1)),gap([6],"02:30",(),(4,)),gap(every,"02:30",z="America/New_York")]; s.out=str(got)
+    s.t("summer time: that night an hour later",got==[["Sun *-03-25,26,27,28,29,30,31 03:30"],["Sun *-03-25,26,27,28,29,30,31 03:00"],["Sun *-03-28,31 03:30"],["Sun *-03-25,26,27,28 03:30"],["Sun *-03-08,09,10,11,12,13,14 03:30"]])
+    s.t("only where an hour goes missing",not any((gap(every,"03:00"),gap(every,"22:00"),gap([0,1],"02:30"),gap([6],"02:30",(),(1,)),gap(every,"02:30",(1,15)),gap(every,"02:30",z="UTC"))))
+    os.environ.pop("TZ") if was is None else os.environ.update(TZ=was); time.tzset(); t="[Timer]\n"+M.cal_unit(M.cal_lines([6],"02:30",(),(-1,)),["Sun *-03-25 03:30"]); s.t("and it still reads as what was chosen",M.cal_read(t)=={"days":[6],"time":"02:30","dates":[],"nth":[-1]})
     s.t("in words",M.cal_text(dict(M.moments("1,15,last")))=="dag 1 en 15 van de maand en de laatste dag" and M.cal_text(M.moments("2-tue"))=="tweede dinsdag van de maand" and M.cal_text(M.moments("last-sun,1-sun"))=="eerste en laatste zondag van de maand")
 if __name__=="__main__":
     for g in sys.argv[1:] or [x for x in globals() if x.startswith("w_")]:

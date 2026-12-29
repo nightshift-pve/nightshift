@@ -42,7 +42,7 @@ def body(lines):
     for r in lines:
         deep, t = len(r) - len(r.lstrip()), r.strip()
         row = re.match(r"(\S|\S.*\S) {2,}((?!--)\S.*)$", t)
-        setting = re.match(r'(\w+) +(""|".*?"|\[\]|\{\}|\d+|true|false) +(\S.*)$', t)
+        setting = re.match(r'(\w+) {2,}(""|".*?"|\[\]|\{\}|\d+|true|false) +(\S.*)$', t)
         if setting:
             turn("dl")
             out.append(f"<dt>{E(setting[1])}</dt><dd>{E(setting[3])} <code>{E(setting[2])}</code></dd>")
@@ -52,18 +52,20 @@ def body(lines):
         elif t.startswith("- "):
             turn("ul")
             out.append(f"<li>{E(t[2:])}")
-        elif kind == "ul" and deep >= 4 and not re.match(r"[\[\"\w]+.* = |\[|nightshift |touch ", t):
+        elif kind == "ul" and deep >= 4 and not row and not re.match(r"nightshift |touch ", t):
             out[-1] += " " + E(t)
         elif kind == "dl" and deep >= 10 and not row:
             out[-1] = out[-1][:-5] + " " + E(t) + "</dd>"
         elif row and not (kind == "pre" and " = " in t):
             turn("dl")
-            out.append(f"<dt>{E(re.sub(' +', ' ', row[1]))}</dt><dd>{E(row[2])}</dd>")
+            out.append(f"<dt>{E(re.sub(' +', ' ', row[1]))}</dt><dd>{E(re.sub(' {2,}', ': ', row[2]))}</dd>")
         elif deep >= 4 or t.startswith("nightshift "):
             turn("pre")
             out.append(E(t) + "\n")
         elif kind == "dl":
             out.append(f"<dt>{E(t)}</dt><dd></dd>")
+        elif t[0].islower() and out and out[-1].endswith("</p>"):
+            out[-1] = out[-1][:-4] + " " + E(t) + "</p>"
         else:
             turn("")
             out.append(f"<p>{E(t)}</p>")

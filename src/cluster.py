@@ -10,7 +10,13 @@ class Result:
 
     @property
     def error(self):
-        lines = [x for x in (self.err.strip() or self.out.strip()).splitlines() if x.strip()]
+        text = self.err.strip() or self.out.strip()
+        if "<Objs " in text:        # Windows PowerShell packs its errors like this
+            text = html.unescape("".join(re.findall(r'<S S="Error">(.*?)</S>', text, re.S))).replace("_x000D__x000A_", "\n") or text
+        lines = [x for x in text.splitlines() if x.strip()]
+        if any("+ FullyQualifiedErrorId" in x for x in lines):       # and says first what is wrong, then where
+            end = next(i for i, x in enumerate(lines) if re.match(r"\s*\+ |.*:\d+ \S+:\d+$", x))
+            lines = [" ".join(x.strip() for x in lines[:end])] if end else lines
         return printable(lines[-1])[:300] if lines else f"foutcode {self.rc}"
 
 
@@ -642,9 +648,11 @@ class Cluster:
     def pool_full(self, g):
         """Reason why a snapshot is dangerous right now, or None."""
         self.load_backups(g.node)
-        thin = None
+        thin, now = None, self.storages[g.node.name]
+        with contextlib.suppress(Fail):         # how full it is now, because earlier snapshots and updates of this run are on it already
+            now = {s["storage"]: s for s in g.node.api(f"/nodes/{g.node.name}/storage", "--enabled", "1") or []} or now
         for store in {s for _, s, _ in g.volumes()}:
-            info = self.storages[g.node.name].get(store, {})
+            info = now.get(store, {})
             if info.get("type") == "lvmthin":
                 if thin is None:
                     r = g.node.run(["lvs", "--reportformat", "json", "-o",

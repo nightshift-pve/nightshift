@@ -300,7 +300,7 @@ class Worker(Inside, SafetyNet, Apps, Reach, Restart, GuestWork, Pairs):
 
         def judge(job):
             bad = [j for j in self.jobs if j.d["result"] in ("failed", "unhealthy", "rolledback")]
-            if self.mode in ("run", "reboot", "remove", "upgrade") and job in bad:
+            if (self.mode in ("run", "reboot", "remove", "upgrade") or self.mode != "check" and self.cfg.get("max_exact")) and job in bad:
                 if canary:
                     self.stop_reason = self.stop_reason or f"canary {job.t.name} ging mis"
                 elif job.t.kind == "host":

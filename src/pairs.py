@@ -100,7 +100,7 @@ class Pairs:
         """Before anything changes: is there another one that works? Whoever names a machine decides for themselves, but the report says so."""
         if self.mode not in ("run", "reboot", "remove", "upgrade") or not self.cfg["pair_check"]:
             return False
-        named = job.t.key in self.plan.get("named", [])
+        named = job.t.key in self.plan.get("named", []) and self.plan.get("by") != ROUND_BY      # the round names every machine itself
         g, (tagged, line) = job.t, self.mates(job.t)
         if not (tagged or line) or g.kind != "ext" and (not g.reload() or not g.node.online or g.status != "running"):
             return False
@@ -136,7 +136,7 @@ class Pairs:
         """After a look or a good update: remember how it runs when all is well."""
         if job.t.kind == "host" or not self.cfg["pair_check"] or job.d["result"] not in ("ok", "uptodate") or not any(self.mates(job.t)):
             return
-        if self.mode == "check" or job.ill:
+        if self.mode not in ("run", "reboot", "remove", "upgrade") or job.ill:      # only those looked at it beforehand
             why = self.ill(job.t)[0]
             if why:
                 self.warn(job, f"een van een paar, en deze {why}")
