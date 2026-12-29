@@ -86,7 +86,7 @@ try:
     for f in("nightshift.timer","nightshift.service","nightshift-plan-1.timer","nightshift-plan-1.service"): os.rename(s.d+"/"+f,U+f)
     open(s.d+"/pve/nightshift.node","w").write("pve1\n"); s.pu("install")
     open(s.d+"/pve/nightshift.toml","w").write("parallel = 3\n")
-    os.makedirs(s.d+"/log/20260102-010101"); json.dump({"mode":"run","start":1,"done":False,"pid":os.getpid(),"jobs":[]},open(s.d+"/log/20260102-010101/state.json","w")); s.pu("uninstall"); s.t("do not remove during a run",s.rc==2 and os.path.exists(P) and up()); shutil.rmtree(s.d+"/log/20260102-010101")
+    os.makedirs(s.d+"/log/20260102-010101"); json.dump({"mode":"run","start":1,"done":False,"pid":(w:=subprocess.Popen([sys.executable,"-c","import time; time.sleep(60)","nightshift","_worker",s.d+"/log/20260102-010101"])).pid,"jobs":[]},open(s.d+"/log/20260102-010101/state.json","w")); s.pu("uninstall"); w.kill(); w.wait(); s.t("do not remove during a run",s.rc==2 and os.path.exists(P) and up()); shutil.rmtree(s.d+"/log/20260102-010101")
     z=subprocess.run([P,"uninstall"],env=E,capture_output=True,text=True); s.out=z.stdout+z.stderr; s.rc=z.returncode; time.sleep(.5); print(s.out)
     s.t("removing takes everything away",s.rc==0 and not up() and not os.listdir(s.d+"/sbin") and not os.listdir(U) and not os.path.exists(M) and not os.path.exists(s.d+"/tls") and not os.path.exists(s.d+"/cmk/plugins/nightshift") and not os.path.exists(s.d+"/user-nightshift-web"))
     s.t("settings and logs kept and named",os.path.exists(s.d+"/pve/nightshift.toml") and os.path.isdir(s.d+"/log") and "Bewaard" in s.out)
