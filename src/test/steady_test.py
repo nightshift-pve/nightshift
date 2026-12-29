@@ -70,7 +70,7 @@ def z_hosts():
 def z_follow():
     s=cl("volg"); M=mod(s); f=M.Follow(types.SimpleNamespace(state=lambda u:(False,)))
     order=[]; keep={k:getattr(M,k) for k in("home_node","lock_held","load_config","machines")}; run=M.subprocess.run
-    M.home_node=lambda:""; M.lock_held=lambda n:False; M.load_config=lambda *a:order.append("settings") or {"follow_up":False,"catch_up":False}
+    M.home_node=lambda:""; M.lock_held=lambda n:False; M.load_config=lambda *a:order.append("settings") or {"follow_up":False,"catch_up":False,"pause":""}
     M.machines=lambda *a:order.append("machines") or (0,0,[]); f.ahead=lambda c:False; M.subprocess.run=lambda *a,**k: types.SimpleNamespace(returncode=0,stdout="[]")
     try: f.step()
     finally: M.subprocess.run=run; [setattr(M,k,v) for k,v in keep.items()]

@@ -21,6 +21,7 @@ HELP = {
   rollback ID              terug naar de snapshot
   cleanup                  oude eigen snapshots en logs verwijderen
   timer                    run op vaste dagen instellen
+  pause, resume            het hele cluster pauzeren, en weer verder
   round                    patchronde: elke maand één weekend, in golven
   config                   actieve instellingen
   external                 machines buiten Proxmox: backup en toegang
@@ -135,6 +136,8 @@ HELP = {
   hosts restart            alle hosts waar dat nodig is
   hosts restart pve1 ...   deze hosts, ook als het niet nodig is
   hosts stop               de host die bezig is afmaken, daarna stoppen
+  hosts down [NODE...]     wat er gebeurt als een host herstart of uitvalt: wie
+                           verhuist, wie uitgaat, en of quorum en Ceph blijven
   hosts ready [NODE...]    klaar voor Proxmox 9? Kijkt alleen (pve8to9 --full)
  Per host
   1  machines eraf         VM's zonder onderbreking, containers met een korte
@@ -148,6 +151,7 @@ HELP = {
  Opties
   --skip-fixed             host overslaan als er iets niet weg kan
   --leave                  machines daarna niet terugzetten
+  --ceph-stop              ook als Ceph daardoor opslag stilzet
 """,
     "overig": """OPTIES VAN ANDERE COMMANDO'S
   software --all           ook wat niemand zelf heeft geïnstalleerd
@@ -171,10 +175,16 @@ HELP = {
   timer 06:00 run DOEL...  elke dag om 06:00, met alle opties van run
   timer 06:00 DAGEN run DOEL...
                            alleen dan: mon,thu of 1,15,last (van de maand) of
-                           2-tue (tweede dinsdag) of last-sun
+                           2-tue (tweede dinsdag) of last-sun; 2-tue+3 is
+                           3 dagen na de updatedag van Microsoft
   timer                    alle schema's, ook die uit de webinterface
   timer off                alle schema's weg
   - loopt er al een run, dan wacht een schema tot die klaar is
+  pause [DATUM]            niets begint meer vanzelf, tot en met die datum of
+                           tot resume: geen schema's, patchronde of herstart
+                           van hosts. Controles gaan door, zelf starten kan
+    --why TEKST            waarom, dat staat er dan bij
+  resume                   weer verder
 """,
     "ronde": """PATCHRONDE (elke maand één weekend alles bijwerken)
   round                    wat er wanneer gebeurt, en hoe het nu staat
@@ -189,6 +199,8 @@ HELP = {
   - gaat er in de testgroep iets mis, dan blijft de rest staan tot jij kiest
  Opties bij on en set
   --week N                 1 t/m 4, of 5 = laatste weekend [standaard: 3]
+  --after N                of: het eerste weekend minstens N dagen na de
+                           updatedag van Microsoft (tweede dinsdag)
   --from UU:MM             begin op zaterdag [standaard: 22:00]
   --to UU:MM               daarna niets nieuws meer [standaard: 12:00]
   --test-days N            testgroep zoveel dagen eerder [standaard: 2]
@@ -458,7 +470,7 @@ CHECKMK (via piggyback)
   - sleutels maken en een nieuwe versie plaatsen kan nooit via de API
   - een sleutel mag nooit meer dan wie hem maakte of overnam
   - wat een sleutel laat doen staat met zijn naam in het logboek
-  - in een rustperiode doet de API alleen controles
+  - is het cluster gepauzeerd, dan doet de API alleen controles
 """,
     "voorbeelden": """VOORBEELDEN
  Eerst kijken
@@ -521,5 +533,5 @@ HELP_FOR = {    # command or topic -> parts of the help
     "remove": ("doel", "verwijderen", "tags", "voorbeelden"), "agent": ("doel", "agent"), "hosts": ("hosts",),
     "power": ("commando's", "doel"), "changes": ("doel",),
     "list": ("doel", "overig"), "software": ("verwijderen",),
-    **dict.fromkeys(("watch", "stop", "report", "rollback", "cleanup", "timer"), ("overig",)),
+    **dict.fromkeys(("watch", "stop", "report", "rollback", "cleanup", "timer", "pause", "resume"), ("overig",)),
     "round": ("ronde",), "ronde": ("ronde",), "mail": ("mail",), "api": ("api",), "notify": ("mail",), **dict.fromkeys(("install", "uninstall", "self-update", "version"), ("installeren",)), "web": ("web",), "checkmk": ("web",), "config": ("config",), "tags": ("tags",), "docker": ("docker",), "windows": ("windows",)}

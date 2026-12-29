@@ -115,6 +115,16 @@ def deb(s,i,name,node="pve1",ver="bookworm",st=None,**kw):
     s.g(i,name,node,state={"up":["a"],"pkgs":["bash","nginx"],"next":{"to":"trixie","up":["bash","nginx"],**(st or {})}},**kw); r=f"{s.d}/guests/{i}"; os.makedirs(r+"/usr/lib/apt",exist_ok=True); open(r+"/usr/lib/apt/apt-helper","w").close(); os.chmod(r+"/usr/lib/apt/apt-helper",0o755)
     open(r+"/etc/os-release","w").write(f'ID=debian\nPRETTY_NAME="Debian GNU/Linux 12 ({ver})"\nVERSION_ID="12"\nVERSION_CODENAME={ver}\n'); os.makedirs(r+"/etc/apt/sources.list.d",exist_ok=True); open(r+"/etc/apt/sources.list","w").write(f"deb http://deb.debian.org/debian {ver} main\ndeb http://deb.debian.org/debian-security {ver}-security main\n")
 SRC=lambda s,i: open(f"{s.d}/guests/{i}/etc/apt/sources.list").read()
+def w_later():
+    import datetime as D
+    s=C("later"); s.g(101,"a"); M=mod(s); one=lambda p,v: p=="*" or ("/" in p and (v-int(p.split("/")[0]))%4==0) or (".." in p and int(p.split("..")[0])<=v<=int(p.split("..")[1])) or (p.isdigit() and int(p)==v)
+    def hit(line,d): w,y,m,x=re.fullmatch(r"(?:(\S+) )?(\S+)-(\S+?)-(\S+) \S+",line).groups(); return (not w or M.DAYS[d.weekday()] in w.split(",")) and all(any(one(p,v) for p in part.split(",")) for part,v in((y,d.year),(m,d.month),(x,d.day)))
+    base=lambda d,days,nth: d.weekday() in days and (d.day<29 and (d.day+6)//7 in nth or -1 in nth and (d+D.timedelta(7)).month!=d.month); odd=[]
+    for t in("2-tue+3","2-tue+20","4-fri+9","last-sun+5","last-sun+20","1-mon+28"):
+        m=M.moments(t); L=M.cal_lines(m["days"],"06:00",(),m["nth"],m["after"]); odd+=[(t,str(d)) for d in(D.date(2027,1,1)+D.timedelta(i) for i in range(1500)) if any(hit(x,d) for x in L)!=base(d-D.timedelta(m["after"]),m["days"],m["nth"])]
+        if M.cal_read("[Timer]\n"+M.cal_unit(L,[],M.cal_word(m["days"],m["nth"],m["after"])))!={**m,"time":"06:00"}: odd.append(t)
+    s.st=None; s.j={}; s.rc=0; s.out=str(odd); s.t("so many days after a weekday: right on every day of four years, also past the end of a month, and read back",not odd); s.t("a plain line where that is possible",M.cal_lines([1],"06:00",(),[2],3)==["Fri *-*-11..17 06:00"])
+    s.t("changed by hand is not ours",bool(deny(lambda: M.cal_read("# 2-tue+3\nOnCalendar=Fri *-*-12..18 06:00")))); s.t("nonsense is refused",not any(M.moments(x) for x in("2-tue+0","2-tue+29","tue+3","2-tue+3,3-tue","15+3"))); s.t("in words",[M.cal_text(M.moments(x)) for x in("2-tue+3","2-tue+1","1-mon+2")]==["3 dagen na de updatedag van Microsoft","1 dag na de updatedag van Microsoft","2 dagen na de eerste maandag van de maand"])
 def w_up():
     s=C("hoofd"); deb(s,101,"goed"); deb(s,102,"andere"); s.g(103,"nieuw"); s.pu("upgrade","101")
     s.t("to the next version: snapshot, upgrade, restart",s.r(101)=="ok" and "Debian 12 naar 13" in s.j["101"]["msg"] and "trixie main" in SRC(s,101) and "trixie-security" in SRC(s,101) and "bookworm" not in SRC(s,101) and G(s,101).get("reboots")==1 and len(s.calls("pct snapshot 101"))==1 and s.rc==0)
@@ -180,13 +190,13 @@ def w_wake():
 def w_plan():
     s=C("dagen"); s.g(101,"a"); M=mod(s); U=M.UNITS=M.Path(s.d+"/units") if hasattr(M,"UNITS") else None
     for t,want in(("mon,thu",["Mon,Thu *-*-* 06:00"]),("1,15,last",["*-*-01,15 06:00","*-*~01 06:00"]),("2-tue",["Tue *-*-08..14 06:00"]),("last-sun",["Sun *-*~07/1 06:00"]),("1-mon,3-mon",["Mon *-*-01..07,15..21 06:00"])):
-        m=M.moments(t); L=M.cal_lines(m["days"],"06:00",m["dates"],m["nth"]); b=M.cal_read("".join(f"OnCalendar={x}\n" for x in L)); s.out=str((m,L,b)); s.t(t,L==want and b["time"]=="06:00" and all(sorted(b[k])==sorted(m[k]) for k in m))
+        m=M.moments(t); L=M.cal_lines(m["days"],"06:00",m["dates"],m["nth"]); b=M.cal_read("".join(f"OnCalendar={x}\n" for x in L)); s.out=str((m,L,b)); s.t(t,L==want and b["time"]=="06:00" and all(b[k]==m[k] if k=="after" else sorted(b[k])==sorted(m[k]) for k in m))
     s.t("nonsense is refused",not any(M.moments(x) for x in("32","0","5-mon","1-mon,3-tue","mon,1","","maandag"))); s.t("changed by hand is not ours",all(deny(lambda x=x: M.cal_read("OnCalendar="+x)) for x in("weekly","Mon..Fri 03:00","*-01-01 03:00")))
     was=os.environ.get("TZ"); gap=lambda *a,z="Europe/Amsterdam",**k: (os.environ.update(TZ=z),time.tzset(),M.cal_gap(*a,today=(2027,1,1),**k))[2]; every=range(7)
     got=[gap(every,"02:30"),gap([6],"02:00",(),(-1,)),gap(every,"02:30",(1,28,-1)),gap([6],"02:30",(),(4,)),gap(every,"02:30",z="America/New_York")]; s.out=str(got)
     s.t("summer time: that night an hour later",got==[["Sun *-03-25,26,27,28,29,30,31 03:30"],["Sun *-03-25,26,27,28,29,30,31 03:00"],["Sun *-03-28,31 03:30"],["Sun *-03-25,26,27,28 03:30"],["Sun *-03-08,09,10,11,12,13,14 03:30"]])
     s.t("only where an hour goes missing",not any((gap(every,"03:00"),gap(every,"22:00"),gap([0,1],"02:30"),gap([6],"02:30",(),(1,)),gap(every,"02:30",(1,15)),gap(every,"02:30",z="UTC"))))
-    os.environ.pop("TZ") if was is None else os.environ.update(TZ=was); time.tzset(); t="[Timer]\n"+M.cal_unit(M.cal_lines([6],"02:30",(),(-1,)),["Sun *-03-25 03:30"]); s.t("and it still reads as what was chosen",M.cal_read(t)=={"days":[6],"time":"02:30","dates":[],"nth":[-1]})
+    os.environ.pop("TZ") if was is None else os.environ.update(TZ=was); time.tzset(); t="[Timer]\n"+M.cal_unit(M.cal_lines([6],"02:30",(),(-1,)),["Sun *-03-25 03:30"]); s.t("and it still reads as what was chosen",M.cal_read(t)=={"days":[6],"time":"02:30","dates":[],"nth":[-1],"after":0})
     s.t("in words",M.cal_text(dict(M.moments("1,15,last")))=="dag 1 en 15 van de maand en de laatste dag" and M.cal_text(M.moments("2-tue"))=="tweede dinsdag van de maand" and M.cal_text(M.moments("last-sun,1-sun"))=="eerste en laatste zondag van de maand")
 if __name__=="__main__":
     for g in sys.argv[1:] or [x for x in globals() if x.startswith("w_")]:

@@ -46,10 +46,42 @@ def h_ceph():
     s=cl("ceph",ceph=1); open(s.d+"/pve/ceph.conf","w").close(); open(s.d+"/cephziek","w").write("2"); g(s,201,"web","pve2"); rol(s,["pve2","pve1"])
     s.t("Ceph: waits for recovery, noout only during the restart",[x.split()[2] for x in s.b]==["noout=1"]*2 and not os.path.exists(s.d+"/noout") and [h["st"] for h in s.r["hosts"]]==["done"]*2)
     s=cl("cephzelf",ceph=1); open(s.d+"/pve/ceph.conf","w").close(); open(s.d+"/noout","w").close(); rol(s,["pve2"]); s.t("noout set by someone else stays",os.path.exists(s.d+"/noout") and s.h["pve2"]["st"]=="done")
+    # a pool that stops with one host less: only when someone chooses that
+    H3=["pve1","pve2","pve3"]; info={"mon":{"mons":[{"name":n} for n in H3],"quorum":[0,1,2]},"tree":{"nodes":[{"type":"host","name":n,"children":[i]} for i,n in enumerate(H3)]},"pools":[{"pool_name":"vm","size":2,"min_size":2,"crush_rule":0}],"rules":[{"rule_id":0,"steps":[{"op":"take"},{"op":"chooseleaf_firstn","type":"host"},{"op":"emit"}]}]}
+    s=cl("cephstil",ceph=1,cephinfo=info); open(s.d+"/pve/ceph.conf","w").close(); g(s,201,"web","pve2"); v=plan(s); os.makedirs(s.d+"/etc/systemd/system",exist_ok=True); s.pu("hosts","restart","pve2")
+    s.t("Ceph would stop its storage: not started, with why, what helps and how to do it anyway",s.rc==2 and "Ceph zet vm stil" in s.out and "size 3 met min_size 2" in s.out and "hosts restart pve2 --ceph-stop" in s.out and not os.path.exists(s.d+"/log/hosts-herstart.json"))
+    s.out=subprocess.run([sys.executable,PU,"hosts","restart","pve2"],env=dict(s.env(),PVU_LANG="en"),capture_output=True,text=True,timeout=60).stderr; s.t("in English too","pve2 cannot restart now: Ceph stops vm: too few copies are left. What helps: one more copy" in s.out)
+    m=los(s); D=m.Doer(); inv=[{"kind":"host","name":"pve2"}]; e=""
+    try: D.do_hostgo({"hosts":["pve2"],"vast":"uit","terug":True},"x",inv)
+    except m.Deny as x: e=str(x)
+    s.out=e; s.t("the page and the API: the same","Ceph zet vm stil" in e and m.read_roll() is None)
+    info["pools"][0]["size"]=3; s.save(); m.roll_begin(["pve2","pve3"]); info["pools"][0]["size"]=2; s.save(); m.Roll().run(); s.r=m.read_roll(); s.out=str(s.r); s.t("became so in the meantime: not restarted, nothing moved",[h["st"] for h in s.r["hosts"]]==["bad","skip"] and "Ceph zet vm stil" in s.r["hosts"][0]["msg"] and plan(s)==v and not os.path.exists(s.d+"/reboots") and not s.calls("migrate"))
+    os.remove(s.d+"/log/hosts-herstart.json"); rol(s,["pve2"],"uit",True,"x",True); s.t("chosen all the same: restarted",s.h["pve2"]["st"]=="done" and len(s.b)==1)
+    # no answer is not the same as no Ceph
+    m=los(s); N=m.Cluster(m.load_config()).local; real=N.run; N.run=lambda a,*x,**k: m.Result(255,"","weg") if "command -v ceph" in a[-1] else real(a,*x,**k); s.st=None; s.t("no answer is not the same as no Ceph","geen antwoord" in (m.ceph_state(N) or ""))
+def h_stores():
+    s=cl("opslagweg"); g(s,201,"web","pve2"); v=plan(s); m=los(s); os.makedirs(s.d+"/etc/systemd/system"); m.roll_begin(["pve2"]); real=m.Node.api
+    def api(n,path,*a,**k):
+        if path=="/nodes/pve2/storage" and m.read_roll()["hosts"][0]["st"]=="boot": raise m.Fail("geen antwoord binnen 120 seconden")
+        return real(n,path,*a,**k)
+    m.Node.api=api; m.Roll().run(); s.r=m.read_roll(); s.st=None; s.j={}; s.rc=0; s.out=str(s.r); s.t("storage cannot be read: not restarted, everything back",s.r["hosts"][0]["st"]=="bad" and "niet te lezen" in s.r["hosts"][0]["msg"] and not os.path.exists(s.d+"/reboots") and plan(s)==v)
 def h_ha():
     s=cl("ha",ha=1); os.makedirs(s.d+"/pve/ha"); open(s.d+"/pve/ha/resources.cfg","w").write("vm: 201\n\tstate started\n"); g(s,201,"web","pve2"); v=plan(s); rol(s,["pve2"])
     s.t("HA: waits until the machine has really moved",s.h["pve2"]["st"]=="done" and "aan= " in s.b[0] and plan(s)==v)
     s=cl("ha2",nodes={"pve1":{"ip":"10.0.0.1","online":1},"pve2":{"ip":"10.0.0.2","online":1}}) if 0 else None
+def h_rules():
+    s=cl("regels",ha=1,mem={"pve1":[64,8],"pve2":[64,8],"pve3":[64,30]}); os.makedirs(s.d+"/pve/ha"); W=lambda f,x: open(f"{s.d}/pve/ha/{f}.cfg","w").write(x)
+    for i,n in((201,"strikt"),(202,"wens"),(203,"thuis"),(204,"a"),(205,"b"),(206,"los")): g(s,i,n,"pve2")
+    g(s,301,"c","pve1"); W("resources","".join(f"vm: {i}\n\tgroup {x}\n\n" if x else f"vm: {i}\n\n" for i,x in((201,"s"),(202,"w"),(203,"t"),(204,""),(205,""),(301,"")))); W("groups","group: s\n\tnodes pve2,pve3\n\trestricted 1\n\ngroup: w\n\tnodes pve3:2,pve2:1\n\ngroup: t\n\tnodes pve2\n\trestricted 1\n")
+    m=los(s); s.st=None; s.j={}; s.rc=0
+    def look(): x=m.host_plans(m.Cluster(m.load_config())); x=next(y for y in x if y["name"]=="pve2"); s.out=str(x); return {y["name"]:y["node"] for y in x["moves"]},{y["name"]:y["why"] for y in x["stays"]}
+    a,b=look(); s.t("groups: strict only where it may, a wish first, and off for a while without a host",(a["strikt"],a["wens"],a["los"],b)==("pve3","pve3","pve1",{"thuis":m.HA_ONLY}))
+    s.c["mem"]["pve3"]=[64,61]; s.save(); a,b=look(); s.t("no room there: a wish goes elsewhere, strict does not",a["wens"]=="pve1" and b["strikt"]==m.NO_ROOM); s.c["mem"]["pve3"]=[64,30]; s.save()
+    os.remove(s.d+"/pve/ha/groups.cfg"); W("rules","resource-affinity: x\n\tresources vm:204,vm:301\n\taffinity negative\n\nresource-affinity: y\n\tresources vm:204,vm:205\n\taffinity positive\n\nnode-affinity: z\n\tresources vm:203\n\tnodes pve1\n\taffinity negative\n\tstrict 1\n"); a,b=look()
+    s.t("rules: apart from the one on pve1, and together, and away from a host",(a["a"],a["b"],a["thuis"],b)==("pve3","pve3","pve3",{}))
+    v=plan(s); rol(s,["pve2"]); to={int(x[1]):x[2] for y in s.calls("migrate") if "ssh" not in y and (x:=re.search(r"migrate (20\d) (pve[13])",y))}; s.out+=str(to); s.t("and the real restart does the same",s.h["pve2"]["st"]=="done" and "aan= " in s.b[0] and plan(s)==v and (to[204],to[205],to[203])==("pve3","pve3","pve3"))
+    f=s.d+"/pve/nodes/pve2/qemu-server/205.conf"; x=open(f).read(); open(f,"w").write(x.replace("snel:","local-lvm:")); a,b=look(); s.t("one of two that stay together is stuck: both off for a while, each with its own reason",b=={"a":m.HA_WITH,"b":m.LOCAL_DISK})
+    W("rules","resource-affinity: x\n\tresources vm:204,vm:301,vm:302\n\taffinity negative\n"); W("resources","vm: 204\n\nvm: 301\n\nvm: 302\n"); g(s,302,"d","pve3"); a,b=look(); s.t("nowhere apart: off for a while",b["a"]==m.HA_APART)
 def h_choice():
     s=cl("blijf"); g(s,201,"web","pve2"); g(s,102,"dns","pve2","lxc"); rol(s,["pve2"],"uit",False); s.t("do not move back: stays where it is",plan(s)["201"]!="pve2" and plan(s)["102"]!="pve2" and st(s,201)==st(s,102)=="running" and s.h["pve2"]["st"]=="done")
     s=cl("skip",unitstuk={"pve3":["smartd.service"]}); g(s,201,"web","pve2"); g(s,203,"vast","pve2",op="local-lvm"); g(s,301,"db","pve3"); v=plan(s); rol(s,["pve2","pve3"],"skip"); s.t("skip a host with something stuck, the next one goes",s.h["pve2"]["st"]=="skip" and s.h["pve3"]["st"]=="done" and plan(s)==v and not s.calls("migrate 201") and "smartd.service" in s.h["pve3"]["notes"][0])
@@ -58,7 +90,9 @@ def h_choice():
         try: f(); return ""
         except (m.Usage,m.Fail,m.Deny) as e: return str(e)
     s.t("cannot start twice","al herstart" in deny(lambda: m.roll_begin(["pve2"]))); u=open(s.d+"/etc/systemd/system/nightshift-hosts.service").read(); s.t("service goes on after a restart","WantedBy=multi-user.target" in u and " _hosts" in u and any("enable --quiet nightshift-hosts" in x for x in s.calls("systemctl")))
-    bad=m.Roll().run(); d=m.read_roll(); s.t("stopped: nothing starts",bad is None and all(h["st"]=="skip" for h in d["hosts"]) and not os.path.exists(s.d+"/reboots"))
+    L=s.d+"/pve/pve-update.lock/owner"; stop=m.roll_stopped; m.roll_stopped=lambda: (open(L,"w").write('{"node":"pve2","pid":1,"run":"20260101-010101"}'),stop())[1]       # somebody released the lock and began a run in the meantime
+    bad=m.Roll().run(); m.roll_stopped=stop; d=m.read_roll(); s.t("the lock of somebody else stays",os.path.exists(L) and "20260101" in open(L).read()); os.path.exists(L) and (os.remove(L),os.rmdir(os.path.dirname(L)))
+    s.t("stopped: nothing starts",bad is None and all(h["st"]=="skip" for h in d["hosts"]) and not os.path.exists(s.d+"/reboots"))
     s.t("unknown host refused","onbekende host" in deny(lambda: m.roll_begin(["pve9"]))); s.members(); d=json.load(open(s.d+"/pve/.members")); d["nodelist"]["pve3"]["online"]=0; json.dump(d,open(s.d+"/pve/.members","w")); s.t("host offline: do not start","pve3 is niet bereikbaar" in deny(lambda: m.roll_begin(["pve2"])))
     s.members(q=0); s.t("no quorum: do not start","quorum" in deny(lambda: m.roll_begin(["pve2"])))
     inv=[{"kind":"host","name":"pve2"}]; D=m.Doer(); s.t("only fixed choices",all("ongeldig" in deny(lambda q=q: D.do_hostgo(q,"x",inv)) for q in({"hosts":[],"vast":"uit","terug":True},{"hosts":["pve3"],"vast":"uit","terug":True},{"hosts":["pve2"],"vast":"hard","terug":True},{"hosts":["pve2"],"vast":"uit","terug":1})) and all(m.role_for(o,{})==3 for o in("hostplan","hostgo","hoststop")))
@@ -78,6 +112,21 @@ def h_plan():
     try: r.ready({"name":"pve2"}); e=""
     except m.Fail as x: e=str(x)
     s.t("two hosts with HA: refused","quorum" in e)
+def h_down():
+    s=cl("uitval",mem={"pve1":[32,20],"pve2":[64,8],"pve3":[32,24]}); os.makedirs(s.d+"/pve/ha")
+    g(s,201,"web","pve2"); g(s,202,"nas","pve2",op="local-lvm",extra="onboot: 1\n"); g(s,203,"gpu","pve2",extra="cpu: host\n"); g(s,204,"vast","pve2"); g(s,102,"los","pve2","lxc"); g(s,205,"dood","pve2",status="stopped"); g(s,301,"db","pve3")
+    open(s.d+"/pve/ha/resources.cfg","w").write("vm: 201\n\tstate started\n\nvm: 202\n\tstate started\n\nvm: 203\n\nvm: 204\n\tgroup thuis\n\nvm: 301\n\tstate disabled\n"); open(s.d+"/pve/ha/groups.cfg","w").write("group: thuis\n\tnodes pve2:2\n\trestricted 1\n")
+    m=los(s); v=plan(s); look=lambda n="pve2": next(x for x in m.host_plans(m.Cluster(m.load_config())) if x["name"]==n); x=look(); s.st=None; s.j={}; s.rc=0; s.out=str(x); down={y["name"]:(y["why"],y["back"]) for y in x["crash"]["down"]}
+    s.t("planned: every machine with where it goes",{y["name"] for y in x["moves"]}=={"web","gpu","los"} and all(y["node"] in("pve1","pve3") for y in x["moves"]) and {y["name"]:y["why"] for y in x["stays"]}=={"nas":m.LOCAL_DISK,"vast":m.HA_ONLY})
+    s.t("sudden: only HA with shared storage starts elsewhere",[y["name"] for y in x["crash"]["go"]]==["gpu","web"] or [y["name"] for y in x["crash"]["go"]]==["web","gpu"]); s.t("the rest is down, with why and whether it comes back by itself",down=={"nas":(m.LOCAL_DISK,True),"vast":(m.HA_ONLY,True),"los":(m.NO_HA,False)})
+    s.t("out of HA is not HA",{y["name"]:y["why"] for y in look("pve3")["crash"]["down"]}=={"db":m.NO_HA}); s.t("three hosts keep their quorum, without Ceph nothing about it",x["votes"] is True and x["ceph"] is None and not x["fence"])
+    os.remove(s.d+"/pve/ha/groups.cfg"); open(s.d+"/pve/ha/rules.cfg","w").write("node-affinity: a\n\tresources vm:201,vm:204\n\tnodes pve2\n\tstrict 1\n\nnode-affinity: b\n\tresources vm:203\n\tnodes pve2\n"); s.t("the rules of a newer Proxmox",{y["name"] for y in look()["crash"]["go"]}=={"gpu"})
+    s.pu("hosts","down","pve2"); s.t("the same in the command, one host",s.rc==0 and "nas: "+m.LOCAL_DISK in s.out and "Plotselinge uitval" in s.out and "gpu" in s.out and "db" not in s.out); s.pu("hosts","down","pve9"); s.t("unknown host is refused",s.rc==2 and "pve9" in s.out)
+    s.t("only looked",plan(s)==v and not s.calls("migrate") and not os.path.exists(s.d+"/reboots") and not [y for y in s.calls("pvesh") if " create " in y or " set " in y])
+    s.c["nodes"].pop("pve3"); s.save(); s.members(); shutil.rmtree(s.d+"/pve/nodes/pve3"); x=look(); s.out=str(x); s.t("two hosts: no quorum, so HA starts nothing either",x["votes"] is False and x["fence"] and not x["crash"]["go"] and "gpu" in [y["name"] for y in x["crash"]["down"] if y["why"]==m.NO_VOTES])
+    H3=["pve1","pve2","pve3"]; info={"mon":{"mons":[{"name":n} for n in H3],"quorum":[0,1,2]},"tree":{"nodes":[{"type":"host","name":n,"children":[i]} for i,n in enumerate(H3)]},"pools":[{"pool_name":"vm","size":3,"min_size":2,"crush_rule":0}],"rules":[{"rule_id":0,"steps":[{"op":"take"},{"op":"chooseleaf_firstn","type":"host"},{"op":"emit"}]}]}
+    s=cl("cephweg",ceph=1,cephinfo=info); open(s.d+"/pve/ceph.conf","w").close(); m=los(s); C=lambda: (s.save(),m.Ceph(m.Cluster(m.load_config()).local).without("pve2"))[1]; a=[C()]; info["pools"][0]["min_size"]=3; a.append(C()); info["pools"][0]["min_size"]=2; info["mon"]["quorum"]=[0,1]; a.append(C()); info["mon"]["quorum"]=[0,1,2]; info["rules"][0]["steps"][1]["type"]="osd"; a.append(C()); s.c.pop("cephinfo"); a.append(C()); s.st=None; s.j={}; s.rc=0; s.out=str(a)
+    s.t("Ceph: fine, too few copies, no majority of monitors, not certain, no answer",[x[0] for x in a]==["ok","bad","bad","unsure","unsure"] and "vm" in a[1][1] and "monitors" in a[2][1])
 PASS="= CHECKING VERSION INFORMATION FOR PVE PACKAGES =\n\nChecking for package updates..\n\x1b[32mPASS: all packages up-to-date\n\x1b[0m\nINFO: Checking running kernel version..\n"
 def SOM(w,f): return f"\n= SUMMARY =\n\nTOTAL:    30\nPASSED:   20\nSKIPPED:  3\n\x1b[33mWARNINGS: {w}\n\x1b[0m\x1b[1;31mFAILURES: {f}\n\x1b[0m\n\x1b[31mATTENTION: Please check the output for detailed information!\n\x1b[0m\n"
 def h_ready():

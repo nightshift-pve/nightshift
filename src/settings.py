@@ -52,7 +52,7 @@ SETTINGS = {
     "notify": "mail:adres,adres of ntfy:URL of webhook:URL",
     "notify_when": "run, problems (ook na check), of all",
     "mail": "versturen, zie: help mail",
-    "pause": "rust: planning doet dan alleen controles",
+    "pause": "pauze: er begint dan niets vanzelf",
     "external": "machines buiten Proxmox, via SSH",
     "external_backup": "hoe oud jouw backup daarvan mag zijn, of off",
     "ssh": "SSH-adres voor Linux-VM's zonder guest agent",
@@ -120,7 +120,7 @@ DEFAULTS = {
     "notify": "",                 # mail:address, ntfy:https://... or webhook:https://...
     "notify_when": "run",         # run | problems | all
     "mail": {},                   # how mail goes out, see MAIL
-    "pause": "",                  # 2026-12-24..2027-01-02: the schedule then only checks
+    "pause": "",                  # 2026-12-24..2027-01-02 with a reason behind it if you like, more with ; in between: nothing but checks starts by itself. See rest.py
     "external": {},               # machines that are not in Proxmox: web1 = "root@10.0.0.9", with a port and tags if you like
     "external_backup": "7d",      # only updated when you confirmed a backup no older than this, see external.py; "off" = without asking
     "ssh": {},                    # VMs without a guest agent: "120" = "root@10.0.0.5"

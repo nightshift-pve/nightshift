@@ -199,8 +199,11 @@ class Runs:
 def running(st):
     if st["done"] or not st["pid"] or not pid_alive(st["pid"]):
         return False
-    try:        # after a reboot another program may have this number
-        return bool(re.search(OURS.encode(), Path(f"/proc/{st['pid']}/cmdline").read_bytes()))
+    try:        # after a reboot another program may have this number, and so may another nightshift
+        if st.get("born") and born_here(st["pid"]) not in ("", st["born"]):
+            return False
+        cmd = Path(f"/proc/{st['pid']}/cmdline").read_bytes()
+        return st.get("run", "").encode() in cmd and bool(re.search(OURS.encode(), cmd))
     except OSError:
         return not Path("/proc/self").exists()
 
@@ -847,7 +850,7 @@ def calm_config():
 def lock_held(me):
     """Who is busy according to the lock, except when that was a broken-off run on this node."""
     own = ClusterLock.owner()
-    if own and own.get("node") == me and not running({"done": False, "pid": own.get("pid")}):
+    if own and own.get("node") == me and not running({"done": False, "pid": own.get("pid"), "born": own.get("born")}):
         return None
     return own
 
@@ -856,6 +859,10 @@ class Deny(Exception):
     def __init__(self, text, code=403):
         super().__init__(text)
         self.code = code
+
+
+class Changed(Deny):
+    """Somebody else changed the same thing first: the page then shows what is there now."""
 
 
 def pve_call(method, path, data=None):
@@ -1238,6 +1245,7 @@ class Gate:
                 ["reboot"] if cfg["reboot"] == "if-needed" else [])
             out["round"] = round_brief(cfg)
             out["cfg"]["fresh"], out["pause"] = duration(cfg["backup_max_age"]), cfg["pause"]
+            out["rest"] = rest_view(cfg)
         except Usage as e:
             out["wrong"] = str(e) if role == 3 else HUSH
         out["roll"] = show_roll()
@@ -1474,7 +1482,7 @@ class Gate:
 
     # Names and data of the user: those must never go through the translation
     RAW = ("pw", "people", "name", "names", "key", "id", "user", "by", "node", "nodes", "cluster", "tags", "os", "kind", "host", "argv", "spec", "ip", "url", "secret", "sign", "only", "from", "hook", "routes", "group", "groups", "session",
-           "realm", "as", "own", "backups", "snaps", "run", "file", "version", "on", "draft", "values", "defaults", "state", "s", "mode", "act", "docker", "agents", "stats", "late", "reboot", "pk", "ready", "done", "st", "kort", "vast", "off", "raw")
+           "realm", "as", "own", "backups", "snaps", "run", "file", "version", "on", "draft", "values", "defaults", "state", "s", "mode", "act", "docker", "agents", "stats", "late", "reboot", "pk", "ready", "done", "st", "kort", "vast", "off", "raw", "pause", "rest")
 
     def answer(self, q):
         if isinstance(q, dict) and q.get("op") == "api":        # has fixed words of its own, so not through the translation
@@ -1528,8 +1536,42 @@ def plan_files(n, own=NEW):
     return name, base / f"{name}.service", base / f"{name}.timer"
 
 
-def cal_lines(days, at, dates=(), nth=()):
-    """What systemd has to know. dates: days of the month, -1 is the last one. nth: only the first, second... of those weekdays in a month, -1 is the last."""
+def cal_later(nth, after):
+    """[(years, months, first day, last day)] in which the nth weekday of a month falls, a number of days later. Seven days each time, so
+    the weekday itself picks the right one. Past the 28th it runs into the next month, and that differs per month and in a leap year."""
+    out, more = [], {}
+    for n in sorted(nth):
+        if 0 < n and 7 * n + after <= 28:
+            out.append(("*", "*", 7 * n - 6 + after, 7 * n + after))
+            continue
+        if n < 0 and after > 6:         # counted from the last day of the month, so always the same days of the next one
+            out.append(("*", "*", after - 6, after))
+            continue
+        for m, leap in [(m, False) for m in range(1, 13)] + [(2, True)]:
+            size = 29 if leap else calendar.mdays[m]
+            a = (size - 6 if n < 0 else 7 * n - 6) + after
+            years = "*" if m != 2 else "2000/4" if leap else "2001/4,2002/4,2003/4"
+            for month, x, y in ((m, a, min(a + 6, size)), (m % 12 + 1, max(a - size, 1), a + 6 - size)):
+                if x <= y:
+                    more.setdefault((years, x, y), []).append(month)
+    return out + [(years, ",".join(f"{m:02d}" for m in sorted(got)), x, y) for (years, x, y), got in more.items()]
+
+
+def cal_shift(days, after):
+    return sorted({(d + after) % 7 for d in days})
+
+
+def cal_word(days, nth, after):
+    """The same in the notation of the command line: 2-tue+3."""
+    return ",".join(f"{'last' if n < 0 else n}-{DAYS[d].lower()}+{after}" for n in sorted(nth) for d in sorted(days))
+
+
+def cal_lines(days, at, dates=(), nth=(), after=0):
+    """What systemd has to know. dates: days of the month, -1 is the last one. nth: only the first, second... of those weekdays in a month, -1 is the last.
+    after: so many days after that weekday."""
+    if after:
+        week = "" if len(set(days)) == 7 else ",".join(DAYS[d] for d in cal_shift(days, after)) + " "
+        return [f"{week}{years}-{months}-{x:02d}{f'..{y:02d}' if y > x else ''} {at}" for years, months, x, y in cal_later(nth, after)]
     if dates:
         some = ",".join(f"{d:02d}" for d in sorted(dates) if d > 0)
         return [f"*-*-{some} {at}"] * bool(some) + [f"*-*~01 {at}"] * (-1 in dates)
@@ -1540,7 +1582,7 @@ def cal_lines(days, at, dates=(), nth=()):
     return [f"{week}*-*-* {at}" if week else at]
 
 
-def cal_gap(days, at, dates=(), nth=(), today=None):
+def cal_gap(days, at, dates=(), nth=(), after=0, today=None):
     """Where the clock moves forward one hour does not exist, and systemd then skips that whole day: [the line that starts it an hour later that day]."""
     h, m = map(int, at.split(":"))
     y, mon, day = today or time.localtime()[:3]
@@ -1551,25 +1593,36 @@ def cal_gap(days, at, dates=(), nth=(), today=None):
         size = calendar.monthrange(d.tm_year, d.tm_mon)[1]
         week = lambda x: set(range(size - 6, size + 1)) if x < 0 else set(range(7 * x - 6, 7 * x + 1))
         that = week(-1 if d.tm_mday > size - 7 else (d.tm_mday + 6) // 7)       # the clock changes on the last Sunday of a month, or on the second: the same every year
+        new = f"{(h + 1) % 24:02d}:{m:02d}"
+        if after:
+            if d.tm_wday not in cal_shift(days, after):
+                return []
+            hits = ((years, sorted(that & set(range(x, y + 1)))) for years, months, x, y in cal_later(nth, after) if months == "*" or f"{d.tm_mon:02d}" in months.split(","))
+            return [f"{DAYS[d.tm_wday]} {years}-{d.tm_mon:02d}-{','.join(f'{x:02d}' for x in some)} {new}" for years, some in hits if some]
         if dates:
             that &= {size if x < 0 else x for x in dates}
         elif d.tm_wday not in days:
             return []
         elif nth:
             that &= set().union(*map(week, nth))
-        return [f"{DAYS[d.tm_wday]} *-{d.tm_mon:02d}-{','.join(f'{x:02d}' for x in sorted(that))} {(h + 1) % 24:02d}:{m:02d}"] * bool(that)
+        return [f"{DAYS[d.tm_wday]} *-{d.tm_mon:02d}-{','.join(f'{x:02d}' for x in sorted(that))} {new}"] * bool(that)
     return []
 
 
-def cal_unit(lines, gap):
+def cal_unit(lines, gap, word=""):
     """The lines of a timer. The one for summer time has a space, so nobody takes it for a moment that somebody chose."""
-    return "".join(f"OnCalendar={x}\n" for x in lines) + "".join(f"# the night the clock moves forward\nOnCalendar = {x}\n" for x in gap)
+    return (f"# {word}\n" if word else "") + "".join(f"OnCalendar={x}\n" for x in lines) + "".join(f"# the night the clock moves forward\nOnCalendar = {x}\n" for x in gap)
 
 
 def cal_read(text):
-    """The same the other way around: {days, time, dates, nth}. An error if someone wrote something else there."""
-    out = {"days": list(range(7)), "time": "", "dates": [], "nth": []}
+    """The same the other way around: {days, time, dates, nth, after}. An error if someone wrote something else there."""
+    out = {"days": list(range(7)), "time": "", "dates": [], "nth": [], "after": 0}
     lines = re.findall(r"^OnCalendar=(.*)$", text, re.M)
+    if lines and (word := re.search(r"^# (\S+\+\d+)$", text, re.M)):      # the lines alone do not tell this any more, but they have to match
+        out = {**(moments(word[1]) or out), "time": lines[0][-5:]}
+        if lines != cal_lines(out["days"], out["time"], (), out["nth"], out["after"]):
+            raise ValueError(text)
+        return out
     for line in lines:
         week, days, at = re.fullmatch(r"(?:([A-Za-z,]+) )?(?:(\S+) )?(\d\d:\d\d)", line).groups()
         out["time"] = at
@@ -1594,6 +1647,9 @@ def cal_text(p):
     if p.get("dates"):
         some = [str(d) for d in sorted(p["dates"]) if d > 0]
         return (f"dag {join_names(some)} van de maand" if some else "") + (" en de laatste dag" if some and -1 in p["dates"] else "de laatste dag van de maand" if -1 in p["dates"] else "")
+    if p.get("after"):
+        first = "de updatedag van Microsoft" if (p["days"], p["nth"]) == ([1], [2]) else f"de {cal_text({**p, 'after': 0})}"
+        return f"{p['after']} {'dag' if p['after'] == 1 else 'dagen'} na {first}"
     days = "elke dag" if len(set(p["days"])) == 7 else ", ".join(DAGEN_VOL[d] for d in sorted(set(p["days"])))
     return f"{join_names([NTH[n] for n in sorted(p['nth'], key=lambda n: n % 9)])} {days} van de maand" if p.get("nth") else days
 
@@ -1602,7 +1658,7 @@ NTH = {1: "eerste", 2: "tweede", 3: "derde", 4: "vierde", -1: "laatste"}
 
 
 def read_plans(own=NEW):
-    """[{id, on, days, time, dates, nth, argv, spec}]; spec is None if the schedule cannot be expressed in choices."""
+    """[{id, on, days, time, dates, nth, after, argv, spec}]; spec is None if the schedule cannot be expressed in choices."""
     out = []
     for tim in (ETC / "systemd/system").glob(f"{own}*.timer"):
         m = re.fullmatch(own + r"(?:-plan-(\d{1,3}))?", tim.stem)
@@ -1632,12 +1688,12 @@ def odd_timers(own=NEW):
     return out
 
 
-def write_plan(n, days, at, argv, on=True, dates=(), nth=()):
+def write_plan(n, days, at, argv, on=True, dates=(), nth=(), after=0):
     PLAN_OFF.unlink(missing_ok=True)
     name, svc, tim = plan_files(n)
     me = safe_script(public=False)
     args = " ".join(shlex.quote(x).replace("%", "%%").replace("$", "$$") for x in argv)
-    when_ = cal_unit(cal_lines(days, at, dates, nth), cal_gap(days, at, dates, nth))
+    when_ = cal_unit(cal_lines(days, at, dates, nth, after), cal_gap(days, at, dates, nth, after), cal_word(days, nth, after) if after else "")
     svc.write_text("[Unit]\nDescription=nightshift\nWants=network-online.target\nAfter=network-online.target pve-guests.service\n\n"
                    f"[Service]\nType=oneshot\nExecStart={sys.executable} -I {me} {args}\n")
     tim.write_text(f"[Unit]\nDescription=nightshift\n\n[Timer]\n{when_}\n[Install]\nWantedBy=timers.target\n")
@@ -1665,17 +1721,17 @@ def no_plans():
 
 
 def moments(text):
-    """mon,thu: every week. 1,15,last: days of the month. 2-tue or last-sun: which one of the month."""
+    """mon,thu: every week. 1,15,last: days of the month. 2-tue or last-sun: which one of the month. 2-tue+3: three days after that."""
     parts, week = text.lower().split(","), {d.lower(): i for i, d in enumerate(DAYS)}
     if all(x in week for x in parts):
-        return {"days": sorted({week[x] for x in parts}), "dates": [], "nth": []}
+        return {"days": sorted({week[x] for x in parts}), "dates": [], "nth": [], "after": 0}
     if all(x == "last" or x.isdigit() and 1 <= int(x) <= 31 for x in parts):
-        return {"days": list(range(7)), "dates": sorted({-1 if x == "last" else int(x) for x in parts}), "nth": []}
-    got = [re.fullmatch(r"([1-4]|last)-([a-z]{3})", x) for x in parts]
-    if all(m and m[2] in week for m in got):
+        return {"days": list(range(7)), "dates": sorted({-1 if x == "last" else int(x) for x in parts}), "nth": [], "after": 0}
+    got = [re.fullmatch(r"([1-4]|last)-([a-z]{3})(?:\+([1-9]|1\d|2[0-8]))?", x) for x in parts]
+    if all(m and m[2] in week and m[3] == got[0][3] for m in got):
         days, nth = {week[m[2]] for m in got}, {-1 if m[1] == "last" else int(m[1]) for m in got}
         if len(got) == len(days) * len(nth):        # 1-mon,3-tue would become four moments
-            return {"days": sorted(days), "dates": [], "nth": sorted(nth)}
+            return {"days": sorted(days), "dates": [], "nth": sorted(nth), "after": int(got[0][3] or 0)}
     return None
 
 
@@ -1686,6 +1742,8 @@ def cmd_timer(argv):
             print(f"  eigen aanpassing in {plan_files(n)[2]}, die blijft zoals hij is")
         if not plans and not odd:
             print("Geen planning ingesteld. Instellen: nightshift timer 06:00 run all")
+        if now := paused(load_config()):
+            print(rest_line(now))
         for p in plans:
             days = T(cal_text(p)) if p["dates"] or p["nth"] or len(p["days"]) == 7 else " ".join(T(DAGEN[d]) for d in p["days"])
             print(f"  {p['time']}  {days:<21} {'' if p['on'] else T('(uit)') + ' '}nightshift {shlex.join(p['argv'])}")
@@ -1697,29 +1755,23 @@ def cmd_timer(argv):
         n = len(plans) + len(odd)
         print("Planning uitgezet." if n < 2 else f"Planning uitgezet, {n} schema's verwijderd.")
         return 0
-    at, argv, moment = argv[0], argv[1:], {"days": list(range(7)), "dates": [], "nth": []}
+    at, argv, moment = argv[0], argv[1:], {"days": list(range(7)), "dates": [], "nth": [], "after": 0}
     if argv and argv[0] not in ("run", "check", "reboot"):
         moment = moments(argv.pop(0))
     if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", at) or len(argv) < 2 or argv[0] not in ("run", "check", "reboot") or not moment:
-        raise Usage("gebruik: nightshift timer 06:00 run all, of met dagen ertussen: mon,thu of 1,15,last of 2-tue")
+        raise Usage("gebruik: nightshift timer 06:00 run all, of met dagen ertussen: mon,thu of 1,15,last of 2-tue of 2-tue+3")
     argv = [at, *argv]
     cmd_run(argv[1], argv[2:], proof=True)        # report a mistake now, not tonight
     # The same command gets a new time, another one is added: so the daily check stays
     same = next((p["id"] for p in plans if p["argv"] == argv[1:]), None)
     used = {p["id"] for p in plans} | set(odd)
-    write_plan(same if same is not None else next(i for i in range(1000) if i not in used), moment["days"], at, argv[1:], True, moment["dates"], moment["nth"])
+    write_plan(same if same is not None else next(i for i in range(1000) if i not in used), moment["days"], at, argv[1:], True, moment["dates"], moment["nth"], moment["after"])
     print(f"Ingesteld: {cal_text(moment)} om {at} 'nightshift {' '.join(argv[1:])}' vanaf deze node.")
     return 0
 
 
 DAGEN = ("ma", "di", "wo", "do", "vr", "za", "zo")
 DAGEN_VOL = ("maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag")
-
-
-def paused(cfg):
-    """Is today in the rest period?"""
-    a, _, b = cfg["pause"].partition("..")
-    return bool(a) and a <= time.strftime("%Y-%m-%d") <= b
 
 
 # ------------------------------------------------------------------ tasks from the web interface
@@ -1863,7 +1915,7 @@ def spec_label(spec, inv):
 
 
 # Who may do what: 1 view, 2 operate, 3 manage. What is not listed here nobody may do.
-NEEDS = {"agentplan": 3, "hostplan": 3, "hostready": 3, "hostgo": 3, "hoststop": 3, "start": 2, "stop": 2, "queue": 2, "task": 2, "rollback": 3, "cleanup": 3, "configset": 3, "plan": 3, "plandel": 3,
+NEEDS = {"agentplan": 3, "hostplan": 3, "hostready": 3, "hostgo": 3, "hoststop": 3, "start": 2, "stop": 2, "queue": 2, "task": 2, "rollback": 3, "cleanup": 3, "configset": 3, "plan": 3, "plandel": 3, "pause": 3,
          "tag": 3, "pair": 3, "release": 3, "waves": 3, "roundact": 3, "checkmkset": 3, "notifytest": 3, "mailset": 3, "mailseen": 2, "upload": 3, "newer": 3, "renew": 3, "power": 2, "extbackup": 2, "apiset": 3}
 
 
@@ -1995,6 +2047,14 @@ def touches_commands(new, old):
         return {m: x for m, v in d.items() if isinstance(v, dict) and (x := {k: v[k] for k in ("before", "after") if k in v})}
     return any(k in new and (new[k] or "") != (old.get(k) or "") for k in ("before", "after")) or (
         "machines" in new and own(new["machines"]) != own(old.get("machines")))
+
+
+def settled(k, v):
+    """A setting as it works, so that two ways to write the same are the same. The page never gets to see a value of the wrong type, so here that is none either."""
+    v = v if type(v) is type(DEFAULTS[k]) else DEFAULTS[k]
+    if k == "machines":
+        return {m: d for m, d in v.items() if d != {}}
+    return {**{"round": ROUND, "mail": MAIL, "checkmk": CMK}[k], **v} if k in ("round", "mail", "checkmk") else v
 
 
 EXT_TAGS = threading.Lock()
@@ -2290,11 +2350,11 @@ class Doer:
 
     def do_hostgo(self, q, user, inv):
         names, all_ = q.get("hosts"), {g["name"] for g in inv if g["kind"] == "host"}
-        if not isinstance(names, list) or not names or not all(isinstance(n, str) and n in all_ for n in names) or q.get("vast") not in ("uit", "skip") or type(q.get("terug")) is not bool:
+        if not isinstance(names, list) or not names or not all(isinstance(n, str) and n in all_ for n in names) or q.get("vast") not in ("uit", "skip") or type(q.get("terug")) is not bool or type(q.get("ceph", False)) is not bool:
             raise Deny("ongeldige opdracht", 400)
         with self.lock:
             try:
-                names = roll_begin(names, q["vast"], q["terug"], user)
+                names = roll_begin(names, q["vast"], q["terug"], user, q.get("ceph", False))
             except (Usage, Busy) as e:
                 raise Deny(str(e), 409) from None
         return {"audit": f"hosts herstarten: {', '.join(names)}"}
@@ -2378,6 +2438,7 @@ class Doer:
         if not isinstance(values, dict) or not values or set(values) - set(DEFAULTS):
             raise Deny("onbekende instelling", 400)
         values = one_test_days(values)
+        seen = q.get("was") if isinstance(q.get("was"), dict) else {}       # what somebody was looking at when changing this
         if q.get("scope") != "node" and {"round", "test_days"} & set(values) and not home_node() and "test_days" in (self.stored(path).get("round") or {}):
             was = one_test_days(self.stored(path))      # was still with the patch round, moves now
             values = {"round": was["round"], "test_days": was["test_days"], **values}
@@ -2403,6 +2464,9 @@ class Doer:
             except FileNotFoundError:
                 old = T("# Instellingen van nightshift. Ook aan te passen in de webinterface.\n")
             try:
+                now = one_test_days(toml(old))
+                if any(k in seen and settled(k, now.get(k)) not in (settled(k, seen[k]), settled(k, values[k])) for k in values):
+                    raise Changed("deze instelling is ondertussen ergens anders veranderd, kijk nog eens en bewaar opnieuw", 409)
                 new = toml_edit(old, values)
                 if q.get("scope") != "node":    # also good for nodes without settings of their own
                     load_config({path: new, config_files()[1]: ""})
@@ -2433,9 +2497,11 @@ class Doer:
             raise Deny("kies minstens één dag", 400)
         if not isinstance(at, str) or not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", at):
             raise Deny("vul een tijd in", 400)
-        dates, nth = q.get("dates") or [], q.get("nth") or []
+        dates, nth, after = q.get("dates") or [], q.get("nth") or [], q.get("after") or 0
         if any(not isinstance(x, list) or any(type(d) is not int or d not in ok for d in x) for x, ok in ((dates, {-1, *range(1, 32)}), (nth, {-1, 1, 2, 3, 4}))) or dates and nth:
             raise Deny("kies minstens één dag", 400)
+        if type(after) is not int or not 0 <= after <= 28 or after and not nth:
+            raise Deny("kies 1 tot en met 28 dagen erna", 400)
         dates, nth = sorted(set(dates)), sorted(set(nth))
         days = list(range(7)) if dates else days
         with self.lock:
@@ -2453,8 +2519,20 @@ class Doer:
                 n = next((i for i in range(1, 100) if i not in plans and not plan_files(i)[2].exists()), None)
                 if n is None:
                     raise Deny("er zijn al te veel schema's", 400)
-            write_plan(n, days, at, argv, on, dates, nth)
-        return {"audit": f"planning {'bewaard' if on else 'uitgezet'}: {cal_text({'days': days, 'dates': dates, 'nth': nth})} · {at} · {label}"}
+            write_plan(n, days, at, argv, on, dates, nth, after)
+        return {"audit": f"planning {'bewaard' if on else 'uitgezet'}: {cal_text({'days': days, 'dates': dates, 'nth': nth, 'after': after})} · {at} · {label}"}
+
+    def do_pause(self, q, user, inv):
+        until, why = q.get("until") or "", q.get("why") or ""
+        if q.get("do") not in ("pause", "resume") or not isinstance(until, str) or not isinstance(why, str):
+            raise Deny("ongeldige keuze", 400)
+        with self.lock, EXT_TAGS:
+            try:
+                return {"audit": rest_set(q["do"] == "pause", until, why)}
+            except BadConfig:
+                raise
+            except Usage as e:
+                raise Deny(str(e), 409) from None
 
     def do_plandel(self, q, user, inv):
         p = next((p for p in read_plans() if type(q.get("id")) is int and p["id"] == q["id"]), None)
@@ -2621,7 +2699,7 @@ class Doer:
         if not isinstance(d, dict) or key is not None and (not isinstance(key, str) or len(key) > 500 or re.search(r"[\x00-\x1f\x7f]", key)):
             raise Deny("ongeldige opdracht", 400)
         d = {k: v for k, v in d.items() if k not in MAIL or v != MAIL[k]}
-        self.do_configset({"scope": "cluster", "values": {"mail": d or None}}, user, inv)
+        self.do_configset({"scope": "cluster", "values": {"mail": d or None}, "was": q.get("was")}, user, inv)
         if key is not None or d.get("via") != "server" or not d.get("user"):
             save_mail_key(key)
         return {"audit": "instellingen voor mail aangepast"}
@@ -2640,7 +2718,7 @@ class Doer:
                 api_check(user, op, q, inv)
             return {"code": 200, **getattr(self, f"do_{op}")(q, user, inv)}
         except Deny as e:
-            return {"code": e.code, "error": str(e)}
+            return {"code": e.code, "error": str(e), **({"changed": True} if isinstance(e, Changed) else {})}
         except BadConfig:
             return {"code": 409, "error": HUSH}
         except Usage as e:
@@ -3393,7 +3471,7 @@ def install_rest(a, argv, row, moved):
     row("Commando", "nightshift" + (T(", of korter: update") if short_ours() else ", want 'update' is al iets anders"))
     plans, odd, other = read_plans(), odd_timers(), home_node(claim=True)
     for p in plans:
-        write_plan(p["id"], p["days"], a.time if a.time and p["id"] == 0 else p["time"], p["argv"], p["on"], p["dates"], p["nth"])
+        write_plan(p["id"], p["days"], a.time if a.time and p["id"] == 0 else p["time"], p["argv"], p["on"], p["dates"], p["nth"], p["after"])
     if odd and not a.time:
         row("Planning", f"eigen aanpassing in {plan_files(odd[0])[2].name}, die blijft staan")
     elif other and not plans and not a.time:
@@ -3504,7 +3582,7 @@ class Takeover:
         for p in read_plans(OLD):
             if p["id"] not in have:
                 self.undo.append(lambda n=p["id"]: drop_plan(n))
-                write_plan(p["id"], p["days"], p["time"], p["argv"], p["on"], p["dates"], p["nth"])
+                write_plan(p["id"], p["days"], p["time"], p["argv"], p["on"], p["dates"], p["nth"], p["after"])
         for n in odd_timers(OLD):       # changed by hand: taken along literally, only the name changes
             if n in have:
                 continue

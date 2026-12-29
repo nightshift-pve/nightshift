@@ -160,9 +160,12 @@ def cmd_run(mode, argv, proof=False):
     if proof:
         Cluster(cfg).select([*a.targets, *also], [x for part in a.no for x in part.split(",") if x])
         return 0
-    if (by == "planning" or is_api(by)) and mode != "check" and paused(cfg):
-        print(f"Rustperiode {cfg['pause']}: er is niets gedaan.")
+    now = mode != "check" and paused(cfg)
+    if now and (by == "planning" or is_api(by)):
+        print(Said(T(f"Rustperiode {now[0]}..{now[1]}: er is niets gedaan.") + (f" {T('Reden')}: {now[2]}" if now[2] else "")))
         return 0
+    if now:
+        print(Said(f"{rest_line(now)} {T('Dit is met de hand gestart en gaat gewoon door.')}"))
     no = [x for part in a.no for x in part.split(",") if x]
     cluster = Cluster(cfg)
     if by == "planning":

@@ -14,12 +14,12 @@ def missing(miss, since):
 def pair_trouble(rows, inv, keys):
     """For the window before a run, from what is already known: [{name, key, by, why}], where 'by' is the other one that is not well."""
     known, info = small_file(PULSE_FILE), {g["key"]: g for g in inv}
-    down = {g["name"] for g in inv if g["kind"] == "host" and not g["online"]}
+    down, ha = {g["name"] for g in inv if g["kind"] == "host" and not g["online"]}, ha_guests()
     def why(r):
         if r["node"] in down:
             return f"staat op {r['node']}, en die is offline"
         if r["t"] == "staat uit":
-            return "staat uit" if info[r["key"]].get("onboot") else ""
+            return "staat uit" if info[r["key"]].get("onboot") or r["key"] in ha else ""
         k = known.get(r["key"]) or {}
         return missing(k["miss"], k["since"]) if k.get("since") and k.get("miss") else ""
     guests = [types.SimpleNamespace(**{**r, "why": why(r)}) for r in rows if r["kind"] != "host"]
@@ -79,7 +79,7 @@ class Pairs:
             if not g.node.online:
                 return f"staat op {g.node.name}, en die is offline", False
             if g.status == "stopped":
-                return "staat uit" if str(g.conf.get("onboot", "0")) == "1" else "", False      # not meant to be on: no help to anyone
+                return "staat uit" if str(g.conf.get("onboot", "0")) == "1" or g.key in ha_guests() else "", False      # not meant to be on: no help to anyone
         old = small_file(PULSE_FILE).get(g.key) or {}
         now = self.pulse(g, renew=bool(old))
         if now is None:
@@ -124,7 +124,7 @@ class Pairs:
             return False
         first = next((j for j in self.jobs if j.t.key == stop[0].key), None)
         if first and not first.d["result"] and not job.waited:
-            job.waited = True                   # that one goes first, maybe this repairs it
+            job.waited, job.behind = True, first        # that one goes first, maybe this repairs it
             return True
         raise Skip(f"niet aangeraakt, want {stop[0].name} {stop[1]}")
 

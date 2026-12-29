@@ -30,6 +30,7 @@ nightshift run all --snapshot   # every guest, with a snapshot first
 nightshift run all --extras apps   # and the apps in them
 nightshift upgrade 103          # Debian 12 to 13, or Ubuntu 22.04 to 24.04, with a way back
 nightshift hosts ready          # can these hosts go to Proxmox 9? changes nothing
+nightshift hosts down           # what happens if a host goes down? changes nothing
 nightshift watch                # follow along; closing it does not stop the run
 ```
 
@@ -58,10 +59,10 @@ It looks once a day whether a new version was released and tells you in the menu
 <tr><td><b>Next Debian or Ubuntu</b></td><td>Debian 11 to 12 and 12 to 13, Ubuntu Server 22.04 to 24.04, one machine at a time. Calculated first, a snapshot before, a check after, and back to the snapshot if it goes wrong.</td></tr>
 <tr><td><b>Windows</b></td><td>Straight from Microsoft or through your WSUS server. Reads the error code when an update fails and repairs step by step.</td></tr>
 <tr><td><b>Home Assistant OS</b></td><td>Core, OS and add-ons, from the same screen.</td></tr>
-<tr><td><b>Proxmox hosts</b></td><td>Updates them, and restarts them one by one after moving the guests away: VMs keep running, containers are usually away for less than a minute. Checks quorum, storage and Ceph in between. Runs Proxmox's own checklist for the step from 8 to 9 and says what to do.</td></tr>
+<tr><td><b>Proxmox hosts</b></td><td>Updates them, and restarts them one by one after moving the guests away: VMs keep running, containers are usually away for less than a minute. Checks quorum, storage and Ceph in between. Shows beforehand what happens if a host goes down. Runs Proxmox's own checklist for the step from 8 to 9 and says what to do.</td></tr>
 <tr><td><b>Firewalls</b></td><td>Checks pfSense and OPNsense. Updates them only if you allow it, and never without a snapshot or backup.</td></tr>
 <tr><td><b>Outside Proxmox</b></td><td>A VPS or a Raspberry Pi joins in over SSH, with an account that can only do updates. It waits until you confirmed a backup.</td></tr>
-<tr><td><b>Schedules</b></td><td>Every week, on the second Tuesday or on the last day of the month. Powered-off machines can be turned on for a moment and off again.</td></tr>
+<tr><td><b>Schedules</b></td><td>Every week, on the last day of the month or a few days after Microsoft's update day. One button pauses the whole cluster. Powered-off machines can be turned on for a moment and off again.</td></tr>
 <tr><td><b>Safety net</b></td><td>Snapshot or backup first if you want it, rollback when services or ports do not come back, or when what you named yourself no longer works: a web address, a port or a service.</td></tr>
 <tr><td><b>Patch round</b></td><td>One weekend a month, in waves: test group first, then the rest, then what matters most, then the hosts.</td></tr>
 <tr><td><b>Reports</b></td><td>A clear mail afterwards, or ntfy, Teams, Slack, Discord, Mattermost and webhooks.</td></tr>

@@ -25,6 +25,7 @@ def r_dates():
     t=R.current(st,A("2027-01-05 09:00")); s.t("third weekend, Saturday 22:00 to Sunday 12:00, test on Thursday",[F(t[k]) for k in("begin","end","test","test_end")]==["2027-01-16 22:00","2027-01-17 12:00","2027-01-14 22:00","2027-01-15 06:00"])
     s.t("during the weekend it is still this round, after that the next",R.current(st,A("2027-01-17 11:59"))["month"]=="2027-01" and R.current(st,A("2027-01-17 12:00"))["month"]=="2027-02")
     s.t("month that starts on Saturday, last weekend, leap year",[M.saturday("2027-05",3),M.saturday("2027-01",5),M.saturday("2028-02",5),M.saturday("2027-02",1)]==[15,30,26,6])
+    r=mod(cl("ms","after = 4")); Q=lambda m,n: r.patch_saturday(m,n); s.t("first weekend at least so many days after the second Tuesday, also past the month",[Q("2027-01",3),Q("2027-01",4),Q("2027-01",5),Q("2026-12",21)]==[16,16,23,33]); G=r.Round(); t=G.current(r.round_state(),A("2027-02-01 09:00")); G.r["after"]=21; u=G.current(r.round_state(),A("2027-01-01 09:00")); s.t("and the round keeps the name of its month",(t["month"],F(t["begin"]),u["month"],F(u["begin"]))==("2027-02","2027-02-13 22:00","2026-12","2027-01-02 22:00"))
     s.t("skip and move",R.current({**st,"skip":["2027-01"]},A("2027-01-05 09:00"))["month"]=="2027-02" and F(R.current({**st,"moved":{"2027-01":"2027-01-23"}},A("2027-01-05 09:00"))["begin"])=="2027-01-23 22:00")
     t=R.current(st,A("2026-03-01 00:00")); s.t("daylight saving time and turn of the year",F(R.current(st,A("2026-12-28 09:00"))["begin"])=="2027-01-16 22:00" and F(t["begin"])=="2026-03-21 22:00")
     who={w:[1] for w in M.WAVES}; S=lambda x,**k: R.step({**st,**k},who,A(x)); s.t("test evening, waiting, weekend",S("2027-01-14 22:00")[:2]==("run","test") and S("2027-01-14 21:00")[0]=="wait" and S("2027-01-16 10:00",waves={"test":{"state":"ok"}})==("wait",A("2027-01-16 22:00")) and S("2027-01-16 22:00",waves={"test":{"state":"ok"}})[:2]==("run","normal"))
@@ -88,6 +89,38 @@ def r_through():
     s=cl("rondepaar"); s.g(110,"dns01",state={"up":["a"],"ports":[22,53]}); s.g(111,"dns02","pve2",state={"up":["a"],"ports":[22,53]}); s.pu("check","all"); s.pu("check","all"); d=ST(s,111); d["ports"]=[22]; json.dump(d,open(f"{s.d}/guests/111/state.json","w"))
     M=mod(s); nu(s,M,hosts=False); tik(s); s.t("one half of a pair is broken: the round leaves the other alone",ST(s,110)["up"]==["a"] and not ST(s,111)["up"])
     s=cl("testuit"); s.g(101,"test1",tags="canary",status="stopped"); s.g(102,"web"); M=mod(s); nu(s,M,hosts=False); MSG.clear(); tik(s); s.t("a test group that was off did not go well, it was skipped",bool(MSG) and "1 machine, overgeslagen" in str(MSG[-1]))
+def r_rest():
+    D=lambda n: time.strftime("%Y-%m-%d",time.localtime(time.time()+n*86400)); TF=lambda s: s.d+"/pve/nightshift.toml"; val=lambda s,M: M.toml(open(TF(s)).read()).get("pause")
+    s=cl("allespauze"); s.g(102,"web"); M=mod(s); nu(s,M); s.pu("pause","--why","kerst; druk\nte"); s.t("pause until someone resumes, with a reason",s.rc==0 and val(s,M)==D(0)+".. kerst druk te" and "tot iemand hervat (kerst druk te)" in s.out)
+    MSG.clear(); tik(s); v=M.round_view(); s.t("the round waits, without a message and without a date",not rr(s) and not MSG and v["state"]=="paused" and v["rest"]=={"until":None,"why":"kerst druk te"}); e=""
+    try: M.round_act("test")
+    except M.Usage as x: e=str(x)
+    s.t("the test group cannot begin either",("gepauzeerd" in e)); L=[json.loads(x) for x in open(s.d+"/log/web.log")]; s.t("in the log with who",L[-1]["who"]==(os.environ.get("SUDO_USER") or "root") and L[-1]["what"].startswith("cluster gepauzeerd"))
+    s.pu("run","102","--plain"); s.t("by hand it works, and says that the cluster is paused",s.r(102)=="ok" and "met de hand gestart" in s.out); n=len(rr(s)); MSG.clear(); p=lambda *a: subprocess.run([sys.executable,PU,*a],env=dict(s.env(),PATH=os.environ["PATH"],INVOCATION_ID="1"),stdin=subprocess.DEVNULL,capture_output=True,text=True)
+    z=p("run","102"); s.out=z.stdout+z.stderr; s.t("a schedule does nothing",z.returncode==0 and "er is niets gedaan" in z.stdout and len(rr(s))==n and not MSG); z=p("check","102"); s.t("checks go on",len(rr(s))==n+1)
+    for by in("planning","api!x"):
+        try: M.roll_begin(["pve2"],by=by); e=""
+        except M.Usage as x: e=str(x)
+        s.t(f"no host restarts by itself ({by})","gepauzeerd" in e)
+    s.pu("resume"); s.t("resumed on the same day: nothing is left of it",s.rc==0 and val(s,M) is None); s.pu("resume"); s.t("resuming twice is said",s.rc==2 and "niet gepauzeerd" in s.out)
+    f=open(TF(s)).read(); put=lambda x: open(TF(s),"w").write(f'pause = "{x}"\n'+f); put(f"{D(-90)}..{D(-80)};{D(-3)}..{D(4)} vakantie;{D(20)}..{D(30)}"); s.pu("resume"); s.t("resume closes this period, keeps the planned one and tidies up",val(s,M)==f"{D(-3)}..{D(-1)} vakantie;{D(20)}..{D(30)}")
+    s.pu("pause",D(2)); s.pu("pause",D(1),"--why","x"); s.t("another date replaces it",val(s,M).split(";")[1]==f"{D(0)}..{D(1)} x"); s.pu("pause",D(-1)); s.t("a day that is over is refused",s.rc==2); s.pu("resume")
+    put("2020-01-01.."); R=M.Round(); t=R.current(M.round_state()); s.t("open end: the round has a date again as soon as it is over",t["begin"]>time.time())
+    put(f"{D(0)}.."); F=M.follow=M.Follow(None); K=[]; M.round_kick=lambda: K.append(1); M.home_node=lambda: None; M.Follow.ahead=lambda *a: True; F.step(); a=len(K); open(TF(s),"w").write(f); F.step(); F.step(); s.t("resumed on another node: the round goes on by itself, once",(a,len(K))==(0,1))
+    open(s.d+"/etc/nightshift.toml","w").write('pause = "2020-01-01..2020-01-02"\n') if M.config_files()[1]==M.Path(s.d+"/etc/nightshift.toml") else None; s.pu("pause"); s.t("a period of the node itself would hide it: refused",s.rc==2 and "eigen rustperiode" in s.out)
+def r_need():      # what the message says when not all is well after all
+    ST=lambda s,k,**v:(lambda f,d:(d.update(v),json.dump(d,open(f,"w"))))(f"{s.d}/guests/{k}/state.json",json.load(open(f"{s.d}/guests/{k}/state.json"))); GOOD="niets dat je hoeft te doen"
+    def pair(name,tag=""):
+        s=cl(name); open(s.d+"/pve/nightshift.toml","w").write(f'notify = "ntfy:{URL}"\n'); [s.g(k,n,no,tags=tag,state={"up":["a"],"ports":[22,53]}) for k,n,no in((110,"dns01","pve1"),(111,"dns02","pve2"))]
+        s.pu("check","all"); s.pu("check","all"); ST(s,111,ports=[22]); return s
+    s=pair("paarstuk"); ST(s,111,up=[]); MSG.clear(); s.pu("run","all"); s.out+=str(MSG); s.t("the other of a pair is broken: skipped, and the message says so",s.r(110)=="skipped" and s.j["110"]["msg"].startswith("niet aangeraakt, want dns02 mist poort 53") and len(MSG)==1 and GOOD not in MSG[0] and "dns01" in MSG[0] and "mist poort 53" in MSG[0])
+    M=mod(s); f=M.mail_facts({"110":s.j["110"]},M.inventory()[1]); s.out=str(f["need"]); s.t("the round says it too",len(f["need"])==1 and GOOD not in M.verdict_line(f)[1])
+    s.t("skipped on purpose stays quiet",not M.stuck({"result":"skipped","msg":"niet aangeraakt, want dit is een firewall"}) and not M.stuck({"result":"skipped","msg":"staat uit"}))
+    s=pair("paarlaatst","last"); s.pu("run","all"); s.t("tag last: the broken one of the pair really goes first",s.r(111)=="ok" and s.r(110)=="skipped" and s.j["110"]["end"]>=s.j["111"]["end"])
+    s=cl("repo"); toml=lambda x="": open(s.d+"/pve/nightshift.toml","w").write(f'notify = "ntfy:{URL}"\n{x}'); toml(); s.g(101,"web",state={"up":[]}); s.g(102,"db",state={"up":[]}); L=s.d+"/guests/101/etc/apt/sources.list"; goed="deb http://deb.debian.org/debian trixie main\n"; open(L,"w").write(goed)
+    MSG.clear(); s.pu("run","all"); s.out+=str(MSG); s.t("all is well: said so",len(MSG)==1 and GOOD in MSG[0])
+    open(L,"w").write(goed+"deb http://stuk.example/debian-security trixie-security main\n"); MSG.clear(); s.pu("run","all"); s.out+=str(MSG); s.t("a repo that does not answer: not all is up to date",s.r(101)=="uptodate" and len(MSG)==1 and "1 van 2 machines is bij" in MSG[0] and GOOD not in MSG[0] and "0 bijgewerkt, 1 was al bij" in MSG[0] and "repo bestaat niet" in MSG[0] and "web" in MSG[0])
+    toml('notify_when = "problems"\n'); MSG.clear(); s.pu("run","all"); s.out=str(MSG); s.t("messages only about problems: this is one",len(MSG)==1); open(L,"w").write(goed); MSG.clear(); s.pu("run","all"); s.out=str(MSG); s.t("and quiet once it answers again",not MSG)
 if __name__=="__main__":
     try:
         for n in sys.argv[1:] or [x for x in dir() if x.startswith("r_")]: globals()[n]()

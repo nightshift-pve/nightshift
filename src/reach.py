@@ -18,9 +18,17 @@ class Reach:
 
     @staticmethod
     def is_on(g):
+        """None when the node does not say."""
         with contextlib.suppress(Fail):
             return g.refresh_status() == "running"
-        return False
+        return None
+
+    def came_on(self, g, limit):
+        """Like is_on, but a start that is still going on gets the time to finish."""
+        end = time.time() + limit * min(POLL, 1)
+        while not (on := self.is_on(g)) and time.time() < end:
+            time.sleep(POLL * 5)
+        return on
 
     def guest_on(self, job, look=False):
         g = job.t
@@ -34,9 +42,18 @@ class Reach:
             job.touched = True
             self.woken(g.key, True)
             r = g.node.run([g.tool, "start", g.key], timeout=300)
-            if r.rc != 0 and not self.is_on(g):       # no answer in time is not the same as not started
-                self.woken(g.key, False)
+            slow = r.rc == 124              # no answer in time is not the same as not started
+            job.patience = max(job.patience, 1200 if slow else 0)
+            on = True if r.rc == 0 else self.came_on(g, 600 if slow else 0)
+            if not on:
+                if on is None or slow:      # it may still come on: a next run turns it off then
+                    self.woken(g.key, True, 1800)
+                    self.warn(job, "gaat misschien nog aan, een volgende run zet hem dan weer uit")
+                else:
+                    self.woken(g.key, False)
                 raise Fail(f"starten mislukt: {r.error}")
+            with contextlib.suppress(OSError):
+                self.woken(g.key, True)     # and this is how long starting took
             booted = True
             self.set(job, booted=True)
         try:
@@ -58,11 +75,14 @@ class Reach:
                 else:
                     self.warn(job, f"kon niet weer worden uitgezet: {r.error}")
 
-    def woken(self, key, on):
-        """Remembers which machines are on for this run only, so that a next run can turn them off when this one is broken off."""
+    def woken(self, key, on, more=0):
+        """Remembers which machines are on for this run only, so that a next run can turn them off when this one is broken off.
+        A machine that is slow to start came on somewhere between the first and the last time; more: seconds it may still take."""
         with self.os_lock, contextlib.suppress(*(() if on else (OSError,))):       # forgetting may fail: then the next run looks again
-            d = {k: v for k, v in noted("gewekt.json").items() if k != key}
-            write_atomic(LOGDIR / "gewekt.json", json.dumps({**d, key: {"at": time.time(), "run": self.dir.name}} if on else d))
+            d, now = noted("gewekt.json"), time.time()
+            old = d.pop(key, None) or {}
+            at = old.get("at", now) if old.get("run") == self.dir.name else now
+            write_atomic(LOGDIR / "gewekt.json", json.dumps({**d, key: {"at": at, "till": now + more, "run": self.dir.name}} if on else d))
 
     def back_to_sleep(self):
         """What an earlier run turned on only to look at it, and never turned off again. Not if somebody turned it on again since."""
@@ -76,17 +96,20 @@ class Reach:
             return
         if g and g.conf.get("lock"):
             return        # a next time
+        at, till = float(d.get("at") or 0), float(d.get("till") or d.get("at") or 0)
         if not g or g.refresh_status() != "running":
-            self.woken(key, False)
+            if not g or time.time() > till:
+                self.woken(key, False)
             return
         up = (g.node.api(f"/nodes/{g.node.name}/{'lxc' if g.kind == 'lxc' else 'qemu'}/{g.id}/status/current") or {}).get("uptime", 0)
-        if abs(time.time() - float(up) - float(d.get("at") or 0)) > 180:
+        if not at - 180 <= time.time() - float(up) <= till + 180:
             self.woken(key, False)
             return
         if g.kind == "vm" and g.os == "windows":
             g.win = True
             g.install_agent()
-        if self.parse(g.agent("poll", "0").out)[0].get("state") == "running":     # an update goes on in there: a next time
+        r = g.agent("poll", "0")
+        if r.rc in (124, 255) or self.parse(r.out)[0].get("state") == "running":     # an update goes on in there, or nobody can tell: a next time
             return
         r = g.node.run([g.tool, "shutdown", g.key, "--timeout", "180"], timeout=240)
         self.woken(key, False)

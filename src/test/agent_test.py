@@ -179,6 +179,14 @@ A="jan      pts/0        2026-12-25 14:02   .          4711 (10.0.0.5)\npiet    
 x=wie(A); t("signed in: who did something in the past hour",x=="users=2",x); x=wie(""); t("nobody signed in",x=="users=0",x)
 B="USER            TTY             IDLE      TIME             HOST\nroot            pts/0           00:10     2026-12-25 14:02 10.0.0.5\nroot            pts/1           old       2026-12-24 14:02 10.0.0.5\n"
 x=wie(B); t("signed in on Alpine",x=="users=1",x); x=wie("",[("CLASS=user\n",30),("CLASS=user\n",9999),("CLASS=greeter\n",5)]); t("signed in according to systemd",x=="users=1",x)
+# LC_ALL=C makes the time look different: "Dec 25 14:02". That is what every Debian and Ubuntu gives
+C="jan      pts/0        Dec 25 14:02   .          4711 (10.0.0.5)\npiet     pts/1        Dec  5 08:00 00:35        4712 (10.0.0.6)\nsanne    pts/2        Dec 24 00:12  old         4713 (10.0.0.7)\nkees     pts/3        Dec 25 00:08 03:10        4714 (10.0.0.8)\n"
+x=wie(C); t("signed in, with the time as Dec 25",x=="users=2",x)
+x=wie("root             pts/0           00:10   Dec 25 14:02:33  10.0.0.5\nroot             pts/1           old     Dec 24 00:02:33  10.0.0.5\nroot             pts/2           01:10   Dec 25 00:02:33  00:05\n"); t("signed in on Alpine, with the time as Dec 25",x=="users=1",x)
+for n,w in (("Dec 25 14:02","as Dec 25"),("2026-12-25 14:02","as 2026-12-25")):
+    x=wie(f"THUIS\\jan de vries pts/0        {n}   .          4711 (10.0.0.5)\nadministrator@thuis.example pts/11 {n} 00:59   4712 (fe80::1%eth0)\njan      sshd pts/3   {n} 00:01        4713 (10.0.0.5)\nm\xfcller   pts/4        {n}   .          4714\n"); t("odd names of users and terminals, time "+w,x=="users=4",x)
+    x=wie(f"jan      :0           {n}   ?          4711 (:0)\njan      pts/0        {n} 00:02        4712 (:0)\njan      pts/1        {n}  old         4713 (:0.0)\n"); t("a desktop and its windows, time "+w,x=="users=1",x)
+    x=wie(f"jan      pts/0        {n} 23:59        4711 (00:01)\njan      pts/1        {n}  old         4712 (10.0.0.5)\n"); t("nothing done for a very long time, time "+w,x=="users=0",x)
 K=lambda n,vrij: mk(n,{"up":["groot","klein"],"pkgs":["groot","klein"],"deb":400*2**20,"free":vrij})     # 800 MB to fetch, and the largest unpacked next to it: 2400 together
 r=K("krap",2000); d=go(r,"update","role=lxc"); t("too little room for these updates: stopped beforehand, nothing changed",d["result"]=="failed" and "2400 MB" in d["msg"] and "2000 MB vrij" in d["msg"] and json.load(open(r+"/state.json"))["up"]==["groot","klein"],d)
 r=K("ruim",3000); d=go(r,"update","role=lxc"); t("enough room: simply updated",d["result"]=="ok" and not json.load(open(r+"/state.json"))["up"],d)

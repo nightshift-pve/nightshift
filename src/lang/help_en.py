@@ -21,6 +21,7 @@ HELP_EN = {
   rollback ID              back to the snapshot
   cleanup                  remove old own snapshots and logs
   timer                    set up a run on fixed days
+  pause, resume            pause the whole cluster, and go on again
   round                    patch round: one weekend a month, in waves
   config                   active settings
   external                 machines outside Proxmox: backup and access
@@ -135,6 +136,8 @@ HELP_EN = {
   hosts restart            all hosts that need it
   hosts restart pve1 ...   these hosts, even when not needed
   hosts stop               finish the host in progress, then stop
+  hosts down [NODE...]     what happens if a host restarts or fails: which
+                           machines move or go off, and if quorum and Ceph stay
   hosts ready [NODE...]    ready for Proxmox 9? Only looks (pve8to9 --full)
  Per host
   1  machines off          VMs without interruption, containers with a short
@@ -148,6 +151,7 @@ HELP_EN = {
  Options
   --skip-fixed             skip a host if something cannot move
   --leave                  do not move machines back afterwards
+  --ceph-stop              even if Ceph stops storage because of it
 """,
     "overig": """OPTIONS OF OTHER COMMANDS
   software --all           also what nobody installed by hand
@@ -171,10 +175,16 @@ HELP_EN = {
   timer 06:00 run TARGET...  every day at 06:00, with all options of run
   timer 06:00 DAYS run TARGET...
                            only then: mon,thu or 1,15,last (of the month) or
-                           2-tue (second Tuesday) or last-sun
+                           2-tue (second Tuesday) or last-sun; 2-tue+3 is
+                           3 days after Microsoft's update day
   timer                    all schedules, also those from the web interface
   timer off                remove all schedules
   - if a run is already active, a schedule waits until it is done
+  pause [DATE]             nothing starts by itself any more, through that date
+                           or until resume: no schedules, patch round or
+                           restart of hosts. Checks go on, and so can you
+    --why TEXT             the reason, shown with it
+  resume                   go on again
 """,
     "ronde": """PATCH ROUND (update everything in one weekend each month)
   round                    what happens when, and how it stands now
@@ -189,6 +199,8 @@ HELP_EN = {
   - if something fails in the test group, the rest waits until you choose
  Options for on and set
   --week N                 1 to 4, or 5 = last weekend [default: 3]
+  --after N                or: the first weekend at least N days after
+                           Microsoft's update day (second Tuesday)
   --from HH:MM             start on Saturday [default: 22:00]
   --to HH:MM               nothing new after this [default: 12:00]
   --test-days N            test group this many days earlier [default: 2]
@@ -458,7 +470,7 @@ CHECKMK (through piggyback)
   - creating keys and placing a new version is never possible via the API
   - a key may never do more than whoever created it or took it over
   - what a key does is in the log under its name
-  - in a rest period the API only checks
+  - while the cluster is paused, the API only checks
 """,
     "voorbeelden": """EXAMPLES
  Look first

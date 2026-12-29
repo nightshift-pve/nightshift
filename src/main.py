@@ -66,7 +66,7 @@ import zlib
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait as wait_for
 from pathlib import Path
 
-VERSION = "5.41.0"
+VERSION = "5.42.0"
 OURS = r"nightshift|pve-update"         # the name up to and including 5.17
 ETC_PVE = Path(os.environ.get("PVU_ETC_PVE", "/etc/pve"))
 ETC = Path(os.environ.get("PVU_ETC", "/etc"))
@@ -105,11 +105,17 @@ SNAP_RE = re.compile(r"^pveupd-(\d{8}-\d{6})$")
 @@HELP@@
 @@SETTINGS@@
 STUCK = re.compile(r"geen vangnet|geen backup bevestigd|het beperkte account|niet bereikbaar via SSH|geen verse backup|guest agent (reageert|staat)|(Windows )?moet eerst herstarten|node .*is offline|vergrendeld door|"
-                   r"cluster heeft geen quorum|de guest agent in deze VM|status is|wacht op de testgroep: |teruggezet op ")
+                   r"cluster heeft geen quorum|de guest agent in deze VM|status is|wacht op de testgroep: |teruggezet op |niet aangeraakt, (?!want dit is een firewall)")
+BLIND = re.compile(r"^(repo (niet bereikbaar|bestaat niet|is verouderd)|sleutel van repo|de klok van deze machine loopt achter)")      # then "up to date" is only half true
 
 
 def stuck(j):
     return j["result"] == "skipped" and bool(STUCK.match(j["msg"]))
+
+
+def blind(j):
+    """The warning that says updates may be missing on a machine that went well otherwise, or None."""
+    return next((w for w in j.get("warnings") or [] if BLIND.match(w)), None) if j["result"] in ("ok", "uptodate") else None
 
 
 class Skip(Exception):
@@ -167,6 +173,9 @@ class Busy(Usage):
 @@MAIL@@
 
 
+@@REST@@
+
+
 @@ROUND@@
 
 
@@ -213,6 +222,7 @@ def main():
         "watch": lambda: cmd_watch(rest), "stop": lambda: cmd_watch(rest, stop=True),
         "report": lambda: cmd_report(rest), "rollback": lambda: cmd_rollback(rest),
         "cleanup": lambda: cmd_cleanup(rest), "timer": lambda: cmd_timer(rest),
+        "pause": lambda: cmd_pause(rest), "resume": lambda: cmd_resume(rest),
         "config": lambda: cmd_config(rest), "web": lambda: cmd_web(rest),
         "install": lambda: cmd_install(rest), "uninstall": lambda: cmd_uninstall(rest), "self-update": lambda: cmd_self_update(rest),
         "checkmk": lambda: cmd_checkmk(rest), "api": lambda: cmd_api(rest), "round": lambda: cmd_round(rest), "_round": lambda: cmd_round_tick(rest), "hosts": lambda: cmd_hosts(rest), "mail": lambda: cmd_mail(rest), "external": lambda: cmd_external(rest), "changes": lambda: cmd_changes(rest), "power": lambda: cmd_switch(rest), "_look": lambda: cmd_look(rest), "_ahead": lambda: cmd_ahead(rest), "_hosts": lambda: cmd_roll(rest), "_worker": lambda: cmd_worker(rest), "_backups": lambda: cmd_backups(rest), "_power": lambda: cmd_power(rest)}

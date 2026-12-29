@@ -33,7 +33,9 @@ if me=="sh" and "command -v ceph" in a[-1]: sys.exit(0 if "ceph" in C else 1)
 if me=="pvecm": n=len(C["nodes"]); print(f"Expected votes:   {n}\nTotal votes:      {n}\nQuorum:           {n//2+1}"); sys.exit()
 if me=="ceph":
     fl=F+"/noout"
-    if a[:2]==["osd","dump"]: print("epoch 1\nflags sortbitwise"+(",noout" if os.path.exists(fl) else "")+"\npool 1 'x'")
+    ask={("mon","dump"):"mon",("osd","tree"):"tree",("osd","pool"):"pools",("osd","crush"):"rules"}.get(tuple(a[:2]))
+    if ask: x=C.get("cephinfo"); print(json.dumps(x[ask])) if x else die("geen")
+    elif a[:2]==["osd","dump"]: print("epoch 1\nflags sortbitwise"+(",noout" if os.path.exists(fl) else "")+"\npool 1 'x'")
     elif a[0]=="osd": open(fl,"w").close() if a[1]=="set" else os.remove(fl)
     else: k=F+"/cephziek"; n=int(open(k).read()) if os.path.exists(k) else 0; n and open(k,"w").write(str(n-1)); print(json.dumps({"pgmap":{"num_pgs":64,"pgs_by_state":[{"state_name":"active+clean","count":64-4*(n>0)},{"state_name":"active+undersized","count":4*(n>0)}]},"osdmap":{"num_up_osds":6,"num_in_osds":6}}))
     sys.exit()

@@ -46,7 +46,9 @@ class GuestWork:
                 raise Skip("staat uit")
             m = re.search(r"^MemAvailable:\s+(\d+)", g.node.run(["sh", "-c", "grep MemAvailable: /proc/meminfo; echo cpus=$(nproc)"]).out, re.M)
             need = int(re.match(r"\d+", g.conf.get("memory", "512"))[0]) if g.kind == "vm" else 256        # a container only takes what it uses
-            if m and int(m[1]) // 1024 - 1024 < need:
+            if not m:
+                raise Skip("staat uit, en niet te zien hoeveel geheugen de host nog vrij heeft")
+            if int(m[1]) // 1024 - 1024 < need:
                 raise Skip("staat uit, en de host heeft nu te weinig vrij geheugen om hem even aan te zetten")
             job.patience = 0
             self.guest_on(job, True)
@@ -329,7 +331,7 @@ class GuestWork:
         res = None
         if self.mode in ("run", "repair") and job.d["reboot"] and self.may_reboot(job):
             if self.in_use(job):
-                raise Skip("Windows moet eerst herstarten, maar er werkt nog iemand")
+                raise Skip("Windows moet eerst herstarten, maar niet te zien of er nog iemand werkt" if re.match(r"^herstart nodig, niet te zien", job.d["hold"]) else "Windows moet eerst herstarten, maar er werkt nog iemand")
             res = self.reboot(job, first=True)
         msg = "problemen na de herstart"
         rounds = 0
