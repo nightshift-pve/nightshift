@@ -219,7 +219,7 @@ hold_off() {
 }
 hold_list() { # -> $W/hold: what is held and is installed here too
   : >"$W/hold"
-  [ -n "$HOLD" ] && printf '%s\n' "$HOLD" | tr , '\n' >"$W/hold"
+  [ -n "$HOLD" ] && printf '%s\n' "$HOLD" | tr , '\n' | sed 's/:.*//' >"$W/hold"      # apt names the hold of nginx:amd64 plain nginx
   # UniFi has its turn among the apps, behind a safety net
   [ "$MODE" = check ] || [ "$MODE" = update ] && has_extra apps && have dpkg-query && dpkg-query -W -f='${db:Status-Abbrev}|\n' unifi 2>/dev/null | grep -q '^.i' && echo unifi >>"$W/hold"
   return 0
@@ -2069,7 +2069,8 @@ app_find() { # -> $W/apps
   # What is on hold in the settings stays as it is, apps too
   if [ -n "$APPOFF" ]; then
     printf '%s\n' "$APPOFF" | tr , '\n' >"$W/app.off"
-    awk -F'|' -v OFS='|' 'FILENAME==ARGV[1]{h[$1]=1;next} ($1 in h){$4="off"} {print}' "$W/app.off" "$W/apps" >"$W/apps.new" && mv -f "$W/apps.new" "$W/apps"
+    awk -F'|' -v OFS='|' 'FILENAME==ARGV[1]{if (sub(/[%*]$/,"",$1)) p[$1]=1; else h[$1]=1; next}      # a name that ends in % is a beginning
+      {off=($1 in h); for (x in p) if (index($1,x)==1) off=1; if (off) $4="off"; print}' "$W/app.off" "$W/apps" >"$W/apps.new" && mv -f "$W/apps.new" "$W/apps"
   fi
   return 0
 }
@@ -2804,8 +2805,9 @@ rp_pins() { # what someone fixed here on purpose
 rp_reboot() {
   [ "$ROLE" = lxc ] && return 1
   case $PM in
-    dnf) n=$(rpm -q --qf '%{INSTALLTIME} %{VERSION}-%{RELEASE}.%{ARCH}\n' kernel-core 2>/dev/null | grep -E '^[0-9]' | sort -n | tail -n 1 | cut -d' ' -f2)
-      [ -n "$n" ] && [ "$n" != "$(uname -r)" ] && return 0
+    dnf) k=$(rpm -qf --qf '%{NAME}\n' "/lib/modules/$(uname -r)/vmlinuz" 2>/dev/null | grep -xE 'kernel[a-z0-9-]*' | head -n 1)      # Oracle and ELRepo have one of their own next to it
+      n=$(rpm -q --qf '%{INSTALLTIME} %{VERSION}-%{RELEASE}.%{ARCH}\n' "${k:-kernel-core}" 2>/dev/null | grep -E '^[0-9]' | sort -n | tail -n 1 | cut -d' ' -f2)
+      k=$(uname -r); [ -n "$n" ] && [ "$n" != "${k%%+*}" ] && return 0      # some kinds add +rt or +64k
       dnf_ needs-restarting -r >"$W/boot.raw" 2>&1; [ $? -eq 1 ] && grep -qiE 'reboot (is|should be) (required|.*)|Reboot is required' "$W/boot.raw" ;;
     pacman) [ -d "$R/usr/lib/modules" ] && [ ! -d "$R/usr/lib/modules/$(uname -r)" ] ;;
     pkg) k=$(freebsd-version -k 2>/dev/null); [ -n "$k" ] && [ "$k" != "$(uname -r)" ] ;;
@@ -3116,11 +3118,14 @@ up_sources() { # DIR: changes the sources there. What does not have the new vers
     case $url in mirror+file:*) real=$(sed -nE 's/^[[:space:]]*(https?:[^[:space:]]+).*/\1/p' "$R/${url#*file:}" 2>/dev/null | head -n 1) ;; mirror+http*) real=${url#mirror+} ;; esac      # the cloud images of Debian have a list of mirrors
     if base_repo "$real/"; then
       case $suite in stable | oldstable) to=$UPNEW ;; stable-* | oldstable-*) to=$UPNEW-${suite#*stable-} ;; esac
-      [ "$to" = "$UPNEW" ] && main=1
-    elif [ -n "$to" ] && ! up_has "$real" "$to" </dev/null; then
-      to=""
-      UPSTAY="$UPSTAY$(echo "$real" | sed -e 's#^[a-z+]*://##' -e 's#/.*##') "
     fi
+    case $real/ in *//*debian.org/*) ;;
+      *) if [ -n "$to" ] && ! up_has "$real" "$to" </dev/null; then      # an address that ends in /debian may be of anybody
+          to=""
+          UPSTAY="$UPSTAY$(echo "$real" | sed -e 's#^[a-z+]*://##' -e 's#/.*##') "
+        fi ;;
+    esac
+    [ "$to" = "$UPNEW" ] && base_repo "$real/" && main=1
     [ -n "$to" ] && echo "$url $suite $to" >>"$W/up.map"
   done <"$W/up.all"
   [ -n "$main" ] || { UPWHY="de repo van Debian zelf is niet gevonden in de instellingen van apt"; return 1; }
@@ -3215,7 +3220,7 @@ up_run() { # one step, with a second attempt after repairing
 # ordinary updates wait, and the next attempt starts from them.
 up_orig() { # DIR: puts the originals in DIR
   for f in "$UPBK"/*; do
-    case $f in */sources.list) cat "$f" >"$1/sources.list" ;; */\*) ;; *) cat "$f" >"$1/sources.list.d/${f##*/}" ;; esac
+    case $f in */sources.list) cat "$f" >"$1/sources.list" ;; *.list | *.sources) [ -f "$f" ] && cat "$f" >"$1/sources.list.d/${f##*/}" ;; esac      # keys are kept there too
   done
 }
 up_undo() {
@@ -3745,6 +3750,7 @@ case $1 in
     ;;
   pulse)          # what runs here now, to compare later: ports and services
     mkdir -p "$D"
+    rp_kind
     snap_health pulse
     sed 's/^/port=/' "$D/ports.pulse"
     if have systemctl; then

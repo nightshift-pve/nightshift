@@ -353,7 +353,7 @@ def standing(g, m):
     if j["result"] == "skipped":
         r["t"], r["o"], r["why"] = explain(j["msg"], SKIPS)[1], "", j["msg"]
     elif j["result"] in ("failed", "unhealthy", "rolledback") or broken:
-        r["s"], r["why"] = "bad", j["msg"]
+        r["s"], r["why"] = "bad", re.sub(r"^1 (beveiligings)?updates\b", r"1 \1update", j["msg"])
         if broken:
             r["t"] = "pakketten kapot"
     elif pending(j, st["mode"]):
@@ -439,6 +439,7 @@ def cmd_power(argv, patient=True):
     how, again = argv[0].removesuffix("+on"), argv[0].endswith("+on")       # off+on: off and then on again
     here = {g["key"]: g for g in inventory()[1] if g["kind"] != "host"}
     wait = float(os.environ.get("PVU_POWERWAIT", "1"))
+    slow = 600 if again else 180        # Windows installs updates while it shuts down; given up too early, it goes off later and nobody turns it on again
 
     def path_of(key):
         return f"/nodes/{here[key]['node']}/{'lxc' if here[key]['kind'] == 'lxc' else 'qemu'}/{key}/status/"
@@ -456,10 +457,10 @@ def cmd_power(argv, patient=True):
             msg = ""
             try:
                 if is_off() is not off:
-                    what = ["start"] if not off else ["stop"] if how == "hard" else ["shutdown", "--timeout", "180"]
-                    r = subprocess.run(["pvesh", "create", base + what[0], *what[1:]], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
+                    what = ["start"] if not off else ["stop"] if how == "hard" else ["shutdown", "--timeout", str(slow)]
+                    r = subprocess.run(["pvesh", "create", base + what[0], *what[1:]], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=slow + 120)
                     msg = (r.stderr.strip().splitlines() or [""])[-1][:200] if r.returncode else ""
-                    end = time.time() + (5 if msg else 200 if how == "off" and off else 90) * wait
+                    end = time.time() + (5 if msg else slow + 20 if how == "off" and off else 90) * wait
                     while is_off() is not off and time.time() < end:
                         time.sleep(2 * wait)
                 now = is_off()
@@ -659,7 +660,7 @@ def cmk_check(d):
         if k not in CMK or type(v) is not type(CMK[k]):
             raise Usage(f"[checkmk]: '{k}' bestaat niet of heeft het verkeerde type")
     for k in ("max_age", "backup"):
-        duration(d.get(k, CMK[k]))
+        duration(d.get(k, CMK[k]), f"[checkmk]: {k}")
     if any(len(str(x)) > 200 for x in (d.get("name", ""), *d.get("names", {}).values())):
         raise Usage("[checkmk]: een naam is hoogstens 200 tekens")
     if not all(isinstance(v, str) for v in d.get("names", {}).values()):
@@ -759,7 +760,12 @@ def cmk_plugin():
 def cmd_checkmk(argv):
     lib, plugin = cmk_plugin()
     if argv == ["show"]:
-        print(Said(cmk_output(load_config(), Runs().all())), end="", flush=True)
+        try:
+            cfg = load_config()
+        except BadConfig:       # nothing is planned or sent any more then, so this has to be the one to say it
+            print(Said(f"<<<local:sep(0)>>>\n{cmk_line((2, OLD, '-', HUSH))}"), flush=True)
+            return 0
+        print(Said(cmk_output(cfg, Runs().all())), end="", flush=True)
         if os.environ.get("PVU_AGENT"):         # the agent asked for it: this is how the web interface sees that Checkmk really comes to collect
             try:
                 CMK_SEEN.touch(mode=0o600)
@@ -770,7 +776,7 @@ def cmd_checkmk(argv):
         c = {**CMK, **load_config()["checkmk"]}
         for r in machines([])[2]:
             name, fixed = cmk_name(c, r)
-            print(Said(f"{r['id'] or 'host':<7}{cut(r['name'], 26)} {name}{'   ' + T('(uitzondering)') if fixed else ''}"))
+            print(Said(f"{r['id'] or r['kind']:<7}{cut(r['name'], 26)} {name}{'   ' + T('(uitzondering)') if fixed else ''}"))
         return 0
     if argv == ["on"]:
         if not lib.is_dir():
@@ -972,7 +978,7 @@ class Gate:
     def __init__(self):
         self.runs, self.lock = Runs(), threading.Lock()
         self.told, self.here = {}, threading.local()
-        self.sessions, self.half, self.fails = {}, {}, {}
+        self.sessions, self.half, self.fails, self.asking = {}, {}, {}, []
         self.started, self.api = time.time(), Api(self)
 
     # -- log
@@ -1019,6 +1025,25 @@ class Gate:
                 left = max(left, last + min(60, 5 * 2 ** min(n - most, 9)) - now if n >= most else 0)
             return left
 
+    @contextlib.contextmanager
+    def turn(self, user):
+        """One attempt at signing in. Until Proxmox has answered it counts as a wrong one: otherwise many at once all slip through."""
+        keys = self.keys(user)
+        wait = self.wait_left(user)
+        with self.lock:
+            if wait <= 0 and any(self.asking.count(k) and self.asking.count(k) + self.fails.get(k, (0, 0))[0] >= most for k, most in keys):
+                wait = 1
+            if wait <= 0:
+                self.asking += [k for k, _ in keys]
+        if wait > 0:
+            raise Deny(f"te veel foute pogingen, probeer het over {wait + 1:.0f} seconden opnieuw", 429)
+        try:
+            yield
+        finally:
+            with self.lock:
+                for k, _ in keys:
+                    self.asking.remove(k)
+
     def failed(self, user, why):
         with self.lock:
             for key, _ in self.keys(user):
@@ -1040,17 +1065,15 @@ class Gate:
             raise Deny("vul een gebruiker en wachtwoord in", 400)
         if re.search(r"[\ud800-\udfff]", user + password):
             raise Deny("onleesbare vraag", 400)
-        wait = self.wait_left(user)
-        if wait > 0:
-            raise Deny(f"te veel foute pogingen, probeer het over {wait + 1:.0f} seconden opnieuw", 429)
-        status, data = pve_call("POST", "/access/ticket", {"username": user, "password": password})
-        if status == 200 and isinstance(data, dict) and data.get("NeedTFA") and "!tfa!" not in urllib.parse.unquote(str(data.get("ticket"))):
-            # Proxmox VE 7 only gives the new form if you ask for it
-            again = pve_call("POST", "/access/ticket", {"username": user, "password": password, "new-format": 1})
-            status, data = again if again[0] == 200 else (status, data)
-        if status == 401:
-            self.failed(user, "aanmelden mislukt")
-            raise Deny("gebruiker of wachtwoord klopt niet", 401)
+        with self.turn(user):
+            status, data = pve_call("POST", "/access/ticket", {"username": user, "password": password})
+            if status == 200 and isinstance(data, dict) and data.get("NeedTFA") and "!tfa!" not in urllib.parse.unquote(str(data.get("ticket"))):
+                # Proxmox VE 7 only gives the new form if you ask for it
+                again = pve_call("POST", "/access/ticket", {"username": user, "password": password, "new-format": 1})
+                status, data = again if again[0] == 200 else (status, data)
+            if status == 401:
+                self.failed(user, "aanmelden mislukt")
+                raise Deny("gebruiker of wachtwoord klopt niet", 401)
         if status != 200 or not isinstance(data, dict) or not isinstance(data.get("ticket"), str):
             raise Deny(f"Proxmox kan nu niemand aanmelden (fout {status})", 503)
         real = data.get("username")     # with AD and LDAP a capital sometimes makes no difference; Proxmox knows the real name
@@ -1091,17 +1114,14 @@ class Gate:
         if kind not in ("totp", "recovery", "yubico") or not re.fullmatch(r"[A-Za-z0-9-]{4,64}", code):
             raise Deny("dat is geen geldige code", 400)
         user = h["user"]
-        wait = self.wait_left(user)
-        if wait > 0:
-            raise Deny(f"te veel foute pogingen, probeer het over {wait + 1:.0f} seconden opnieuw", 429)
-        status, data = pve_call("POST", "/access/ticket", {
-            "username": user, "password": f"{kind}:{code}", "tfa-challenge": h["ticket"]})
-        if status not in (200, 401):
-            raise Deny(f"Proxmox kan nu niemand aanmelden (fout {status})", 503)
-        if status != 200 or not isinstance(data, dict) or not data.get("ticket") or data.get("NeedTFA") or (
-                data.get("username") != user):
-            self.failed(user, "verkeerde 2FA-code")
-            raise Deny("die code klopt niet", 401)
+        with self.turn(user):
+            status, data = pve_call("POST", "/access/ticket", {"username": user, "password": f"{kind}:{code}", "tfa-challenge": h["ticket"]})
+            if status not in (200, 401):
+                raise Deny(f"Proxmox kan nu niemand aanmelden (fout {status})", 503)
+            if status != 200 or not isinstance(data, dict) or not data.get("ticket") or data.get("NeedTFA") or (
+                    data.get("username") != user):
+                self.failed(user, "verkeerde 2FA-code")
+                raise Deny("die code klopt niet", 401)
         with self.lock:
             if not self.half.pop(token, None):      # a code can be used only once
                 raise Deny("meld je opnieuw aan", 401)
@@ -1295,11 +1315,16 @@ class Gate:
             h, m = map(int, spec["until"].split(":"))
             y = time.localtime()
             end = next(x for x in (time.mktime((y.tm_year, y.tm_mon, y.tm_mday + d, h, m, 0, 0, 0, -1)) for d in (0, 1)) if x > time.time())
+        hold = []
+        if isinstance(q.get("wait"), list):      # a group and not chosen one by one: then the test group goes first
+            all_ = [types.SimpleNamespace(**{**g, "template": False}) for g in inv if g["kind"] != "host"]
+            late = wait_for_test(cfg, [t for t in all_ if t.key in keys], all_, set(map(str, q["wait"])))
+            hold, got = [r["name"] for r in got if r["key"] in late], [r for r in got if r["key"] not in late]
         plan = forecast(got, history(runs), {**cfg, **({"parallel": spec["parallel"]} if spec["parallel"] else {})}, time.time(),
                         "reboot" in spec["flags"] or cfg["reboot"] == "if-needed", end)
         went = [p for p in plan if p["start"]]
         return {"start": time.time(), "end": max((p["end"] for p in went), default=None), "n": len(plan),
-                "reboot": [p["name"] for p in plan if p["reboot"]], "late": [p["name"] for p in plan if not p["start"]],
+                "reboot": [p["name"] for p in plan if p["reboot"]], "late": [p["name"] for p in plan if not p["start"]], "hold": hold,
                 "pairs": pair_trouble(rows, inv, keys) if cfg["pair_check"] else []}
 
     def op_planning(self, q, s, role):
@@ -1463,6 +1488,32 @@ def cal_lines(days, at, dates=(), nth=()):
     return [f"{week}*-*-* {at}" if week else at]
 
 
+def cal_gap(days, at, dates=(), nth=(), today=None):
+    """Where the clock moves forward one hour does not exist, and systemd then skips that whole day: [the line that starts it an hour later that day]."""
+    h, m = map(int, at.split(":"))
+    y, mon, day = today or time.localtime()[:3]
+    for n in range(366):
+        if time.localtime(time.mktime((y, mon, day + n, h, m, 0, 0, 0, -1)))[3:5] == (h, m):
+            continue
+        d = time.localtime(time.mktime((y, mon, day + n, 12, 0, 0, 0, 0, -1)))
+        size = calendar.monthrange(d.tm_year, d.tm_mon)[1]
+        week = lambda x: set(range(size - 6, size + 1)) if x < 0 else set(range(7 * x - 6, 7 * x + 1))
+        that = week(-1 if d.tm_mday > size - 7 else (d.tm_mday + 6) // 7)       # the clock changes on the last Sunday of a month, or on the second: the same every year
+        if dates:
+            that &= {size if x < 0 else x for x in dates}
+        elif d.tm_wday not in days:
+            return []
+        elif nth:
+            that &= set().union(*map(week, nth))
+        return [f"{DAYS[d.tm_wday]} *-{d.tm_mon:02d}-{','.join(f'{x:02d}' for x in sorted(that))} {(h + 1) % 24:02d}:{m:02d}"] * bool(that)
+    return []
+
+
+def cal_unit(lines, gap):
+    """The lines of a timer. The one for summer time has a space, so nobody takes it for a moment that somebody chose."""
+    return "".join(f"OnCalendar={x}\n" for x in lines) + "".join(f"# the night the clock moves forward\nOnCalendar = {x}\n" for x in gap)
+
+
 def cal_read(text):
     """The same the other way around: {days, time, dates, nth}. An error if someone wrote something else there."""
     out = {"days": list(range(7)), "time": "", "dates": [], "nth": []}
@@ -1534,10 +1585,10 @@ def write_plan(n, days, at, argv, on=True, dates=(), nth=()):
     name, svc, tim = plan_files(n)
     me = safe_script(public=False)
     args = " ".join(shlex.quote(x).replace("%", "%%").replace("$", "$$") for x in argv)
-    when_ = "\n".join(f"OnCalendar={x}" for x in cal_lines(days, at, dates, nth))
+    when_ = cal_unit(cal_lines(days, at, dates, nth), cal_gap(days, at, dates, nth))
     svc.write_text("[Unit]\nDescription=nightshift\nWants=network-online.target\nAfter=network-online.target pve-guests.service\n\n"
                    f"[Service]\nType=oneshot\nExecStart={sys.executable} -I {me} {args}\n")
-    tim.write_text(f"[Unit]\nDescription=nightshift\n\n[Timer]\n{when_}\n\n[Install]\nWantedBy=timers.target\n")
+    tim.write_text(f"[Unit]\nDescription=nightshift\n\n[Timer]\n{when_}\n[Install]\nWantedBy=timers.target\n")
     subprocess.run(["systemctl", "daemon-reload"], check=True)
     if on:
         subprocess.run(["systemctl", "enable", "--quiet", f"{name}.timer"], check=True)
@@ -1585,7 +1636,7 @@ def cmd_timer(argv):
             print("Geen planning ingesteld. Instellen: nightshift timer 06:00 run all")
         for p in plans:
             days = T(cal_text(p)) if p["dates"] or p["nth"] or len(p["days"]) == 7 else " ".join(T(DAGEN[d]) for d in p["days"])
-            print(f"  {p['time']}  {days:<21} {'' if p['on'] else '(uit) '}nightshift {shlex.join(p['argv'])}")
+            print(f"  {p['time']}  {days:<21} {'' if p['on'] else T('(uit)') + ' '}nightshift {shlex.join(p['argv'])}")
         return 0
     if argv == ["off"]:
         for n in [p["id"] for p in plans] + odd:
@@ -1801,26 +1852,42 @@ def toml_key(k):
     return k if re.fullmatch(r"[A-Za-z0-9_-]+", k) else json.dumps(k, ensure_ascii=False)
 
 
+def toml_part(text):
+    try:
+        return toml(text)
+    except ValueError:
+        return None
+
+
 def toml_edit(text, values):
     """Changes only the settings named and leaves the rest, comments included. None = remove."""
-    want = {k: v for k, v in {**toml(text), **values}.items() if v is not None and v != {}}
+    old = toml(text)
+    want = {k: v for k, v in {**old, **values}.items() if v is not None and v != {}}
     lines = text.splitlines()
     for k, v in values.items():
         if isinstance(DEFAULTS[k], dict):
-            keep, inside = [], False
+            keep, inside, at = [], False, None
             for line in lines:
                 if line.lstrip().startswith("["):
                     inside = bool(re.match(rf"\s*\[\s*\"?{k}\"?\s*[\].]", line))
-                if not inside:
+                    at = len(keep) if inside and at is None else at
+                if not inside or line.lstrip().startswith("#"):         # a comment stays, also the one that belongs to the next section
                     keep.append(line)
-            lines = keep + (["", *toml_section(k, v).split("\n")] if v else [])
+            at = len(keep) if at is None else at
+            new = toml_section(k, v).split("\n") if v else []
+            lines = keep[:at] + [""] * bool(at and keep[at - 1].strip()) + new + [""] * bool(new and keep[at:]) + keep[at:]
             continue
         end = next((i for i, x in enumerate(lines) if x.lstrip().startswith("[")), len(lines))
         at = [i for i in range(end) if re.match(rf"\s*\"?{k}\"?\s*=", lines[i])]
         new = [] if v is None else [f"{k} = {toml_value(v)}"]
         if at:
-            lines[at[0]:at[0] + 1] = new
+            stop = next((j for j in range(at[0] + 1, end + 1) if toml_part("\n".join(lines[at[0]:j])) == {k: old[k]}), at[0] + 1)     # a list over several lines
+            lines[at[0]:stop] = new
         else:
+            top = end
+            while end < len(lines) and top and lines[top - 1].lstrip().startswith("#"):       # the comment above a section belongs to it
+                top -= 1
+            end = top if top and not lines[top - 1].strip() else end
             while end and not lines[end - 1].strip():
                 end -= 1
             lines[end:end] = new
@@ -2349,7 +2416,7 @@ class Doer:
             bad = [(g, why) for g, why in zip(todo, pool.map(put, todo)) if why]
         if bad:
             raise Deny(f"Proxmox weigert de tag{' bij ' + ', '.join(g['name'] for g, _ in bad[:5]) if len(todo) > 1 else ''}: {bad[0][1]}", 409)
-        return {"audit": f"tag {tag} {'aan' if q.get('on') is True else 'uit'} op " + ", ".join(f"{g['name']} ({g['id']})" for g in todo)}
+        return {"audit": f"tag {tag} {'aan' if q.get('on') is True else 'uit'} op " + ", ".join(f"{g['name']} ({g['key']})" for g in todo)}
 
     def do_pair(self, q, user, inv):
         """Machines that back each other up never go together. Kept as a group tag in Proxmox, so everyone sees it."""
@@ -2524,6 +2591,8 @@ class Doer:
         except subprocess.TimeoutExpired:
             return {"code": 504, "error": "dit duurt te lang, kijk op de node"}
         except Exception as e:
+            if isinstance(e, PermissionError) and str(ETC_PVE) in str(e.filename):      # without quorum it is read-only
+                return {"code": 409, "error": f"dat is niet te bewaren in {ETC_PVE}: {e.strerror}"}
             traceback.print_exc()
             return {"code": 500, "error": f"mislukt: {type(e).__name__}, zie: journalctl -u nightshift-do"}
 
@@ -3484,7 +3553,7 @@ def cmd_uninstall(argv):
     CMK_OFF.unlink(missing_ok=True)
     PLAN_OFF.unlink(missing_ok=True)
     row("Checkmk", "weg" if had else "was er niet")
-    kept = [f for c in config_files() for f in (c, c.with_name(c.name + ".vorige")) if f.exists()] + [f for f in (MAIL_KEY, API_FILE) if f.exists()] + [LOGDIR] * LOGDIR.exists()
+    kept = [f for c in config_files() for f in (c, c.with_name(c.name + ".vorige")) if f.exists()] + [f for f in (MAIL_KEY, API_FILE, EXT_FILE) if f.exists()] + [LOGDIR] * LOGDIR.exists()
     if a.purge and (other := home_node()):          # that node still uses the settings of the cluster
         row("instellingen", f"van het cluster blijven staan, want node {other} gebruikt ze")
         kept = [f for f in kept if ETC_PVE not in f.parents]
@@ -3509,7 +3578,7 @@ def cmd_uninstall(argv):
         pass
     row("script", "weg" if had else "was er niet")
     if kept and not a.purge:
-        print("\nBewaard (weg met: uninstall --purge)")
+        print("\nBewaard, verwijder ze zelf als je ze niet meer nodig hebt")
         for f in kept:
             print(f"  {f}")
     own = Path(AGENT).parent

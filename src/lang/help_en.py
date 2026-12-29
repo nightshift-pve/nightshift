@@ -61,7 +61,7 @@ HELP_EN = {
   --backup-max-age TIME    how old that backup may be [default: 24h]
  What is included (first three: not with repair)
   --extras LIST            docker,snap,flatpak or all, and apps [default: none]
-                           and apps, see: nightshift help apps
+                           about apps: nightshift help apps
   --security-only          security updates only; hosts and --extras wait
   --remove LIST            remove this software [default: none]
   --windows-source SOURCE  where Windows updates come from:
@@ -71,11 +71,11 @@ HELP_EN = {
   --on LIST  --off LIST    switches for this time, see: nightshift config
   --reboot                 restart afterwards where needed, hosts never
  Progress
-  --parallel N             this many at once per node [default: 2, check 8]
+  --parallel N             this many at once per node [default: 2, check 8, upgrade 1]
   --max-failures N         stop after this many failures [default: 3 or 5%]
   --rest-now               run: do not wait for the test group (tag canary)
   --until HH:MM            nothing new starts after this
-  --preview                only show how long it takes and what restarts
+  --preview                run: only show how long it takes and what restarts
   --plain                  lines of text instead of the live screen
  Order
   --sort COLUMN            id, name, node, type, status, reboot, backup or
@@ -149,6 +149,7 @@ HELP_EN = {
   --leave                  do not move machines back afterwards
 """,
     "overig": """OPTIONS OF OTHER COMMANDS
+  software --all           also what nobody installed by hand
   list --not TARGET...     leave out guests
   list --sort COLUMN       also by os, reachable or tags
   report --full            all details and explanation of the last run
@@ -263,7 +264,7 @@ HELP_EN = {
   - pick them with: vps, ext:vps or external; they also belong to all and linux
  A backup first
   - Nightshift cannot make one there, so it only updates after you say there
-    is one: nightshift external confirm vps
+    is one: nightshift external confirm vps (--undo: not after all)
   - that counts for 7 days, change it with: external_backup = "14d", or "off"
   - or let your own backup script do this when it is done:
       touch /var/lib/nightshift-backup
@@ -292,6 +293,8 @@ HELP_EN = {
  What stops it
   held packages, a broken apt, too little room, or a Proxmox that cannot start
   the new Debian in a container yet
+ Options
+  --not  --parallel  --max-failures  --until  --plain  --sort  --reverse
 """,
     "docker": """DOCKER (--extras docker)
   - check always shows which containers have a newer version
@@ -488,4 +491,3 @@ CHECKMK (through piggyback)
   {log}
 """,
 }
-TOPICS_EN = {"round": "ronde"}

@@ -671,8 +671,11 @@ alles van pve-update, het oude commando werkt nog|everything from pve-update, th
 Let op|Note
 node {} houdt dit cluster bij, installeer Nightshift ook daar|node {} looks after this cluster, install Nightshift there too
 er loopt nog een run, wacht die af of stop hem eerst: nightshift stop|a run is still active, wait for it or stop it first: nightshift stop
+webinterface|web interface
+instellingen|settings
 was er niet|was not there
-Bewaard (weg met: uninstall --purge)|Kept (remove with: uninstall --purge)
+weg|removed
+Bewaard, verwijder ze zelf als je ze niet meer nodig hebt|Kept, delete them yourself if you no longer need them
 Blijft staan: kopieën van je eigen repo's en /etc, in {}|Stays: copies of your own repos and /etc, in {}
 Dit vraagt aandacht|This needs attention
 Eén ding vraagt aandacht|One thing needs attention
@@ -681,7 +684,6 @@ In deze volgorde gepatcht|Patched in this order
 Wat er is bijgewerkt|What was updated
 Wat gebruikers merkten|What users noticed
 heeft je nodig na de update|needs you after the update
-is niet goed bijgewerkt|was not updated properly
 is teruggezet|was restored
 en meer|and more
 niet aan de beurt gekomen|never got their turn
@@ -800,11 +802,14 @@ klaar|done
 nodig|needed
 geen|none
 snapshot|snapshot
+Herstart|Restart
 herstart|restarted
 mislukt|failed
 {} mislukt|{} failed
 overgeslagen|skipped
-controleren|check it
+controleren|checking
+nakijken|check it
+nakijken: {}|check it: {}
 teruggedraaid|rolled back
 verwijderd|removed
 {} verwijderd|{} removed
@@ -1149,7 +1154,7 @@ hard uit en weer aan gezet:|forced off and on again:
 opslag {} voor backups bestaat niet, kies uit: {}|storage {} for backups does not exist, choose from: {}
 versturen, zie: help mail|sending, see: help mail
   Naar:     {}|  To:       {}
-  Via:      |  Through:  
+  Via:      |  Via:      
   Afzender: {}|  Sender:   {}
   Laatste:  {}, {}|  Last:     {}, {}
 , wachtwoord ontbreekt|, password missing
@@ -1542,6 +1547,7 @@ derde|third
 vierde|fourth
 laatste|last
 {} {} van de maand|{} {} of the month
+dag {} van de maand en de laatste dag|day {} and the last day of the month
 dag {} van de maand|day {} of the month
 en de laatste dag|and the last day
 de laatste dag van de maand|the last day of the month
@@ -1641,3 +1647,46 @@ Bijgewerkt, maar niet alles draait zoals ervoor|Updated, but not everything runs
 Er is niets veranderd|Nothing was changed
 Een deel van de updates kan al geïnstalleerd zijn|Some of the updates may already be installed
 Kijk in het logboek wat er misging en probeer het opnieuw|See in the log what went wrong and try again
+gepland|planned
+gepauzeerd|paused
+patchronde {}|patch round {}
+patchronde gepauzeerd|patch round paused
+patchronde hervat|patch round resumed
+goedgekeurd: patchronde {}|approved: patch round {}
+{}, klaar rond {}|{}, finished around {}
+pakketconflict|package conflict
+{} ontbreekt|{} is missing
+{} ongebruikt|{} unused
+{} niet geinstalleerd|{} not installed
+{} niet bijgewerkt|{} not updated
+{} zelf bijwerken|update {} yourself
+{} {} beschikbaar|{} {} available
+{} wacht een week|{} waits a week
+{}: schijf te vol|{}: disk too full
+{}: geen updater|{}: no updater
+apt gerepareerd|apt repaired
+apk gerepareerd|apk repaired
+staat uit, te weinig geheugen|powered off, too little memory
+backup gemaakt|backup made
+beveiliging|security
+geen, zo ingesteld|none, set that way
+{} schema's|{} schedules
+de run is niet gestart, zie {}|the run did not start, see {}
+hangt|stuck
+onvolledig|incomplete
+interne fout|internal error
+{}x geprobeerd|tried {}x
+kies er één: --from-backup, --to of --release|choose one: --from-backup, --to or --release
+{}onbekende extra '{}', kies uit: {}|{}unknown extra '{}', choose from: {}
+Wacht op de testgroep: {}|Waiting for the test group: {}
+van Debian {} naar {}, {} pakketten|from Debian {} to {}, {} packages
+app teruggezet, {}: {}|app put back, {}: {}
+tijdelijk meer: {}|more for a while: {}
+1 updates beschikbaar|1 update available
+staat nu uit|is powered off
+heeft je nodig|needs you
+teruggezet, daarom slaat de planning ze over.|restored, so the schedule skips them.
+Fel verlicht heeft updates, rood vraagt aandacht.|Brightly lit means updates are waiting, red needs attention.
+Fel verlicht is herstart, rood vraagt aandacht.|Brightly lit means restarted, red needs attention.
+, overgeslagen|, skipped
+, {} overgeslagen|, {} skipped

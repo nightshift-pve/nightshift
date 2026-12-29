@@ -25,6 +25,9 @@ Proxmox-hosts|Proxmox hosts
 Geen verbinding met de node|No connection to the node
 er ging iets mis|something went wrong
 Niet gelukt|Did not work
+Ja|Yes
+Er verandert niets|Nothing changes
+Het adres moet met https:// beginnen|The address has to start with https://
 Let op|Note
 Je bent afgemeld|You are signed out
 Wat je nog niet had opgeslagen, is niet bewaard.|Changes you had not saved are lost.
@@ -647,7 +650,7 @@ Golf|Wave
 Nu doen|Do it now
 Herstart aan het eind|Restart at the end
 tot|to
-Zet je dit aan, dan wordt elke maand in één weekend alles bijgewerkt. Eerst een testgroep, dan pas de rest. Hiernaast zie je hoe het eerstvolgende weekend zou lopen.|Turn this on and everything is updated in one weekend each month. First a test group, only then the rest. The next weekend is shown here as an example.
+Zet je dit aan, dan wordt elke maand in één weekend alles bijgewerkt. Eerst een testgroep, dan pas de rest. Hier zie je alvast hoe het eerstvolgende weekend zou lopen.|Turn this on and everything is updated in one weekend each month. First a test group, only then the rest. The next weekend is shown here as an example.
 testgroep, vanaf|test group, from
 De patchronde loopt vanaf|The patch round runs from
 . Instellen en starten doe je daar.|. Set it up and start it there.
@@ -1151,6 +1154,9 @@ Backup en bijwerken|Back up and update
 Verdwenen repositories uitzetten|Disable repositories that are gone
 pas als zeker is dat die niet meer bestaat, met een kopie. Die van de distributie zelf nooit|only once it is certain they no longer exist, with a copy. Never those of the distribution itself
 Niet wachten op de testgroep|Do not wait for the test group
+machine wacht|machine waits
+machines wachten|machines wait
+de testgroep gaat eerst|the test group goes first
 mee, als daar alles goed ging|, if everything went well there
 of na 5% van de machines, als dat meer is. Daarna begint er niets nieuws|or after 5% of the machines, if that is more. Nothing new starts after that
 die bestaat niet meer en houdt apt tegen|it no longer exists and blocks apt

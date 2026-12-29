@@ -127,7 +127,7 @@ def mail_html(m, image="cid:nacht"):
     """m: cluster, title, when, head, lead, nodes, stats, steps, attention, changes, notes, next, url"""
     e = lambda x: html.escape(str(x), quote=True)
     ink, mute, line = "#2b2430", "#746a79", "#ece6ec"
-    cell = lambda body, style="", more="": f'<td style="{FONT};{style}" {more}>{body}</td>'
+    cell = lambda body, style="", more="": f'<td style="{FONT};word-break:break-word;{style}" {more}>{body}</td>'
     space = lambda n, bg="": f'<tr><td height="{n}" {f"bgcolor={chr(34)}{bg}{chr(34)}" if bg else ""} style="height:{n}px;line-height:{n}px;font-size:1px">&nbsp;</td></tr>'
     title = lambda t: f'<tr>{cell(e(t), f"padding:30px 32px 10px;font-size:17px;font-weight:600;letter-spacing:-.01em;color:{ink}")}</tr>'
     tint = {"ok": "#8fd89a", "gold": "#f0cda9", "bad": "#f58d86", "": "#f7f2ef"}
@@ -200,8 +200,8 @@ def mail_html(m, image="cid:nacht"):
             '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#efe9ee" style="background:#efe9ee"><tr><td align="center" style="padding:24px 10px">'
             '<!--[if mso]><table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0"><tr><td><![endif]-->'         # Outlook does not know max-width
             '<table role="presentation" width="600" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="width:100%;max-width:600px;background:#ffffff;border-radius:14px;overflow:hidden">'
-            + "".join(out) + f'</table><p style="{FONT};margin:16px 0 0;font-size:12px;line-height:18px;color:#8a7f8d">' + T("In het plaatje is elk gebouw een host en elk raam een machine.") + "<br>"
-            + T("Fel verlicht is bijgewerkt, rood vraagt aandacht.") + '</p><!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>')
+            + "".join(out) + f'</table><p style="{FONT};margin:16px 0 0;font-size:12px;line-height:18px;color:#8a7f8d">' + (T("In het plaatje is elk gebouw een host en elk raam een machine.") + "<br>"
+                  + T(m.get("lit") or "Fel verlicht is bijgewerkt, rood vraagt aandacht.") if m["nodes"] else "") + '</p><!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>')
 
 
 def count(n, one, many):
@@ -233,12 +233,13 @@ def mail_facts(jobs, inv):
     need = [{"name": Said(j["name"]), "head": head[j["result"]], "bad": True, "text": "; ".join(dict.fromkeys([j["msg"], *j["warnings"][-1:]]))[:400]} for j in bad]
     why = {}
     for j in stay:
-        why.setdefault(re.split(r"[:(.]", j["msg"])[0] if not j["msg"].startswith("geen vangnet") else j["msg"], []).append(j)
+        why.setdefault("teruggezet, daarom slaat de planning ze over." if j["msg"].startswith("teruggezet op ") else
+                       re.split(r"[:(.]", j["msg"])[0].strip() if not j["msg"].startswith("geen vangnet") else j["msg"], []).append(j)
     for text, js in why.items():
         need.append({"name": named([j["name"] for j in js]), "head": "is overgeslagen" if len(js) == 1 else "zijn overgeslagen", "bad": False,
                      "text": js[0]["msg"][:400] if len(js) == 1 else cap(text)})
     if left:
-        need.append({"name": count(len(left), "machine", "machines"), "head": "niet aan de beurt gekomen", "bad": False, "text": join_names([j["name"] for j in left][:8]) + (" en meer" if len(left) > 8 else "")})
+        need.append({"name": count(len(left), "machine", "machines"), "head": "niet aan de beurt gekomen", "bad": False, "text": named([j["name"] for j in left])})
     for js, text in ((boot, "De updates staan erop, alleen de herstart moet nog."), (hosts, "Nightshift kan de hosts één voor één herstarten: kies op het overzicht Herstart nodig.")):
         if js:
             need.append({"name": named([j["name"] for j in js]), "head": "wacht nog op een herstart" if len(js) == 1 else "wachten nog op een herstart", "bad": False,
@@ -282,6 +283,8 @@ def run_mail(st):
     if st["mode"] != "run":
         # count what really happened: whoever could not be reached or needed nothing is not 'restarted' or 'fine'
         bad, mode = len(f["bad"]), st["mode"]
+        for a in f["need"] if mode != "upgrade" else ():       # nothing was updated here
+            a["head"] = {"is niet goed bijgewerkt": "ging mis", "heeft je nodig na de update": "heeft je nodig"}.get(a["head"], a["head"])
         did = len(f["ok"]) + (len(f["same"]) if mode in ("check", "repair") else 0)
         word = {"check": "gecontroleerd", "reboot": "herstart", "remove": "opgeschoond", "repair": "nagelopen"}.get(mode, "klaar")
         head = f"{bad} van {n} machines {'ging' if bad == 1 else 'gingen'} mis" if bad else f"{count(did, 'machine', 'machines')} {word}" if did else "Er was niets te doen"
@@ -297,7 +300,8 @@ def run_mail(st):
         lead = f"De run is eerder gestopt: {st['stop']}."
     notes = [("Tijdstip", f"{day_name(st['start'])}, {hhmm(st['start'])} tot {hhmm(st['end'] or time.time())}", clock((st["end"] or time.time()) - st["start"])), *f["notes"]]
     return {"cluster": cluster_name(), "title": title, "when": st.get("label") or st["title"], "head": head, "lead": lead, "nodes": f["nodes"], "stats": f["stats"],
-            "steps": None, "attention": f["need"], "changes": f["changes"], "notes": notes, "next": None, "url": web_url(), "bad": len(f["bad"]), "run": st["run"]}
+            "steps": None, "attention": f["need"], "changes": f["changes"], "notes": notes, "next": None, "url": web_url(), "bad": len(f["bad"]), "run": st["run"],
+            "lit": {"check": "Fel verlicht heeft updates, rood vraagt aandacht.", "reboot": "Fel verlicht is herstart, rood vraagt aandacht."}.get(st["mode"], "")}
 
 
 def round_mail(rd, st, month, why="", wave=None):
@@ -313,9 +317,10 @@ def round_mail(rd, st, month, why="", wave=None):
         if not mine:
             continue
         bad, left = sum(j["result"] in ("failed", "unhealthy", "rolledback") for j in mine), len(x.get("left", []))
+        out = sum(j["result"] == "skipped" for j in mine) - sum(j["key"] in x.get("left", []) for j in mine)
         n = count(len(mine), *(("host", "hosts") if w == "hosts" else ("machine", "machines")))
         steps.append({"name": WAVES[w], "day": day_name(x["start"], True), "when": f"{hhmm(x['start'])} - {hhmm(x['end'] or now) if x.get('end') else '...'}",
-                      "s": "bad" if bad else said.get(x.get("state"), "ok"), "n": n + (f", {bad} ging{'en' if bad > 1 else ''} mis" if bad else f", {left} niet op tijd" if left else ", alles goed")})
+                      "s": "bad" if bad else said.get(x.get("state"), "ok"), "n": n + (f", {bad} ging{'en' if bad > 1 else ''} mis" if bad else f", {left} niet op tijd" if left else ", overgeslagen" if out == len(mine) else f", {out} overgeslagen" if out > 0 else ", alles goed")})
     order = list(WAVES)
     steps.sort(key=lambda s: order.index(next(k for k, v in WAVES.items() if v == s["name"])))
     ends = [x["end"] for x in st["waves"].values() if x.get("end") and x.get("runs")]
@@ -326,7 +331,7 @@ def round_mail(rd, st, month, why="", wave=None):
         head = "De patchronde wacht op je akkoord" if waits else "De patchronde staat stil"
         lead = "De testgroep is klaar. Zonder akkoord begint de rest niet." if waits else f"{why[0].upper() + why[1:]}. Er wordt niets meer bijgewerkt tot jij kiest: opnieuw of toch door."
     elif wave:
-        name += f", {WAVES[wave].lower() if wave != 'hosts' else 'hosts'}"
+        name += f", {T(WAVES[wave]).lower() if wave != 'hosts' else 'hosts'}"
     after = rd.times(month_after(month), st)
     nxt = None if why or wave else (f"Volgende ronde: weekend van {day_name(after['begin']).split(' ', 1)[1]}",
                                     (f"De testgroep gaat {day_name(after['test'])} al, de rest zaterdag om {hhmm(after['begin'])}." if after["test"] != after["begin"]
@@ -691,7 +696,7 @@ def send_mail(dest, m, extra=None, test=False):
 
 
 def send_once(dest, m, extra=None):
-    m = T_all(m, ("cluster", "nodes", "url", "run", "bad"))
+    m = T_all(m, ("cluster", "nodes", "url", "run", "bad", "lit"))
     kind, _, addr = dest.partition(":")
     subject, text = f"Nightshift {m['cluster']}: {m['head']}", mail_text(m)
     if kind == "mail":

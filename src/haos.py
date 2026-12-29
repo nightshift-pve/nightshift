@@ -178,7 +178,7 @@ class HomeAssistant:
             if held:        # nothing done and something is still ready: then this counts as looking, otherwise it seems completely up to date
                 w.set(job, result="ok", look=True, msg=f"{len(held)} updates beschikbaar, {self.names(held)}", reboot=waits)
             else:
-                w.set(job, result="uptodate", msg="al bijgewerkt", reboot=waits)
+                w.set(job, result="uptodate", msg=w.backup_anyway(job), reboot=waits)
             return
         snap, before = w.safety(job), self.sick()
         done, bad = [], []

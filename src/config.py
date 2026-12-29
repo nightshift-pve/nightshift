@@ -1,8 +1,8 @@
 # ------------------------------------------------------------------ helpers
-def duration(text):
+def duration(text, name=""):
     m = re.fullmatch(r"\s*(\d+)\s*([smhdw]?)\s*", str(text))
     if not m:
-        raise Usage(f"ongeldige tijdsduur '{text}', gebruik bijvoorbeeld 30m, 24h of 7d")
+        raise Usage(f"{name and name + ': '}ongeldige tijdsduur '{text}', gebruik bijvoorbeeld 30m, 24h of 7d")
     return int(m[1]) * {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}[m[2]]
 
 
@@ -149,7 +149,7 @@ def outside(text):
 
 def check_config(cfg):
     for k in ("backup_max_age", "snapshot_keep", "log_keep", "timeout", "stall", "lock_wait", "wait_users_max"):
-        duration(cfg[k])
+        duration(cfg[k], k)
     for k, least, text in (("stall", 60, "1m"), ("timeout", 300, "5m")):
         if POLL >= 1 and duration(cfg[k]) < least:
             raise Usage(f"{k} moet minstens {text} zijn")
@@ -170,10 +170,10 @@ def check_config(cfg):
             if where and (k not in OWN or type(v) is not type(DEFAULTS[k])):
                 raise Usage(f"{where}'{k}' {'heeft het verkeerde type' if k in OWN else 'kan niet per machine'}")
         if c.get("external_backup", "off") != "off":
-            duration(c["external_backup"])
+            duration(c["external_backup"], where + "external_backup")
         wrong = [str(x) for x in c.get("extras", []) if x not in (*EXTRAS, APPS)]
         if wrong:
-            raise Usage(f"{where}onbekende extra '{wrong[0]}', kies uit: {', '.join((*EXTRAS, APPS))} of all")
+            raise Usage(f"{where}onbekende extra '{wrong[0]}', kies uit: {', '.join((*EXTRAS, APPS))}" + (" of all" if not where and cfg.get("forced") else ""))
         for k in SOFT_LISTS:
             check_names(k, c.get(k, []), where)
         both = {*c.get("remove", [])} & {*c.get("ensure", [])}

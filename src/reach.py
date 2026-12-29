@@ -53,8 +53,9 @@ class Reach:
                 job.patience = wait + 60
                 self.follow(job)
                 r = g.node.run([g.tool, "shutdown", g.key, "--timeout", str(wait)], timeout=wait + 60)
-                self.woken(g.key, False)
-                if r.rc != 0:
+                if r.rc == 0:       # otherwise it stays in the list, and a next run tries once more
+                    self.woken(g.key, False)
+                else:
                     self.warn(job, f"kon niet weer worden uitgezet: {r.error}")
 
     def woken(self, key, on):

@@ -115,9 +115,10 @@ class Inside:
             try:
                 d = self.agent_follow(job, mode)
                 break
-            except Fail:        # Windows may restart once more, minutes after the first time: what ran there is gone then, and is simply done again
+            except Fail as e:        # Windows may restart once more, minutes after the first time: what ran there is gone then, and is simply done again
                 res = self.reboot(job, itself=True) if left and job.t.win and job.boot and not (job.gone or job.adrift) else False
                 if res is False:
+                    job.adrift = job.adrift or isinstance(e, Late)      # it may still begin: then the machine stays on
                     raise
                 if res:
                     return {"result": "unhealthy", "health": "bad", "msg": "problemen na de herstart"}
@@ -165,7 +166,7 @@ class Inside:
         """Windows lists every update in the log, with the KB number in the title."""
         found, done = {}, {}
         for line in (self.dir / f"{job.t.key}.log").read_text(errors="replace").splitlines():
-            m = re.match(r"\S+ \S+ (?:\[[\d:]+\] )?(beschikbaar|installeren|mislukt \([^)]*\)): (.+)", line)
+            m = re.match(r"\S+ \S+ (?:\[[\d:]+\] )?(beschikbaar|installeren|mislukt \([^)]*\)|niet meer nodig): (.+)", line)
             if not m:
                 continue
             title, kb, ver = m[2].strip(), re.search(r"KB\d{6,8}", m[2]), re.search(r"\(Version ([\d.]+)\)", m[2])
@@ -177,6 +178,8 @@ class Inside:
                 done[title] = row
             else:
                 done.pop(title, None)
+                if m[1] == "niet meer nodig":
+                    found.pop(title, None)
         return [x for t, x in found.items() if t not in done], list(done.values())
 
     def eject(self, job):
@@ -235,7 +238,7 @@ class Inside:
                   and (k != "remove_leftovers" or mode != "remove")),
                 *self.soft_args(job, mode, cfg)]
         if APPS in cfg["extras"] and not t.win and cfg["hold"]:
-            args.append(f"appoff={','.join(cfg['hold'])}")
+            args.append(f"appoff={','.join(cfg['hold'])}".replace("*", "%"))       # the restricted account lets no star through
         if mode == "apps":
             args += job.extra_args
         if mode in ("update", "apps") and t.kind != "host" and not t.win and (cfg.get("before") or cfg.get("after")):
@@ -267,9 +270,9 @@ class Inside:
             r = t.agent("poll", str(off))
             d, warns = self.parse(r.out)
             if unsure and r.rc == 0 and d.get("id") != mine:       # it is there, but nothing has started: this is still the result of an earlier job
-                if time.time() - begin < 30 * min(POLL, 1):
+                if time.time() - begin < (300 if t.win else 30) * min(POLL, 1):      # Windows was already too busy to answer within two minutes
                     continue
-                raise Fail(f"agent start niet: {first.error}")
+                raise Late(f"agent start niet: {first.error}")
             if r.rc != 0 or "log" not in d:
                 # Normal when the guest agent or the network is being updated right now
                 lost = lost or time.time()

@@ -87,13 +87,14 @@ def snapshot_time(name):
         return None
 
 
-def do_rollback(g, snap):
+def do_rollback(g, snap, on=False):
+    """'on': it was running before the run began, so it has to run afterwards, also when it is off now because of the update."""
     g.reload()      # may have moved to another node in the meantime
     was = g.refresh_status()
     r = g.node.run([g.tool, "rollback", g.key, snap], timeout=1800)
     if r.rc != 0:
         raise Fail(f"rollback mislukt: {r.error}")
-    if was == "running" and g.refresh_status() != "running":
+    if (on or was == "running") and g.refresh_status() != "running":
         r = g.node.run([g.tool, "start", g.key], timeout=300)
         if r.rc != 0:
             raise Fail(f"teruggezet, maar starten mislukt: {r.error}")

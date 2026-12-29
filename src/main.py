@@ -64,7 +64,7 @@ import zlib
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait as wait_for
 from pathlib import Path
 
-VERSION = "5.38.1"
+VERSION = "5.39.0"
 OURS = r"nightshift|pve-update"         # the name up to and including 5.17
 ETC_PVE = Path(os.environ.get("PVU_ETC_PVE", "/etc/pve"))
 ETC = Path(os.environ.get("PVU_ETC", "/etc"))
@@ -75,7 +75,8 @@ LOCK = ETC_PVE / "pve-update.lock"      # old name, so a node with an older vers
 AGENT = "/var/lib/pve-update/agent.sh"
 STDPATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 WIN_UPLOAD = r"""$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'
-$dir = Join-Path $env:ProgramFiles 'pve-update'
+$root = @($env:ProgramW6432, $env:ProgramFiles | Where-Object { $_ })[0]
+$dir = Join-Path $root 'pve-update'
 [void](New-Item -ItemType Directory -Force -Path $dir)
 $text = (@($input) -join "`n")
 $file = Join-Path $dir 'agent.ps1'
@@ -115,6 +116,10 @@ class Skip(Exception):
 
 class Fail(Exception):
     again = False
+
+
+class Late(Fail):
+    """No answer to the question to start: whether it still begins is unknown."""
 
 
 def no_answer(e, r=None):

@@ -2,7 +2,7 @@
 C = {"red": "31", "green": "32", "yellow": "33", "blue": "36", "dim": "2", "bold": "1", "head": "1;36"}
 LOOK = {  # result -> (sign, colour, text)
     "ok": ("✔", "green", "klaar"), "uptodate": ("✔", "green", "up-to-date"),
-    "unhealthy": ("!", "yellow", "controleren"), "failed": ("✘", "red", "mislukt"),
+    "unhealthy": ("!", "yellow", "nakijken"), "failed": ("✘", "red", "mislukt"),
     "rolledback": ("↶", "yellow", "teruggedraaid"), "skipped": ("–", "dim", "overgeslagen")}
 OLD_BACKUP = 8 * 86400      # older than this stands out, even with only a weekly backup
 # Messages: (pattern, short text in the table, heading in the report, detail per machine). Most important first.
@@ -135,7 +135,7 @@ def advice(j, mode):
 
 
 def paint(text, color, on=True):
-    return f"\033[{C[color]}m{text}\033[0m" if on and color else text
+    return f"\033[{C[color]}m{text}\033[0m" if on and color and "NO_COLOR" not in os.environ else text
 
 
 def cut(text, width):
@@ -317,7 +317,7 @@ def totals(st, color=True):
     parts = [(active, "bezig", "blue"), (wait, "wacht", "dim"), (updates, "met updates", "blue"),
              (c["ok"] + c["uptodate"] - updates, "up-to-date" if st["mode"] == "check" else "klaar", "green"),
              (c["skipped"], "overgeslagen", "dim"), (sum(1 for j in st["jobs"] if j["reboot"]), "reboot nodig", "yellow"),
-             (c["unhealthy"], "controleren", "yellow"), (c["rolledback"], "teruggedraaid", "yellow"),
+             (c["unhealthy"], "nakijken", "yellow"), (c["rolledback"], "teruggedraaid", "yellow"),
              (c["failed"], "mislukt", "red" if c["failed"] else "green")]
     return " " + "   ".join(paint(f"{n} {T(text)}", col, color) for n, text, col in parts if n or text == "mislukt")
 
@@ -658,7 +658,7 @@ def view(d, plain=False, pid=None, order=(None, False)):
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))      # always leave the terminal tidy
         keys = Keys()
         # Separate screen page: the heading is always on line 2, and your old screen returns afterwards
-        sys.stdout.write("\033[?1049h\033[?25l" + (keys.MOUSE % ("h", "h") if keys.fd is not None else ""))
+        sys.stdout.write("\033[?1049h\033[?25l\033[?7l" + (keys.MOUSE % ("h", "h") if keys.fd is not None else ""))
     try:
         while True:
             try:
@@ -714,7 +714,7 @@ def view(d, plain=False, pid=None, order=(None, False)):
                 return 130
     finally:
         if not plain:
-            sys.stdout.write((keys.MOUSE % ("l", "l") if keys.old else "") + "\033[?25h\033[?1049l")
+            sys.stdout.write((keys.MOUSE % ("l", "l") if keys.old else "") + "\033[?7h\033[?25h\033[?1049l")
             sys.stdout.flush()
             keys.close()
         if closed:

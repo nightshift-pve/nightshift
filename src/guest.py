@@ -9,6 +9,8 @@ class GuestWork:
         self.cluster.read_members()
         if not g.node.online:
             raise Skip(f"node {g.node.name} is offline")
+        if self.mode != "check" and not self.cluster.quorate:      # what goes off now, Proxmox does not start again
+            raise Skip("cluster heeft geen quorum")
         if self.mode != "check" and by_itself(self.plan.get("by")) and (since := held().get(g.key)):
             raise Skip(f"teruggezet op {when(since)}, wacht tot je hem vrijgeeft")
         end = time.time() + duration(self.cfg["lock_wait"])
@@ -17,7 +19,7 @@ class GuestWork:
             self.still(job)
             job.seen = time.monotonic()
             self.set(job, phase=f"wacht op {g.conf['lock']}")
-            if time.time() > end or self.stop_reason:
+            if time.time() > end or self.stop_reason or g.conf["lock"] == "suspended":       # hibernated: that stays so until someone wakes it
                 raise Skip(f"vergrendeld door Proxmox ({g.conf['lock']})")
             time.sleep(max(POLL, 1) * 3)
             self.follow(job)

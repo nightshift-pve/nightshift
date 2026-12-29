@@ -1,5 +1,53 @@
 # Changes
 
+## 5.39.0
+
+Nightshift was taken apart and looked at from top to bottom: every command, every screen, every message. This is what came out of it.
+
+**Updating**
+
+- After an automatic rollback a machine could stay off, if the update had kept it from starting. Now it is turned on again
+- When Proxmox loses its quorum during a run, Nightshift no longer restarts guests or begins with new ones, because Proxmox would not start them again
+- Snapshots: how full a storage is, is now looked at before every snapshot, not once per run
+- A hibernated VM no longer keeps a run waiting for 15 minutes
+- Restarting a machine waits up to ten minutes for it to shut down. Windows that installs updates on the way down is turned on again too
+- `upgrade` takes one machine at a time per host, unless you ask for more
+- `repair` listens to `--max-failures`, and Home Assistant gets its backup with `--backup-always`
+- Linux: a restart is noticed for more kinds of kernels, a held package of an app is respected, and repositories of others are asked whether they know the next Debian
+
+**Patch round and schedule**
+
+- A schedule between two and three at night was skipped on the Sunday that summer time starts. A monthly schedule could miss the whole month. That night it now starts an hour later
+- One half of a pair is broken: the patch round now leaves the other one alone, just like every other run
+- Going on after a wave that stopped now also updates the machines that had not had a turn
+- The page of the patch round follows a run by itself, and the forecast says who waits for the test group
+
+**Windows**
+
+- When Windows refuses an update, every kind of damage to its own files now leads to the repair with the installation disc, except when the disk is full or something else is busy
+- Reading what is installed no longer goes wrong on 32-bit PowerShell or in other languages
+
+**Commands, screens and mail**
+
+- `rollback --from-backup` with `--to` or `--release` is refused. It silently put back the newest backup
+- Refreshing the page or going Back stays on the same screen. Escape closes a menu first
+- An old backup can be put back from the web interface as well
+- Mail: a long address no longer pushes the text off a phone, the picture says what it shows, and no more words in the wrong language
+- Many small texts are shorter, clearer or no longer partly Dutch
+- Comments in `nightshift.toml` stay when a setting is changed in the web interface
+
+**API**
+
+- A key made with an empty `--only` or `--from` is refused. It gave access to everything
+- An order that did nothing because its machine needs attention now says `ok: false`
+- The description says 202 where that is the answer, and days of the month are numbers
+- What happened while the API was off is no longer sent as news
+
+**Security**
+
+- Many attempts to sign in at the same time now count one by one
+- `uninstall --purge` also removes the list of machines outside Proxmox
+
 ## 5.38.1
 
 - Windows: right after a big update a machine can be too busy to answer when Nightshift asks for the restart. That could be reported as a refusal, and the run stopped there. Now Nightshift waits and asks again

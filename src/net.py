@@ -182,8 +182,8 @@ class SafetyNet:
             self.set(job, phase="terugdraaien")
             job.patience = 1800
             why = job.d["msg"] if res == "failed" else "; ".join(job.d["warnings"][-2:]) or job.d["msg"]
-            do_rollback(g, snap)
-            self.set(job, result="rolledback", msg=f"teruggedraaid: {why}", updated=0, reboot=False)
+            do_rollback(g, snap, on=True)
+            self.set(job, result="rolledback", msg=f"teruggedraaid: {why}", updated=0, reboot=False, removed=[], upremoved=[], agents=[], autoremoved=0)
             with contextlib.suppress(OSError, ValueError):      # nothing has changed any more
                 f = self.dir / "packs" / f"{g.key}.json"
                 write_atomic(f, json.dumps({**json.loads(f.read_text()), "done": []}, separators=(",", ":"), ensure_ascii=False))

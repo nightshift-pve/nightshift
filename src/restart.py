@@ -2,7 +2,10 @@ class Restart:
     """Restarts a machine and looks whether everything came back."""
 
     def may_reboot(self, job):
-        return self.cfg["reboot"] == "if-needed" and self.mode != "remove" and job.t.kind != "host"
+        if self.cfg["reboot"] != "if-needed" or self.mode == "remove" or job.t.kind == "host":
+            return False
+        self.cluster.read_members()
+        return self.cluster.quorate or job.t.kind == "ext"      # without quorum Proxmox does not start it again
 
     def reboot_only(self, job):
         r = job.t.agent("prereboot", f"role={job.t.kind}", timeout=120)

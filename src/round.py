@@ -61,7 +61,31 @@ def reachable(r):
     return "noupdate" not in r["tags"] and r["t"] != "staat uit" and not r.get("held")
 
 
-def print_forecast(cfg, keys, reboot, until):
+def wait_for_test(cfg, jobs, guests, named):
+    """Which machines a run now would skip because of the test group: the rule of Worker.wave, if the test group goes well."""
+    days, now, fresh, late = cfg.get("test_days", 0), time.time(), 20 * 3600, set()
+    if not days or cfg.get("security_only"):
+        return late
+    try:
+        old = json.loads((LOGDIR / "testgroep.json").read_text())
+    except (OSError, ValueError):
+        old = {}
+    family = lambda t: "windows" if t.os == "windows" else "linux"
+    for fam in ("linux", "windows"):
+        if not any("canary" in g.tags and not g.template and family(g) == fam for g in guests):
+            continue
+        w = (old.get(fam) if isinstance(old, dict) else None) or {}
+        old_open = w.get("open") and now - w["open"] > fresh
+        if any("canary" in t.tags and family(t) == fam for t in jobs):
+            w = {"start": now} if not w or w.get("bad") or old_open else w
+        elif w.get("bad") or old_open:
+            w = {}
+        if not w.get("start") or not w.get("open") and now - w["start"] < days * 86400 - 7200:
+            late |= {t.key for t in jobs if t.kind != "host" and "canary" not in t.tags and family(t) == fam and t.key not in named}
+    return late
+
+
+def print_forecast(cfg, keys, reboot, until, held_up=()):
     runs = Runs().all()
     rows = [r for r in machines(runs)[2] if r["key"] in keys]
     got = forecast([r for r in rows if reachable(r)], history(runs), cfg, time.time(), reboot, until)
@@ -75,6 +99,8 @@ def print_forecast(cfg, keys, reboot, until):
         print(f"\nKlaar rond {hhmm(max(x['end'] for x in went))}")
     if late:
         print(f"Komt waarschijnlijk niet aan de beurt: {join_names(late)}")
+    if held_up:
+        print(f"Wacht op de testgroep: {join_names(held_up)}")
     return 0
 
 
@@ -465,9 +491,10 @@ def round_sync(cfg=None):
                 f.unlink(missing_ok=True)
             subprocess.run(["systemctl", "daemon-reload"])
         return
+    when_ = cal_unit(["*-*-* " + r["from"]], cal_gap(range(7), r["from"]))
     want = {svc: "[Unit]\nDescription=nightshift patchronde\nWants=network-online.target\nAfter=network-online.target pve-guests.service\n\n"
                  f"[Service]\nType=oneshot\nTimeoutStartSec=infinity\nKillMode=process\nExecStart={sys.executable} -I {safe_script(public=False)} _round\n",
-            tim: f"[Unit]\nDescription=nightshift patchronde\n\n[Timer]\nOnCalendar=*-*-* {r['from']}\nOnBootSec=5min\n\n[Install]\nWantedBy=timers.target\n"}
+            tim: f"[Unit]\nDescription=nightshift patchronde\n\n[Timer]\n{when_}OnBootSec=5min\n\n[Install]\nWantedBy=timers.target\n"}
     if any(not f.exists() or f.read_text() != t for f, t in want.items()):
         for f, t in want.items():
             f.write_text(t)
@@ -550,6 +577,8 @@ def round_act(act, date=None):
                     x.update(state=None, only=[*x.get("bad", []), *x.get("left", [])] or None)
                     if now < t["begin"]:
                         s["early"] = now
+                elif act == "go" and x.get("state") == "bad" and x.get("left"):       # going on: also for whoever did not get a turn
+                    x.update(state=None, only=x["left"])
             s.update(held="", told="", ok=s["ok"] or act == "go")
         done = f"{said}: " + ("opnieuw proberen" if act == "again" else "toch doorgaan")
     round_state(change)
@@ -564,7 +593,7 @@ def round_set(values):
     try:
         old = path.read_text()
     except FileNotFoundError:
-        old = "# Instellingen van nightshift. Ook aan te passen in de webinterface.\n"
+        old = T("# Instellingen van nightshift. Ook aan te passen in de webinterface.\n")
     data = one_test_days(toml(old))
     now, days = data.get("round") or {}, values.pop("test_days", data.get("test_days"))
     was = {**ROUND, **now}["on"]

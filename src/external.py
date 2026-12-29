@@ -152,7 +152,7 @@ def ext_setup(cl, g, a):
         raise Fail("deze node heeft geen SSH-sleutel, maak er een met: ssh-keygen")
     script = ext_script(keys)
     if a.print:
-        print(script, end="")
+        print(Said(script), end="")       # a script, not a text to translate
         return 0
     was = cl.cfg["external"][g.name].split()[0]
     host = was.rpartition("@")[2]

@@ -61,7 +61,7 @@ HELP = {
   --backup-max-age TIJD    zo oud mag die backup zijn [standaard: 24h]
  Wat er meegaat (de eerste drie: niet bij repair)
   --extras LIJST           docker,snap,flatpak of all, en apps [standaard: none]
-                           en apps, zie: nightshift help apps
+                           over apps: nightshift help apps
   --security-only          alleen beveiliging; hosts en --extras wachten dan
   --remove LIJST           deze software verwijderen [standaard: none]
   --windows-source BRON    waar Windows-updates vandaan komen:
@@ -71,11 +71,11 @@ HELP = {
   --on LIJST  --off LIJST  schakelaars voor deze keer, zie: nightshift config
   --reboot                 daarna herstarten waar nodig, hosts nooit
  Verloop
-  --parallel N             zoveel tegelijk per node [standaard: 2, check 8]
+  --parallel N             tegelijk per node [standaard: 2, check 8, upgrade 1]
   --max-failures N         stoppen na zoveel mislukkingen [standaard: 3 of 5%]
   --rest-now               run: niet wachten op de testgroep (tag canary)
   --until UU:MM            daarna begint er niets nieuws meer
-  --preview                alleen tonen hoe lang het duurt en wie herstart
+  --preview                run: alleen tonen hoe lang het duurt en wie herstart
   --plain                  tekstregels in plaats van het live scherm
  Volgorde
   --sort KOLOM             id, naam, node, soort, status, reboot, backup of
@@ -149,6 +149,7 @@ HELP = {
   --leave                  machines daarna niet terugzetten
 """,
     "overig": """OPTIES VAN ANDERE COMMANDO'S
+  software --all           ook wat niemand zelf heeft geïnstalleerd
   list --not DOEL...       guests weglaten
   list --sort KOLOM        ook op os, bereikbaar of tags
   report --full            alle details en uitleg van de laatste run
@@ -263,7 +264,7 @@ HELP = {
   - kiezen met: vps, ext:vps of external; ze horen ook bij all en linux
  Eerst een backup
   - Nightshift kan er zelf geen maken, daarom werkt hij pas bij als jij
-    zegt dat er een is: nightshift external confirm vps
+    zegt dat er een is: nightshift external confirm vps (--undo: toch niet)
   - dat geldt 7 dagen, instellen met: external_backup = "14d", of "off"
   - of laat je eigen backupscript dit doen als het klaar is:
       touch /var/lib/nightshift-backup
@@ -292,6 +293,8 @@ HELP = {
  Dit houdt het tegen
   vastgezette pakketten, een kapotte apt, te weinig ruimte, of een Proxmox die
   de nieuwe Debian nog niet in een container kan starten
+ Opties
+  --not  --parallel  --max-failures  --until  --plain  --sort  --reverse
 """,
     "docker": """DOCKER (--extras docker)
   - check laat altijd zien welke containers een nieuwere versie hebben
