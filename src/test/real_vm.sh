@@ -36,6 +36,12 @@ restart() {
   for _ in $(seq 60); do sleep 5; new=$(vm "sh $A bootid"); [ -n "$new" ] && [ "$new" != "$old" ] && break; done
   [ -n "$new" ] && [ "$new" != "$old" ] || { tail -n 40 "$work/console"; echo "FAIL  not back"; exit 1; }
 }
+if [ "$what" != update ]; then       # somebody who is signed in is seen, on a real Debian or Ubuntu
+  [ "$(vm "sh $A users")" = users=0 ] || { echo "FAIL  somebody signed in: $(vm "sh $A users; who -u")"; exit 1; }
+  vm -tt 'sleep 30' >/dev/null 2>&1 </dev/null & sleep 8
+  [ "$(vm "sh $A users")" = users=1 ] || { echo "FAIL  not seen who is signed in: $(vm "sh $A users; who -u; cat /run/systemd/sessions/*")"; exit 1; }
+  echo "ok    somebody signed in is seen"
+fi
 if [ "$what" = upgrade ]; then
   was=$(vm '. /etc/os-release; echo "$VERSION_ID"'); case $was in 12) want=13 ;; 22.04) want=24.04 ;; *) echo "FAIL  nothing to go to from $was"; exit 1 ;; esac
   vm 'apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q nginx mariadb-server postgresql cron unattended-upgrades; systemctl --failed --no-legend' | tail -n 4

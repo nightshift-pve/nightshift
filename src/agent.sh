@@ -3813,8 +3813,13 @@ case $1 in
     echo eof=1
     ;;
   users)          # who is signed in and did something in the past hour?
-    n=$(LC_ALL=C who -u 2>/dev/null | awk '{i=$5; if ($3 ~ /^([0-9][0-9]:[0-9][0-9]|old|[.?])$/) i=$3      # busybox puts the idle time first
-      if (i=="." || i ~ /^00:/) n++} END {print n+0}')
+    # The idle time comes right after the time of signing in, busybox puts it before. That time is "Dec 25 14:02" or "2026-12-25 14:02"
+    n=$(LC_ALL=C who -u 2>/dev/null | LC_ALL=C awk '
+      match($0, / ([A-Z][a-z][a-z] +[0-9][0-9]?|[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) +[0-9][0-9]:[0-9][0-9](:[0-9][0-9])?( |$)/) {
+        k = split(substr($0, 1, RSTART), b, " "); split(substr($0, RSTART + RLENGTH), a, " "); i = a[1]
+        if (k > 2 && b[k] ~ /^([0-9][0-9]:[0-9][0-9]|old|[.?])$/) i = b[k]
+        if (i == "." || i ~ /^00:[0-9][0-9]$/) n++
+      } END {print n+0}')
     if [ "$n" = 0 ] && [ -z "$(who 2>/dev/null)" ]; then       # new distributions only keep this in systemd
       for f in "$R"/run/systemd/sessions/*; do
         [ -f "$f" ] && grep -q '^CLASS=user' "$f" || continue
