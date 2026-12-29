@@ -7,6 +7,13 @@
 - Pause the whole cluster with one button or `nightshift pause`, until a date or until someone resumes, with a reason. No schedule, patch round or planned restart of a host begins. Checks go on, and updating yourself still works
 - A schedule a few days after Microsoft's update day: `2-tue+3`. The patch round can also take the first weekend at least so many days after that Tuesday (`--after`)
 - With a period in `pause` that has a reason or no end, or with `after` for the round, update every node: an older version calls that a wrong setting and starts nothing
+- Someone signed in on a Debian or Ubuntu machine is now really seen before a restart. Until now their idle time was read from the wrong place, so nobody seemed to be there. If the machine cannot say who is signed in, it is not restarted
+- No host restarts when Ceph would stop its storage because of it, for example with only two copies. It says why and what helps; to do it anyway, choose Restart anyway in the panel or `--ceph-stop`
+- The message no longer says all is well when a machine was skipped because the other of its pair is broken, or when a repo does not answer and updates may be missing
+- A partner that HA wants on but that is off counts as broken, and with the tag `last` the broken one of a pair goes first
+- A machine that takes more than five minutes to start, or a snapshot that takes more than half an hour, is waited for instead of called failed. A machine that comes on too late is turned off again by the next run
+- No answer from Proxmox no longer counts as a cluster with quorum, and after a reboot an old lock no longer looks busy because another process got its number
+- Slow backup storage on one host no longer holds up the machines on the others
 
 ## 5.41.0
 
