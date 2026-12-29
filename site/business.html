@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nightshift Business: every Proxmox VE cluster on one screen</title>
+<meta name="description" content="For IT service providers and companies with more than one Proxmox VE cluster. All customers on one screen, updates rehearsed on a copy, and a report they will read. On your own server.">
+<meta name="theme-color" content="#0d0a16">
+<link rel="canonical" href="https://nightshift-pve.app/business.html">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Nightshift"><meta property="og:url" content="https://nightshift-pve.app/business.html">
+<meta property="og:title" content="Every customer. Every cluster. One screen."><meta property="og:description" content="Nightshift Business, for who looks after more than one Proxmox VE cluster. Coming soon.">
+<meta property="og:image" content="https://nightshift-pve.app/social.jpg"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="business.css">
+</head>
+<body class="doc biz">
+<a class="jump" href="#month">Skip to the page</a>
+<header class="solid">
+  <a class="brand" href="./" aria-label="Nightshift"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mark"/></svg><b>NIGHTSHIFT</b><small>Business</small></a>
+  <nav aria-label="Page"><a href="#month">Your month</a><a href="#report">Report</a><a href="#rehearsal">Rehearsal</a><a href="#safe">Your data</a><a href="#compare">Free or Business</a><a class="gh" href="./">Nightshift</a></nav>
+</header>
+<svg width="0" height="0" class="defs" aria-hidden="true"><defs>
+  <linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="4" y1="1" x2="17" y2="23"><stop offset="0" stop-color="#fff0dc"/><stop offset="1" stop-color="#cf8f6d"/></linearGradient>
+  <clipPath id="disc"><circle cx="12" cy="12" r="11"/></clipPath>
+  <g id="mark" clip-path="url(#disc)" fill="url(#gold)"><rect x="1" y="1" width="22" height="5.95"/><rect x="1" y="7.99" width="22" height="4.66"/><rect x="1" y="13.88" width="22" height="3.49"/><rect x="1" y="18.79" width="22" height="2.33"/><rect x="1" y="22.74" width="22" height="1.23"/></g>
+</defs></svg>
+<main>
+<section class="top">
+  <p class="for">Nightshift Business, for more than one Proxmox VE cluster<span class="soon">Coming soon</span></p>
+  <h1>Every customer.<br>Every cluster.<br>One screen.</h1>
+  <p class="lead">See who needs you today, update from one place, and show your customers that it was done.</p>
+  <p class="go"><a class="btn" href="#start">Be ready for it</a><a class="btn ghost" href="#month">See what it does</a></p>
+  <div class="frame"><img src="business-screen.jpg" width="2200" height="1528" alt="Ten clusters of six customers in one list, the one that needs attention on top"></div>
+</section>
+
+<section id="month" class="band">
+  <h2>A patch month that runs itself.</h2>
+  <p class="lead">You decide the rules once. After that you only look at what stands out.</p>
+  <ol class="month">
+    <li><small>The nights before</small><h3>Tried on a copy</h3><p>What breaks there does not break at your customer.</p></li>
+    <li><small>First wave</small><h3>The test group goes</h3><p>A few machines get the updates and show how it goes.</p></li>
+    <li><small>Your yes</small><h3>Somebody approves</h3><p>You or the customer, with a ticket number if you like.</p></li>
+    <li><small>The weekend</small><h3>The rest follows</h3><p>In waves, and it stops by itself when too much goes wrong.</p></li>
+  </ol>
+</section>
+
+<section id="report" class="band two" style="padding-top:0">
+  <div><h2>Finally, work they can see.</h2>
+    <p class="lead">Good patching is invisible, until somebody asks for proof. The report shows how many machines are up to date, how fast leaks were closed and what you ask of them. One page for the board, the details for the auditor. With your logo.</p></div>
+  <div class="pages"><img loading="lazy" src="business-cover.jpg" width="876" height="1240" alt="Cover of a monthly report"><img loading="lazy" src="business-summary.jpg" width="876" height="1240" alt="Management summary: 55 of 59 machines up to date, 97% of the security updates within 7 days"></div>
+</section>
+
+<section id="rehearsal" class="band pair" style="padding-top:0">
+  <div><h2>Let it go wrong on a copy.</h2>
+    <p class="lead">Nightshift puts back your own backup next to the real machine, updates it, restarts it, and checks whether everything still works.</p>
+    <ul class="try3">
+      <li><h3>Closed off</h3><p>The copy cannot reach your network. Only the update sources are open.</p></li>
+      <li><h3>Honest</h3><p>Not sure means not sure. It never says “good” about something it could not see.</p></li>
+    </ul></div>
+  <div class="tries" role="group" aria-label="An example of last night"><p>Last night, on copies</p><ul>
+    <li><b>shop-web</b><span>Good. 38 packages and a restart, everything still works.</span></li>
+    <li class="no"><b>intranet</b><span>Went wrong. nginx does not start any more. The real one waits for you.</span></li>
+    <li class="q"><b>files</b><span>Cannot be judged. The last backup is nine days old.</span></li></ul><p style="padding:14px 0 0">It starts with Debian. More systems follow, each one proven first.</p></div>
+</section>
+
+<section id="approval" class="band two flip" style="padding-top:0">
+  <div><h2>Two pairs of eyes.</h2>
+    <p class="lead">The test group went first. Then someone else looks and says yes, and only then the rest follows. An option per customer, and written down for later.</p></div>
+  <div class="frame"><img loading="lazy" src="business-approval.jpg" width="1600" height="775" alt="A monthly round that waits for approval, with how the test group went"></div>
+</section>
+
+<section id="safe" class="band" style="padding-top:0">
+  <h2>Your customers stay yours.</h2>
+  <ul class="why6">
+    <li><h3>On your own server</h3><p>Not a cloud. We cannot see your customers, and nothing about them comes to us.</p></li>
+    <li><h3>No open ports</h3><p>The cluster calls you. No customer opens a port, and Business holds no key to any cluster.</p></li>
+    <li><h3>The cluster has the last word</h3><p>Look only, or update as well. That is set on the cluster itself, not from outside.</p></li>
+    <li><h3>Everyone sees their own part</h3><p>Choose per colleague which customers they see and what they may do.</p></li>
+    <li><h3>Your log, where you want it</h3><p>Every sign-in, click and update can go to your own security system.</p></li>
+    <li><h3>Nothing holds you</h3><p>Without Business, Nightshift on the cluster goes on updating as it did.</p></li>
+  </ul>
+</section>
+
+<section id="compare" class="band" style="padding-top:0">
+  <h2>Nightshift stays free.</h2>
+  <p class="lead">Everything that updates a cluster is in the free version, without a limit. Business is for those who look after several.</p>
+  <table class="vs"><thead><tr><th></th><th scope="col">Free</th><th scope="col">Business</th></tr></thead><tbody>
+    <tr><th scope="row">Update Linux, Windows, Docker and hosts</th><td>✓</td><td>✓</td></tr>
+    <tr><th scope="row">Repair, roll back, monthly round</th><td>✓</td><td>✓</td></tr>
+    <tr><th scope="row">All clusters and customers on one screen</th><td><span>–</span></td><td>✓</td></tr>
+    <tr><th scope="row">Reports with your logo</th><td><span>–</span></td><td>✓</td></tr>
+    <tr><th scope="row">Rehearsal on a copy, before every round</th><td><span>–</span></td><td>✓</td></tr>
+    <tr><th scope="row">Approval by a second person</th><td><span>–</span></td><td>✓</td></tr>
+    <tr><th scope="row">Access per customer, log to your SIEM</th><td><span>–</span></td><td>✓</td></tr>
+    <tr><th scope="row">Help by mail</th><td><span>–</span></td><td>✓</td></tr>
+  </tbody></table>
+</section>
+
+<section id="deal" class="band" style="padding-top:0">
+  <h2>One edition, everything in it.</h2>
+  <ul class="tick deal"><li>As many customers, clusters and colleagues as you like</li><li>Try it for 30 days first</li><li>New versions and help by mail for a year</li><li>Not renewed? Your version keeps working</li></ul>
+</section>
+
+<section id="start" class="band ask">
+  <h2>Coming soon. Start today.</h2>
+  <p class="lead">Put the free Nightshift on your clusters now. When Business is there, you connect them and everything is on one screen.</p>
+  <p class="go"><a class="btn" href="./#install">Install Nightshift, free</a><a class="btn ghost" href="https://github.com/nightshift-pve/nightshift/subscription">Tell me on GitHub</a></p>
+  <small>On GitHub: Watch, Custom, Releases. The price and the date follow there and here.</small>
+</section>
+</main>
+<footer role="contentinfo"><a class="brand" href="./"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mark"/></svg><b>NIGHTSHIFT</b></a>
+  <p>The customers on this page are made up. Not affiliated with Proxmox Server Solutions GmbH or Microsoft.</p>
+  <p><a href="./">Nightshift, free</a><a href="docs.html">Docs</a><a href="tested.html">Tested</a><a href="about.html">About</a><a href="https://github.com/nightshift-pve/nightshift">Source</a></p></footer>
+</body>
+</html>

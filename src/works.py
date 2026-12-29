@@ -58,10 +58,11 @@ def work_at_home(url):
 def ask_web(url, limit=10):
     """The code a web address answers with, or "" without an answer. The time counts for all of it, so a server that keeps talking cannot hold up a run."""
     said, open_ = [], []
-    asking = threading.Thread(target=lambda: said.append(web_code(url, limit, open_)), daemon=True)
+    asking = threading.Thread(target=lambda out=said: out.append(web_code(url, limit, open_)), daemon=True)
     asking.start()
     asking.join(limit * 1.5)
     if asking.is_alive():
+        said = []       # breaking off ends its answer, and half an answer is none
         for c in open_:
             with contextlib.suppress(OSError, AttributeError):
                 c.sock.shutdown(socket.SHUT_RDWR)       # this ends the thread too
