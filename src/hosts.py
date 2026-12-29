@@ -220,7 +220,7 @@ class Ceph:
             self.mons = self.tree = None
 
     def without(self, name):
-        """None without Ceph, otherwise [ok, unsure or bad, what that means]."""
+        """None without Ceph, otherwise [ok, unsure or bad, what that means, and what helps when it is bad]."""
         if self.now is None:
             return None
         if not self.tree or not self.mons:
@@ -234,7 +234,7 @@ class Ceph:
         there = {i: m["name"] for i, m in enumerate(self.mons["mons"])}
         up = [there[i] for i in self.mons.get("quorum", there)]
         if name in up and (len(up) - 1) * 2 <= len(there):
-            return ["bad", "Ceph verliest de meerderheid van zijn monitors, dan staat alle opslag op Ceph stil"]
+            return ["bad", "Ceph verliest de meerderheid van zijn monitors, dan staat alle opslag op Ceph stil", "Wat helpt: minstens drie monitors die allemaal draaien"]
         if not any(x["type"] == "host" and x["name"] == name and x.get("children") for x in self.tree):
             return ["unsure", self.now] if self.now else ["ok", "Ceph blijft werken"]
         stop, spread = [], []
@@ -245,7 +245,7 @@ class Ceph:
             elif p["size"] - 1 < p["min_size"]:
                 stop.append(p["pool_name"])
         if stop:
-            return ["bad", f"Ceph zet {join_names(stop)} stil: er blijven te weinig kopieën over"]
+            return ["bad", f"Ceph zet {join_names(stop)} stil: er blijven te weinig kopieën over", "Wat helpt: één kopie meer in die pool, bijvoorbeeld size 3 met min_size 2"]
         if self.now:
             return ["unsure", self.now]
         return ["unsure", f"in Ceph kan {join_names(spread)} meer kopieën op één host hebben"] if spread else ["ok", "Ceph blijft werken"]
@@ -281,7 +281,12 @@ def ha_guests():
 
 def ceph_state(node):
     """None without Ceph, otherwise '' if everything is in order, or what is wrong."""
-    if not (ETC_PVE / "ceph.conf").exists() or node.run(["sh", "-c", "command -v ceph"]).rc:
+    if not (ETC_PVE / "ceph.conf").exists():
+        return None
+    r = node.run(["sh", "-c", "command -v ceph"])
+    if r.rc in (124, 255):          # no answer is not the same as no Ceph
+        return f"Ceph geeft geen antwoord: {r.error}"
+    if r.rc:
         return None
     r = node.run(["ceph", "status", "--format", "json"], timeout=60)
     try:
@@ -409,6 +414,8 @@ class Roll:
             if time.monotonic() > end:
                 raise Fail(why)
             time.sleep(quick(20))
+        if not self.d.get("ceph") and (bad := ceph_stops(cl, [h["name"]])):
+            raise Fail(f"{bad[1]}. {bad[2]}")
 
     # -- machines
     def move(self, g, to):
@@ -547,7 +554,10 @@ class Roll:
     def noout(self, on):
         """Ceph must not start moving data around for a host that will be back shortly. Only removed if we set it."""
         if on:
-            if ceph_state(self.cl.local) is None or "noout" in self.cl.local.run(["ceph", "osd", "dump"], timeout=60).out.partition("\npool")[0]:
+            if ceph_state(self.cl.local) is None:
+                return
+            r = self.cl.local.run(["ceph", "osd", "dump"], timeout=60)
+            if r.rc or "noout" in r.out.partition("\npool")[0]:       # no answer: maybe someone else set it, and then we would take it away later
                 return
             self.save(noout=True)
             self.cl.local.run(["ceph", "osd", "set", "noout"], timeout=60)
@@ -562,11 +572,14 @@ class Roll:
             now = self.boot_id(node)
             if not now:
                 raise Fail("deze host geeft geen antwoord")
-            r = node.run(["pvesh", "get", f"/nodes/{h['name']}/storage", "--enabled", "1", "--output-format", "json"], timeout=120)
-            try:
-                h["stores"] = [s["storage"] for s in json.loads(r.out) if s.get("active")]
-            except (ValueError, KeyError, TypeError):
-                h["stores"] = []
+            for n in range(3):      # without this list nobody would see afterwards that storage stayed away
+                try:
+                    h["stores"] = [s["storage"] for s in node.api(f"/nodes/{h['name']}/storage", "--enabled", "1") if s.get("active")]
+                    break
+                except (Fail, KeyError, TypeError) as e:
+                    if n == 2:
+                        raise Fail(f"de opslag van deze host is niet te lezen: {e}") from None
+                    time.sleep(quick(10))
             self.noout(True)
             self.save(h, boot=now, asked=0)
         end = time.monotonic() + quick(1800)
@@ -615,7 +628,9 @@ class Roll:
             time.sleep(quick(20))
         r = self.cl.nodes[h["name"]].run(["systemctl", "list-units", "--state=failed", "--no-legend", "--plain"], timeout=30)
         failed = [x.split()[0] for x in r.out.splitlines() if x.strip()]
-        if failed:
+        if r.rc:
+            self.note(h, "niet te zien of er diensten mislukt zijn op deze host")
+        elif failed:
             self.note(h, f"mislukte diensten op deze host: {', '.join(failed[:10])}")
 
     def one(self, h):
@@ -726,8 +741,18 @@ def roll_unit(on):
         subprocess.run(["systemctl", "daemon-reload"])
 
 
-def roll_begin(names, vast="uit", terug=True, by="CLI"):
-    """Puts the task ready and starts the service."""
+class CephStops(Usage):
+    """Restarting this host stops the storage on Ceph. Only someone who chooses that can have it."""
+
+
+def ceph_stops(cl, names):
+    """(host, why, what helps) of the first of these hosts that Ceph cannot do without, or None."""
+    ceph = Ceph(cl.local)
+    return next(((n, x[1], x[2]) for n in names if (x := ceph.without(n)) and x[0] == "bad"), None)
+
+
+def roll_begin(names, vast="uit", terug=True, by="CLI", ceph=False):
+    """Puts the task ready and starts the service. ceph: also when Ceph stops its storage because of it."""
     cl = Cluster(load_config())
     old = read_roll()
     if old and not old.get("end"):
@@ -748,9 +773,11 @@ def roll_begin(names, vast="uit", terug=True, by="CLI"):
     if own:
         raise Busy(f"er loopt al een run ({own['run']}) op node {own['node']}; kijk daar mee met: nightshift watch")
     names = sorted(dict.fromkeys(names), key=lambda n: (cl.nodes[n].local, n))      # own host last
+    if not ceph and (bad := ceph_stops(cl, names)):
+        raise CephStops(f"{bad[0]} kan nu niet herstarten: {bad[1]}. {bad[2]}")
     LOGDIR.mkdir(parents=True, exist_ok=True, mode=0o700)
     ROLL.with_suffix(".stop").unlink(missing_ok=True)
-    write_atomic(ROLL, json.dumps({"start": time.time(), "end": None, "by": by, "vast": vast, "terug": terug, "noout": bool(old and old.get("noout")),
+    write_atomic(ROLL, json.dumps({"start": time.time(), "end": None, "by": by, "vast": vast, "terug": terug, "ceph": ceph, "noout": bool(old and old.get("noout")),
                                    "hosts": [{"name": n, "self": cl.nodes[n].local, "st": "wait", "n": 0, "of": 0} for n in names]}, ensure_ascii=False))
     try:
         roll_unit(True)
@@ -955,6 +982,7 @@ def cmd_hosts(argv):
     p.add_argument("names", nargs="*")
     p.add_argument("--skip-fixed", action="store_true")
     p.add_argument("--leave", action="store_true")
+    p.add_argument("--ceph-stop", action="store_true")
     a = p.parse_args(argv)
     if a.what == "ready":
         return show_ready(a.names)
@@ -975,7 +1003,10 @@ def cmd_hosts(argv):
         if not names:
             print("Geen enkele host heeft een herstart nodig. Toch doen: nightshift hosts restart NAAM")
             return 0
-        names = roll_begin(names, "skip" if a.skip_fixed else "uit", not a.leave, os.environ.get("PVU_BY") or "CLI")
+        try:
+            names = roll_begin(names, "skip" if a.skip_fixed else "uit", not a.leave, os.environ.get("PVU_BY") or "CLI", a.ceph_stop)
+        except CephStops as e:
+            raise Usage(f"{e}\nToch doen, dan staat die opslag even stil: nightshift hosts restart {' '.join(names)} --ceph-stop") from None
         print(f"Begonnen, één voor één: {', '.join(names)}\nMeekijken kan met: nightshift hosts")
         return 0
     if d and (busy or roll_told(d)):

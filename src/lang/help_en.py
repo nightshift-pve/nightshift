@@ -151,6 +151,7 @@ HELP_EN = {
  Options
   --skip-fixed             skip a host if something cannot move
   --leave                  do not move machines back afterwards
+  --ceph-stop              even if Ceph stops storage because of it
 """,
     "overig": """OPTIONS OF OTHER COMMANDS
   software --all           also what nobody installed by hand

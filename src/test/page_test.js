@@ -151,9 +151,11 @@ const st2=JSON.parse(vm.runInContext(`(()=>{const os=S,ov=view,od=data;try{const
 S={...S,user:'jan@pve',role:3};u.per=AFW().map(x=>x[0]);u.cmk=ckname({name:'{naam}-{nummer}',lower:false,names:{}},{key:'7',id:7,name:'a$&b'});
 S={...S,role:2,queue:{items:[{id:'a',act:'run',label:'x',role:2},{id:'b',act:'run',label:'y',role:3}],paused:'',note:''}};const q=put(queuebox());u.rij=q.includes('qdrop:a')&&!q.includes('qdrop:b');
 S={...S,role:3,roll:{start:1,end:2,by:'jan',stop:false,hosts:[{name:'n',st:'done',n:0,of:0,msg:'',notes:['kijk hier']}]}};const r=put(rollbox());u.rol=r.includes('kijk hier')&&r.includes('klaar, kijk nog even mee')&&!r.includes('ging iets mis')&&r.includes('hstop:');
+{const od=draw,oh=HP;let y='';draw=(e,x)=>{y=put(x)};const h=(name,c)=>({name,sec:60,kort:[],vast:[],stays:[],moves:[],live:0,why:'w',votes:null,ceph:c});S={...S,nodes:[{name:'n1',online:true},{name:'n2',online:true}]};
+HP={k:['n1','n2'],vast:'uit',terug:true,ceph:'',uit:'',a:[h('n1',['bad','stopt','helpt']),h('n2',['ok','goed'])]};hostd();u.cephuit=hvolg().map(x=>x.name).join()==='n2'&&y.includes('n1: stopt. helpt');HP.ceph='1';hostd();u.cephtoch=hvolg().length===2;HP.a.pop();HP.ceph='';hostd();u.cephgeen=y.includes('geen host over')&&y.includes('disabled');draw=od;HP=oh}
 const z=new Date(2027,2,28,22,0);u.dag=dagk(z).includes('28');return JSON.stringify(u)}finally{S=os;view=ov;data=od}})()`,g));
 t('per machine: every option that can differ, none that cannot',['fix_packages','fix_windows','autoremove','docker_prune','fstrim'].every(x=>st2.per.includes(x))&&!st2.per.includes('parallel')&&!st2.per.includes('max_failures'));t('name in Checkmk: Dutch words in the rule and odd characters in the name',st2.cmk==='a__b-7');
-t('queue: no buttons for a task above your role',st2.rij);t('hosts restarted with something to look at',st2.rol);t('weekend around the clock change',st2.dag);
+t('queue: no buttons for a task above your role',st2.rij);t('hosts restarted with something to look at',st2.rol);t('a host Ceph cannot do without only restarts when chosen',st2.cephuit&&st2.cephtoch&&st2.cephgeen);t('weekend around the clock change',st2.dag);
 const nw=JSON.parse(vm.runInContext(`(()=>{const os=S,ov=view,od=data,oe=E,oc=det,on=now,odr=draw;try{const u={};
 S={...S,role:3,utc:0};u.dag=[dag({days:[1],dates:[1,15],nth:[]}),dag({days:[],dates:[-1],nth:[]}),dag({days:[1],dates:[],nth:[2,-1]}),dag({days:[0,1,2,3,4,5,6]})];
 const op=(p,y,m,d)=>{const x=new Date(y,m-1,d);return!!valt(p,x,(x.getDay()+6)%7)};

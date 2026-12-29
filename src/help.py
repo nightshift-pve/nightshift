@@ -151,6 +151,7 @@ HELP = {
  Opties
   --skip-fixed             host overslaan als er iets niet weg kan
   --leave                  machines daarna niet terugzetten
+  --ceph-stop              ook als Ceph daardoor opslag stilzet
 """,
     "overig": """OPTIES VAN ANDERE COMMANDO'S
   software --all           ook wat niemand zelf heeft geïnstalleerd

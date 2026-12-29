@@ -1844,3 +1844,10 @@ de updatedag van Microsoft|Microsoft's update day
 Reden|Reason
 kan niet alle updates zien|cannot see all updates
 kunnen niet alle updates zien|cannot see all updates
+Wat helpt: minstens drie monitors die allemaal draaien|What helps: at least three monitors that are all running
+Wat helpt: één kopie meer in die pool, bijvoorbeeld size 3 met min_size 2|What helps: one more copy in that pool, for example size 3 with min_size 2
+{} kan nu niet herstarten: {}. {}|{} cannot restart now: {}. {}
+Toch doen, dan staat die opslag even stil: nightshift hosts restart {} --ceph-stop|Do it anyway, that storage then stands still for a while: nightshift hosts restart {} --ceph-stop
+de opslag van deze host is niet te lezen: {}|the storage of this host cannot be read: {}
+niet te zien of er diensten mislukt zijn op deze host|no way to tell whether services failed on this host
+ook als Ceph daardoor opslag stilzet|even if Ceph stops storage because of it

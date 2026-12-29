@@ -2335,11 +2335,11 @@ class Doer:
 
     def do_hostgo(self, q, user, inv):
         names, all_ = q.get("hosts"), {g["name"] for g in inv if g["kind"] == "host"}
-        if not isinstance(names, list) or not names or not all(isinstance(n, str) and n in all_ for n in names) or q.get("vast") not in ("uit", "skip") or type(q.get("terug")) is not bool:
+        if not isinstance(names, list) or not names or not all(isinstance(n, str) and n in all_ for n in names) or q.get("vast") not in ("uit", "skip") or type(q.get("terug")) is not bool or type(q.get("ceph", False)) is not bool:
             raise Deny("ongeldige opdracht", 400)
         with self.lock:
             try:
-                names = roll_begin(names, q["vast"], q["terug"], user)
+                names = roll_begin(names, q["vast"], q["terug"], user, q.get("ceph", False))
             except (Usage, Busy) as e:
                 raise Deny(str(e), 409) from None
         return {"audit": f"hosts herstarten: {', '.join(names)}"}

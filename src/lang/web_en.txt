@@ -1342,3 +1342,6 @@ het eerste weekend daarna, geteld vanaf de tweede dinsdag|the first weekend from
 Het cluster is hervat|The cluster is resumed
 Kies 1 tot en met 21 dagen|Choose 1 to 21 days
 Kies 1 tot en met 28 dagen|Choose 1 to 28 days
+Ceph valt stil|Ceph stands still
+Toch herstarten|Restart anyway
+Er blijft geen host over.|No host is left.

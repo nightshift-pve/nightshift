@@ -46,6 +46,25 @@ def h_ceph():
     s=cl("ceph",ceph=1); open(s.d+"/pve/ceph.conf","w").close(); open(s.d+"/cephziek","w").write("2"); g(s,201,"web","pve2"); rol(s,["pve2","pve1"])
     s.t("Ceph: waits for recovery, noout only during the restart",[x.split()[2] for x in s.b]==["noout=1"]*2 and not os.path.exists(s.d+"/noout") and [h["st"] for h in s.r["hosts"]]==["done"]*2)
     s=cl("cephzelf",ceph=1); open(s.d+"/pve/ceph.conf","w").close(); open(s.d+"/noout","w").close(); rol(s,["pve2"]); s.t("noout set by someone else stays",os.path.exists(s.d+"/noout") and s.h["pve2"]["st"]=="done")
+    # a pool that stops with one host less: only when someone chooses that
+    H3=["pve1","pve2","pve3"]; info={"mon":{"mons":[{"name":n} for n in H3],"quorum":[0,1,2]},"tree":{"nodes":[{"type":"host","name":n,"children":[i]} for i,n in enumerate(H3)]},"pools":[{"pool_name":"vm","size":2,"min_size":2,"crush_rule":0}],"rules":[{"rule_id":0,"steps":[{"op":"take"},{"op":"chooseleaf_firstn","type":"host"},{"op":"emit"}]}]}
+    s=cl("cephstil",ceph=1,cephinfo=info); open(s.d+"/pve/ceph.conf","w").close(); g(s,201,"web","pve2"); v=plan(s); os.makedirs(s.d+"/etc/systemd/system",exist_ok=True); s.pu("hosts","restart","pve2")
+    s.t("Ceph would stop its storage: not started, with why, what helps and how to do it anyway",s.rc==2 and "Ceph zet vm stil" in s.out and "size 3 met min_size 2" in s.out and "hosts restart pve2 --ceph-stop" in s.out and not os.path.exists(s.d+"/log/hosts-herstart.json"))
+    s.out=subprocess.run([sys.executable,PU,"hosts","restart","pve2"],env=dict(s.env(),PVU_LANG="en"),capture_output=True,text=True,timeout=60).stderr; s.t("in English too","pve2 cannot restart now: Ceph stops vm: too few copies are left. What helps: one more copy" in s.out)
+    m=los(s); D=m.Doer(); inv=[{"kind":"host","name":"pve2"}]; e=""
+    try: D.do_hostgo({"hosts":["pve2"],"vast":"uit","terug":True},"x",inv)
+    except m.Deny as x: e=str(x)
+    s.out=e; s.t("the page and the API: the same","Ceph zet vm stil" in e and m.read_roll() is None)
+    info["pools"][0]["size"]=3; s.save(); m.roll_begin(["pve2","pve3"]); info["pools"][0]["size"]=2; s.save(); m.Roll().run(); s.r=m.read_roll(); s.out=str(s.r); s.t("became so in the meantime: not restarted, nothing moved",[h["st"] for h in s.r["hosts"]]==["bad","skip"] and "Ceph zet vm stil" in s.r["hosts"][0]["msg"] and plan(s)==v and not os.path.exists(s.d+"/reboots") and not s.calls("migrate"))
+    os.remove(s.d+"/log/hosts-herstart.json"); rol(s,["pve2"],"uit",True,"x",True); s.t("chosen all the same: restarted",s.h["pve2"]["st"]=="done" and len(s.b)==1)
+    # no answer is not the same as no Ceph
+    m=los(s); N=m.Cluster(m.load_config()).local; real=N.run; N.run=lambda a,*x,**k: m.Result(255,"","weg") if "command -v ceph" in a[-1] else real(a,*x,**k); s.st=None; s.t("no answer is not the same as no Ceph","geen antwoord" in (m.ceph_state(N) or ""))
+def h_stores():
+    s=cl("opslagweg"); g(s,201,"web","pve2"); v=plan(s); m=los(s); os.makedirs(s.d+"/etc/systemd/system"); m.roll_begin(["pve2"]); real=m.Node.api
+    def api(n,path,*a,**k):
+        if path=="/nodes/pve2/storage" and m.read_roll()["hosts"][0]["st"]=="boot": raise m.Fail("geen antwoord binnen 120 seconden")
+        return real(n,path,*a,**k)
+    m.Node.api=api; m.Roll().run(); s.r=m.read_roll(); s.st=None; s.j={}; s.rc=0; s.out=str(s.r); s.t("storage cannot be read: not restarted, everything back",s.r["hosts"][0]["st"]=="bad" and "niet te lezen" in s.r["hosts"][0]["msg"] and not os.path.exists(s.d+"/reboots") and plan(s)==v)
 def h_ha():
     s=cl("ha",ha=1); os.makedirs(s.d+"/pve/ha"); open(s.d+"/pve/ha/resources.cfg","w").write("vm: 201\n\tstate started\n"); g(s,201,"web","pve2"); v=plan(s); rol(s,["pve2"])
     s.t("HA: waits until the machine has really moved",s.h["pve2"]["st"]=="done" and "aan= " in s.b[0] and plan(s)==v)

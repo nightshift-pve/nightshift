@@ -12,7 +12,7 @@ OLD = "pve-update-5.17.0"      # the last release under the old name; only neede
 SPLIT = {
     "cluster_test.py": "s_all s_select s_host s_fail s_net s_parallel s_scroll s_layout s_reboot s_options s_command s_quick s_new s_software s_group s_retry "
                        "s_settings s_haos s_value s_hang s_pair s_pairfirst s_pairtell s_extra s_win s_chain s_iso",
-    "hosts_test.py": "h_good h_wrong h_gone h_service h_ceph h_ha h_rules h_choice h_plan h_down h_ready",
+    "hosts_test.py": "h_good h_wrong h_gone h_service h_ceph h_ha h_rules h_choice h_plan h_down h_ready h_stores",
     "round_test.py": "r_dates r_good r_wrong r_choose r_forecast r_busy r_mail r_through r_rest r_need",
     "follow_test.py": "f_notice f_silent f_restored f_catchup f_round f_ahead",
     "appsrun_test.py": "p_good p_twice p_back p_lost p_backup p_rest p_lend p_ways",

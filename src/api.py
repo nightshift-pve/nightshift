@@ -238,7 +238,7 @@ ROUTES = (
     ("POST", "pause", 3, "pause", "het hele cluster pauzeren", {"until": (str, "tot en met deze datum, zonder: tot je hervat"), "reason": (str, "waarom")}),
     ("POST", "resume", 3, "resume", "het cluster hervatten", {}),
     ("POST", "round/{action}", 3, "roundact", "patchronde: " + ", ".join(API_ROUND), {"date": (str, "bij move: de zaterdag")}),
-    ("POST", "hosts/restart", 3, "hosts", "Proxmox-hosts één voor één herstarten", {"hosts": (list, "namen van de hosts"), "fixed": (str, "machines die niet kunnen verhuizen: off of skip"), "back": (bool, "daarna terugverhuizen")}),
+    ("POST", "hosts/restart", 3, "hosts", "Proxmox-hosts één voor één herstarten", {"hosts": (list, "namen van de hosts"), "fixed": (str, "machines die niet kunnen verhuizen: off of skip"), "back": (bool, "daarna terugverhuizen"), "ceph_stop": (bool, "ook als Ceph daardoor opslag stilzet")}),
     ("POST", "hosts/stop", 3, "hosts_stop", "daarna geen host meer", {}),
     ("PATCH", "settings", 3, "set", "instellingen wijzigen, null is weer standaard", {"values": (dict, "naam en waarde")}),
 )
@@ -591,7 +591,7 @@ class Ask:
 
     def do_hosts(self):
         self.whole()
-        self.act("hostgo", hosts=self.body.get("hosts"), vast={"off": "uit", "skip": "skip"}.get(self.body.get("fixed", "skip")), terug=self.body.get("back", True))
+        self.act("hostgo", hosts=self.body.get("hosts"), vast={"off": "uit", "skip": "skip"}.get(self.body.get("fixed", "skip")), terug=self.body.get("back", True), ceph=self.body.get("ceph_stop", False))
         return 202, {"ok": True}
 
     def do_hosts_stop(self):
