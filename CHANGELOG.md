@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 5.42.0
 
 - What happens if a host goes down: per host which machines move or stay behind and why, whether the quorum and Ceph survive, and what a sudden failure looks like, when nothing moves and only HA starts machines elsewhere. In the panel to restart hosts, with `nightshift hosts down` and in the API. It only looks
 - Restarting hosts now follows the rules of HA: a machine only goes to a host where HA allows it, preferably one it was given, and machines that HA keeps together or apart stay that way. What then has nowhere to go is off for a while, with the reason
