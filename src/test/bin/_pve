@@ -130,7 +130,9 @@ elif me=="vzdump":
 elif me in("pct","qm"):
     def hik(id):        # {"101":[count,"part of the command",exit code]}: that many times no answer. The code of a real Proxmox is whatever errno was, or 255
         n,x,rc=(*C.get("hik",{}).get(id,[0,""]),255)[:3]; p=f"{F}/guests/{id}/hik"; m=int(open(p).read()) if os.path.exists(p) else 0
-        if x in " ".join(a) and m<n: open(p,"w").write(str(m+1)); die(f"lxc-attach: {id}: Connection refused - Failed to get attach context" if me=="pct" else "QEMU guest agent is not running",rc)
+        if x in " ".join(a) and m<n:
+            open(p,"w").write(str(m+1)); "start check" in x and me=="qm" and inroot(root,a[a.index("--")+1:],stdout=subprocess.DEVNULL)     # it did start, only the answer got lost
+            die(f"lxc-attach: {id}: Connection refused - Failed to get attach context" if me=="pct" else "QEMU guest agent is not running",rc)
     sub="lxc" if me=="pct" else "qemu-server"
     if a[0]=="guest":
         id=a[2]; c=conf(id,sub); root=f"{F}/guests/{id}"

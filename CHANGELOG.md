@@ -5,6 +5,7 @@
 - Windows: right after a big update a machine can be too busy to answer when Nightshift asks for the restart. That could be reported as a refusal, and the run stopped there. Now Nightshift waits and asks again
 - Windows: after a big update a machine sometimes restarts a second time by itself, minutes after the first. If Nightshift was just looking whether all was well, it reported a failure. Now it waits for that restart too, and looks again
 - Windows: a service that still runs, but is started in another way since the update, is no longer reported as stopped
+- Virtual machines: when Proxmox gets no answer from the guest agent while an update starts, Nightshift now first looks whether it did start
 
 ## 5.38.0
 

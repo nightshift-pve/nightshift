@@ -163,8 +163,10 @@ def main(work, image, iso):
     def look(name):         # what is on the screen, for when something hangs
         with socket.socket(socket.AF_UNIX) as s:
             s.connect(work + "/mon")
-            s.sendall(f"screendump {work}/{name}.ppm\n".encode())
+            s.sendall(f"screendump {work}/{name}.ppm\ninfo status\n".encode())
             time.sleep(3)
+            print(s.recv(65536).decode(errors="replace")[-200:], f"qemu ended: {vm.poll()}", flush=True)
+        subprocess.run("free -m; df -h .; uptime", shell=True, cwd=work)
     os.makedirs(work + "/bin")
     os.symlink(os.path.realpath(__file__), work + "/bin/qm")
     env = {"QGA": sock, "PVU_POLL": "2", "PVU_LANG": "en"}
@@ -177,14 +179,14 @@ def main(work, image, iso):
     booted = lambda: power("(Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToString('s')")
     try:
         for _ in range(180):
-            if vm.poll() is None and version() and booted():     # PowerShell itself is ready later than the guest agent
+            first, began = version(), booted()      # PowerShell itself is ready later than the guest agent
+            if vm.poll() is None and first and began:
                 break
             time.sleep(10)
         else:
             look("screen")
             t("Windows starts and the guest agent answers", False)
             return 1
-        first, began = version(), booted()
         t(f"Windows starts and the guest agent answers: {first}", bool(first and began))
         code = open(HERE + "/cluster_test.py").read()
         ns = {"__file__": HERE + "/cluster_test.py", "__name__": "x"}
@@ -204,7 +206,13 @@ def main(work, image, iso):
         t(f"it finds updates: {j['msg']}", j["result"] == "ok" and j["updated"] > 0)
         say("updating, with restarts")
         text, j = nightshift("run", "101", "--reboot", "--plain")
-        now, again = version(), booted()
+        if bad or j["result"] != "ok":
+            look("after")
+        for _ in range(60):
+            now, again = version(), booted()
+            if now and again:
+                break
+            time.sleep(10)
         print(power(SERVICES), flush=True)
         t(f"updated: {j['msg']}", j["result"] == "ok" and j["updated"] > 0)
         t(f"Windows restarted: {began} -> {again}", bool(again) and again != began)
