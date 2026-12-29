@@ -65,7 +65,7 @@ It looks once a day whether a new version was released and tells you in the menu
 <tr><td><b>Safety net</b></td><td>Snapshot or backup first if you want it, rollback when services or ports do not come back.</td></tr>
 <tr><td><b>Patch round</b></td><td>One weekend a month, in waves: test group first, then the rest, then what matters most, then the hosts.</td></tr>
 <tr><td><b>Reports</b></td><td>A clear mail afterwards, or ntfy, Teams, Slack, Discord, Mattermost and webhooks.</td></tr>
-<tr><td><b>Fits in</b></td><td>Checkmk through piggyback, and an API with a key per program.</td></tr>
+<tr><td><b>Fits in</b></td><td>Checkmk through piggyback, numbers for Prometheus and Home Assistant, and an API with a key per program.</td></tr>
 </table>
 
 ## Careful by design
@@ -74,7 +74,7 @@ It looks once a day whether a new version was released and tells you in the menu
 - **A run finishes on its own.** Close the terminal, lose the connection, update the guest agent itself: the work continues.
 - **Hangs do not block.** A silent machine is reported and the next one starts.
 - **It stops when it should.** After a few failures nothing new is started.
-- **The web interface is only reachable from your own network**, over HTTPS, with Proxmox accounts, rights and 2FA. The part that listens cannot change anything itself.
+- **The web interface is only reachable from your own network**, over HTTPS, with Proxmox accounts, rights, 2FA and OpenID. The part that listens cannot change anything itself.
 
 ## Requirements
 
