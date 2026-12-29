@@ -85,7 +85,7 @@ def inlog(u,realm="pve",code="123456",kind="totp"):
 TT=T; T=lambda n,c: s.t(n,c); s.out=""; s.rc=0
 r,t=req("GET","/"); csp=r.headers["Content-Security-Policy"]; n=re.search(r"nonce-([\w-]+)",csp)[1]
 T("page with strict security headers","default-src 'none'" in csp and "unsafe" not in csp and csp.endswith("; img-src data:") and "frame-ancestors 'none'" in csp and t.count(n)==2 and "@NONCE@" not in t and r.headers["Cache-Control"]=="no-store"); T("nonce different every time",n not in req("GET","/")[1])
-T("page loads nothing from outside",not re.search(r"https?://(?!\s|localhost|…|scanner\.example\.org/hook|www\.w3\.org/2000/svg|github\.com/nightshift-pve/nightshift)",t) and not re.search(r"\son\w+=|style=\"",t))
+T("page loads nothing from outside",not re.search(r"https?://(?!\s|localhost|…|scanner\.example\.org/hook|www\.w3\.org/2000/svg|github\.com/nightshift-pve/nightshift|pve\.proxmox\.com/wiki/Upgrade_from_8_to_9\" target)",t) and not re.search(r"\son\w+=|style=\"",t))
 T("name or address of the node is fine, rubbish is not",all(req("GET","/",Host=x)[0].status==200 for x in("pve1.lan:8008","10.0.0.1:8008","[fd00::1]:8008")) and all(req("GET","/",Host=x)[0].status==421 for x in("a/b","a b","a@b","")))
 T("request from another site refused",all(req("POST","/api/realms",{},Origin=x)[0].status==421 for x in("http://kwaad.nl","null","http://localhost:1",f"https://localhost:{WP}",f"http://localhost:{WP}.kwaad.nl")) and req("POST","/api/realms",{},Origin=f"http://localhost:{WP}")[0].status==200)
 T("large file only when uploading with a session",req("POST","/api/start",{"x":"a"*70000})[0].status==400 and req("POST","/api/upload",{"x":"a"*70000})[0].status==401 and req("POST","/api/upload",{"x":"a"*70000},"onzin")[0].status==401)

@@ -6,7 +6,7 @@ HELP = {
   reboot DOEL...           herstarten, alleen waar nodig
   repair DOEL...           kapot pakketbeheer, repo's of Windows Update fixen
   remove WAT DOEL...       software verwijderen
-  upgrade MACHINE...       Debian naar de volgende hoofdversie
+  upgrade MACHINE...       Debian of Ubuntu naar de volgende hoofdversie
   agent DOEL...            guest agent installeren en aanzetten in VM's
   hosts                    Proxmox-hosts één voor één herstarten
   power on|off DOEL...     aanzetten (en controleren), uitzetten, of restart
@@ -135,6 +135,7 @@ HELP = {
   hosts restart            alle hosts waar dat nodig is
   hosts restart pve1 ...   deze hosts, ook als het niet nodig is
   hosts stop               de host die bezig is afmaken, daarna stoppen
+  hosts ready [NODE...]    klaar voor Proxmox 9? Kijkt alleen (pve8to9 --full)
  Per host
   1  machines eraf         VM's zonder onderbreking, containers met een korte
                            herstart; wat niet weg kan, gaat zolang uit
@@ -280,6 +281,7 @@ HELP = {
 """,
     "hoofdversie": """NIEUWE HOOFDVERSIE (upgrade MACHINE...)
   Debian 11 naar 12, en 12 naar 13
+  Ubuntu Server 22.04 naar 24.04
   - alleen met de hand, en je noemt elke machine zelf
  Zo gaat het
   1  eerst uitrekenen of het past, zonder iets te veranderen
@@ -287,12 +289,14 @@ HELP = {
   3  bijwerken binnen de oude versie, dan de repo's om, dan de upgrade
   4  herstarten en nakijken: diensten, poorten en netwerk
   - gaat er iets mis, dan komt de snapshot vanzelf terug
-  - repo's van anderen gaan mee als zij de nieuwe versie hebben
+  - repo's van anderen gaan mee als zij de nieuwe versie hebben. Zo niet, dan
+    blijven ze bij Debian staan en gaan ze bij Ubuntu uit; je leest welke
   - eigen instellingen blijven, de nieuwe standaard komt ernaast te staan
   - de snapshot blijft staan: nightshift rollback ID
  Dit houdt het tegen
   vastgezette pakketten, een kapotte apt, te weinig ruimte, of een Proxmox die
-  de nieuwe Debian nog niet in een container kan starten
+  de nieuwe versie nog niet in een container kan starten
+  - bij Ubuntu ook: een bureaublad, RabbitMQ, of ufw naast iptables-persistent
  Opties
   --not  --parallel  --max-failures  --until  --plain  --sort  --reverse
 """,

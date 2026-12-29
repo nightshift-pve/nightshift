@@ -16,6 +16,7 @@ def ent_active():
                 if re.search(r"^URIs:.*enterprise\.proxmox",p,re.M) and not re.search(r"^Enabled:\s*(no|false)",p,re.M): r.append(f)
         else: r+= [f for l in t.splitlines() if re.match(r"\s*deb .*enterprise\.proxmox",l)]
     return r
+if me=="debconf-set-selections": open(root+"/debconf","a").write(sys.stdin.read()); sys.exit(0)
 if me=="apt-get" and "--print-uris" in a:      # just like the real one: only the list, nothing changes
     [out(f"'http://deb.example/{p}.deb' {p}.deb {s.get('deb',1000)} SHA256:00") for p in s.get("up",[])]; sys.exit(0)
 if me=="dpkg-query":
@@ -111,10 +112,10 @@ elif me=="apt-get":
         if nx["to"] in "".join(open(f).read() for f in F_):
             P=[*nx.get("up",[]),"base-files"]
             if "--assume-no" in a: out(f"Need to get {nx.get('mb',100)} MB of archives.\nAfter this operation, 200 MB of additional disk space will be used."); sys.exit(1)
-            if simu: [out(f"Inst {p} [1.0] (2.0 Debian:13/stable [amd64])") for p in P]; [out(f"Remv {p} [1.0]") for p in nx.get("remv",[])]; sys.exit(100 if nx.get("nocalc") else 0)
+            if simu: [out(f"Inst {p} [1.0] (2.0 {nx.get('from','Debian:13/stable')} [amd64])") for p in P]; [out(f"Remv {p} [1.0]") for p in nx.get("remv",[])]; sys.exit(100 if nx.get("nocalc") else 0)
             if c=="upgrade": sys.exit(0)
             if nx.get("fail",0)>0: nx["fail"]-=1; s["half"]=["foo"]; s["stubborn"]=nx.get("stubborn",[]); save(); out("dpkg: error processing package foo (--configure):"); sys.exit(100)
-            t=open(root+"/etc/os-release").read(); open(root+"/etc/os-release","w").write(t.replace("bookworm",nx["to"]).replace("12","13")); s["pkgs"]=[p for p in s.get("pkgs",[]) if p not in nx.get("remv",[])]
+            t=open(root+"/etc/os-release").read(); open(root+"/etc/os-release","w").write(t.replace("bookworm",nx["to"]).replace("12","13") if nx["to"]=="trixie" else t.replace("jammy",nx["to"]).replace("22.04","24.04")); s["pkgs"]=[p for p in s.get("pkgs",[]) if p not in nx.get("remv",[])]
             s["nieuw"]={**s.get("nieuw",{}),**{p:"2.0" for p in P}}; s.update(nx.get("set",{})); s.pop("next"); save(); sys.exit(0)
     if c in("full-upgrade","upgrade") :
         rem=s.get("remv",[]) if c=="full-upgrade" else []
@@ -168,6 +169,7 @@ elif me=="systemctl":
     if "--state=running" in a: [out(u+" loaded active running x") for u in s.get("runs",[])]
     if "start" in a and a[-1] in s.get("stopt",[]): s["runs"]=s.get("runs",[])+[a[-1]]; s["stopt"]=[x for x in s["stopt"] if x!=a[-1]]; save()
     if "is-active" in a: sys.exit(0)
+    if "is-enabled" in a: out("enabled" if a[-1] in s.get("enabled",[]) else "disabled")
     if "try-restart" in a:
         import shutil
         for m in glob.glob(root+"/proc/*/cgroup"):

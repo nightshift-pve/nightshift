@@ -678,13 +678,125 @@ ROLL_TEXT = {"wait": "wacht", "move": "machines verhuizen", "boot": "start opnie
              "skip": "overgeslagen", "bad": "mislukt"}
 
 
+# -- ready for the next Proxmox: the checklist of Proxmox itself, which only looks. What it says is English and stays as it is, what to do comes from here.
+READY_URL = "https://pve.proxmox.com/wiki/Upgrade_from_8_to_9"
+READY_DO = tuple((re.compile(rx, re.I), text) for rx, text in (
+    (r"updates for the following packages|proxmox-ve package is too old", "Werk deze host eerst bij en herstart hem"),
+    (r"unsuitable|unexpected running and installed kernel", "Herstart deze host, dan draait hij op de nieuwste kernel"),
+    (r"nodes are offline|lost quorum|total votes < expected", "Zorg eerst dat alle hosts aan staan en het cluster quorum heeft"),
+    (r"less than three quorum-providing", "Dit houdt niets tegen. Zolang de ene host herstart, kan de andere niets starten of wijzigen"),
+    (r"Ceph .* is to+ old for upgrade|Ceph version too low", "Werk eerst Ceph bij, daarna pas Proxmox"),
+    (r"'noout' flag not set", "Zet dit vlak voor de upgrade aan: ceph osd set noout"),
+    (r"Ceph health reported", "Kijk met ceph -s wat er is, en los dat eerst op"),
+    (r"enabled but not active|^activating '", "Maak deze opslag weer bereikbaar, of zet hem uit in Proxmox"),
+    (r"glusterfs", "Proxmox 9 kent GlusterFS niet meer. Verplaats de schijven naar andere opslag en haal deze opslag weg"),
+    (r"have snapshots with an old", "Haal die snapshots weg als je ze niet meer nodig hebt"),
+    (r"hibernated with an old", "Zet deze VM's aan en sluit ze daarna gewoon af"),
+    (r"live snapshots with an old", "Haal die snapshots weg als je ze niet meer nodig hebt"),
+    (r"have an old machine version", "Kies bij deze VM's een nieuwere machineversie, onder Hardware"),
+    (r"'VM\.Monitor' privilege", "Pas die eigen rollen na de upgrade aan, onder Datacenter, Permissions, Roles"),
+    (r"does not support running in a unified cgroup", "Het systeem in die container is te oud. Zet daar eerst een nieuwere versie op"),
+    (r"legacy hybrid cgroup", "Haal systemd.unified_cgroup_hierarchy=0 uit de opstartregel van de kernel en herstart"),
+    (r"mixed old and new package repository", "Laat alle repo's naar dezelfde versie van Debian wijzen"),
+    (r"systemd-timesyncd is not the best", "Niet nodig voor de upgrade, wel beter: apt install chrony"),
+    (r"time synchronisation daemon", "Laat de klok gelijk lopen: apt install chrony"),
+    (r"systemd-boot meta-package installed", "Lees eerst de uitleg achter de link, en haal dan het pakket systemd-boot weg"),
+    (r"EFI System Partition", "Koppel de EFI-partitie op /boot/efi en zet dat in /etc/fstab"),
+    (r"grub-efi-amd64 meta-package not installed", "Doe op deze host: apt install grub-efi-amd64"),
+    (r"dkms modules found|vGPU", "Kijk of de maker daarvan al een versie voor Proxmox 9 heeft"),
+    (r"microcode", "Zet bij de repo's non-free-firmware aan en installeer het pakket dat hier staat"),
+    (r"legacy '(filter|group)' section|notification configuration", "Wijzig iets bij Datacenter, Notifications en sla het op, dan verdwijnen de oude regels vanzelf"),
+    (r"legacy 'notification-|backup job configuration", "Open die backuptaak in Proxmox en sla hem opnieuw op"),
+    (r"externally managed RBD", "Doe op deze host: /usr/share/pve-manager/migrations/pve-rbd-storage-configure-keyring"),
+    (r"free space on root|expected to consume", "Maak eerst ruimte vrij op de schijf van deze host"),
+    (r"sysctl", "Verplaats je eigen regels naar een bestand in /etc/sysctl.d"),
+    (r"Resolved node IP|Failed to resolve hostname", "Zet het juiste adres van deze host in /etc/hosts"),
+    (r"running guest\(s\) detected", "Zet ze vlak voor de upgrade uit, of verplaats ze naar een andere host"),
+    (r"CIFS credentials", "Niets te doen, dat regelt de upgrade zelf"),
+    (r"DB file in .* has not been migrated", "Werk deze host eerst bij en herstart hem"),
+    (r"not yet rebooted", "Herstart deze host"),
+    (r"maxfiles", "Vervang de oude instelling maxfiles door prune-backups"),
+    (r"thin_check_options", "Zet --clear-needs-check-flag erbij, in /etc/lvm/lvm.conf"),
+    (r"multiple content types", "Geef elk soort inhoud van die opslag een eigen map"),
+    (r"content type", "Sta bij die opslag dat soort inhoud toe, onder Datacenter, Storage"),
+    (r"'lxc.cgroup' keys", "Zet in die containers lxc.cgroup om naar lxc.cgroup2"),
+    (r"systemd-boot package installed on legacy", "Dit pakket is hier niet nodig: apt remove systemd-boot"),
+    (r"following command|manually:", "Voer de opdracht uit die erbij staat"),
+))
+
+
+def ready_lines(text):
+    """The checklist as [[WARN or FAIL, what it says], ...]; None when it did not get to the end."""
+    text, out, now = re.sub(r"\x1b\[[\d;]*m", "", text), [], None
+    for line in text.splitlines():
+        m = re.match(r"(PASS|INFO|SKIP|NOTICE|WARN|FAIL): ?(.*)", line)
+        if m:
+            now = [m[1], m[2].strip()] if m[1] in ("WARN", "FAIL") else None
+            if now:
+                out.append(now)
+        elif not line.strip() or line.startswith("= "):      # an empty line ends it, except right after the word itself
+            now = now if now and not now[1] else None
+        elif now:
+            now[1] = f"{now[1]} {line.strip()}".strip()
+    return out if re.search(r"^FAILURES:", text, re.M) else None
+
+
+def host_ready(node):
+    """Can this host go to Proxmox 9? Runs the checklist of Proxmox on it, which changes nothing."""
+    out = {"name": node.name, "v": "", "st": "un", "say": "", "rows": []}
+    if not node.online:
+        return {**out, "say": "is offline, niet bekeken"}
+    try:
+        out["v"] = str(node.api(f"/nodes/{node.name}/version")["version"])[:20]
+        major = int(out["v"].split(".")[0])
+    except (Fail, KeyError, TypeError, ValueError) as e:
+        return {**out, "say": f"niet te zien welke Proxmox hier draait: {e}"}
+    if major != 8:
+        return {**out, "st": "ok", "say": f"draait al op Proxmox {major}, er hoeft niets te gebeuren"} if major > 8 else {
+            **out, "st": "bad", "say": f"draait op Proxmox {major}, die moet eerst naar 8"}
+    r = node.run(["pve8to9", "--full"], timeout=900)
+    if r.rc == 127:
+        return {**out, "st": "bad", "say": f"deze Proxmox is te oud voor de controle (pve8to9 ontbreekt). Werk hem eerst bij: nightshift run host:{node.name}"}
+    rows = ready_lines(r.out)
+    if rows is None:
+        return {**out, "say": f"de controle van Proxmox kwam niet tot het eind: {r.error}"}
+    out["rows"] = [{"bad": k == "FAIL", "raw": x[:600], "todo": next((d for rx, d in READY_DO if rx.search(x)), "Zoek dit op in de handleiding van Proxmox")} for k, x in sorted(rows, key=lambda x: x[0] != "FAIL")]
+    bad = sum(x["bad"] for x in out["rows"])
+    look = len(rows) - bad
+    say = "klaar voor Proxmox 9"
+    if bad:
+        say = f"nog niet klaar, eerst doen: {bad}, nakijken: {look}" if look else f"nog niet klaar, eerst doen: {bad}"
+    elif look:
+        say = f"niets houdt de upgrade tegen, nakijken: {look}"
+    return {**out, "st": "bad" if bad else "up" if rows else "ok", "say": say}
+
+
+def show_ready(names):
+    cl = Cluster(load_config())
+    names = [x.removeprefix("host:") for part in names for x in part.split(",") if x] or list(cl.nodes)
+    if odd := [n for n in names if n not in cl.nodes]:
+        raise Usage(f"onbekende host: {odd[0]}")
+    on, bad = colors(), False
+    print("KLAAR VOOR PROXMOX 9")
+    with ThreadPoolExecutor(4) as pool:
+        for x in pool.map(host_ready, (cl.nodes[n] for n in dict.fromkeys(names))):
+            bad = bad or x["st"] in ("bad", "un")
+            print(Said(paint(f"  {x['name']:<18} {x['v'] + '  ' if x['v'] else ''}{T(x['say'])}", {"ok": "green", "up": "yellow"}.get(x["st"], "red"), on)), flush=True)
+            for y in x["rows"]:
+                print(Said(f"    {'✘' if y['bad'] else '!'} {y['raw']}\n      {T(y['todo'])}"))
+    print(f"\nDit kijkt alleen, er is niets veranderd. De upgrade zelf doe je met de hand, host voor host:\n{READY_URL}")
+    return int(bad)
+
+
 def cmd_hosts(argv):
     p = parser("hosts")
-    p.add_argument("what", nargs="?", choices=("restart", "stop"))
+    p.add_argument("what", nargs="?", choices=("restart", "stop", "ready"))
     p.add_argument("names", nargs="*")
     p.add_argument("--skip-fixed", action="store_true")
     p.add_argument("--leave", action="store_true")
     a = p.parse_args(argv)
+    if a.what == "ready":
+        return show_ready(a.names)
     d = read_roll()
     busy = d and not d.get("end")
     if a.what == "stop":

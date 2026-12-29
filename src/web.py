@@ -650,7 +650,7 @@ CMK_TEXT = {"name": "vaste regel voor de naam; {name} en {number} mogen erin", "
             "unreadable": "machines die niet uit te lezen zijn als UNKNOWN", "stopped": "uitgezette machines ook"}
 CMK_SEEN, CMK_OFF = LOGDIR / "checkmk.gezien", LOGDIR / "checkmk.uit"
 HUSH = "de instellingen kloppen niet, beheer kan zien wat er mis is"        # the error itself may contain an address or a password
-SLOW_OPS = {"tag": 900, "pair": 900, "waves": 900, "api": 900}         # one call to Proxmox per machine
+SLOW_OPS = {"tag": 900, "pair": 900, "waves": 900, "api": 900, "hostready": 1000}         # one call to Proxmox per machine
 PLAN_OFF = LOGDIR / "planning.uit"         # the last schedule was removed on purpose
 CMK_STATE = ("OK", "WARN", "CRIT", "UNKNOWN")
 
@@ -1422,7 +1422,7 @@ class Gate:
 
     # Names and data of the user: those must never go through the translation
     RAW = ("pw", "people", "name", "names", "key", "id", "user", "by", "node", "nodes", "cluster", "tags", "os", "kind", "host", "argv", "spec", "ip", "url", "secret", "sign", "only", "from", "hook", "routes", "group", "groups", "session",
-           "realm", "as", "own", "backups", "snaps", "run", "file", "version", "on", "draft", "values", "defaults", "state", "s", "mode", "act", "docker", "agents", "stats", "late", "reboot", "pk", "ready", "done", "st", "kort", "vast", "off")
+           "realm", "as", "own", "backups", "snaps", "run", "file", "version", "on", "draft", "values", "defaults", "state", "s", "mode", "act", "docker", "agents", "stats", "late", "reboot", "pk", "ready", "done", "st", "kort", "vast", "off", "raw")
 
     def answer(self, q):
         if isinstance(q, dict) and q.get("op") == "api":        # has fixed words of its own, so not through the translation
@@ -1811,7 +1811,7 @@ def spec_label(spec, inv):
 
 
 # Who may do what: 1 view, 2 operate, 3 manage. What is not listed here nobody may do.
-NEEDS = {"agentplan": 3, "hostplan": 3, "hostgo": 3, "hoststop": 3, "start": 2, "stop": 2, "queue": 2, "task": 2, "rollback": 3, "cleanup": 3, "configset": 3, "plan": 3, "plandel": 3,
+NEEDS = {"agentplan": 3, "hostplan": 3, "hostready": 3, "hostgo": 3, "hoststop": 3, "start": 2, "stop": 2, "queue": 2, "task": 2, "rollback": 3, "cleanup": 3, "configset": 3, "plan": 3, "plandel": 3,
          "tag": 3, "pair": 3, "release": 3, "waves": 3, "roundact": 3, "checkmkset": 3, "notifytest": 3, "mailset": 3, "mailseen": 2, "upload": 3, "newer": 3, "renew": 3, "power": 2, "extbackup": 2, "apiset": 3}
 
 
@@ -2228,6 +2228,13 @@ class Doer:
         """What happens to the machines when a host restarts. Changes nothing."""
         need = {m["name"] for m in machines(Runs().all())[2] if m["kind"] == "host" and m["reboot"]}
         return {"hosts": host_plans(Cluster(load_config()), need)}
+
+    def do_hostready(self, q, user, inv):
+        """Whether one host can go to the next Proxmox. Changes nothing."""
+        node = next((n for k, n in Cluster(load_config()).nodes.items() if k == q.get("host")), None)
+        if not node:
+            raise Deny("ongeldige opdracht", 400)
+        return {"look": host_ready(node)}
 
     def do_hostgo(self, q, user, inv):
         names, all_ = q.get("hosts"), {g["name"] for g in inv if g["kind"] == "host"}

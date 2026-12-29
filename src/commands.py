@@ -107,7 +107,7 @@ def cmd_run(mode, argv, proof=False):
             cfg["check_stopped" if k == "start_stopped" and mode == "check" else k] = getattr(a, k)
     if a.parallel is not None:
         cfg["parallel_check"] = a.parallel
-    elif mode == "upgrade":         # a whole new Debian: one machine at a time, unless someone asks for more
+    elif mode == "upgrade":         # a whole new system: one machine at a time, unless someone asks for more
         cfg["parallel"] = 1
     if a.until and not re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", a.until):
         raise Usage("geef de eindtijd als 05:00")

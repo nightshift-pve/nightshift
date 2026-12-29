@@ -81,7 +81,7 @@ MONTHS = ("januari", "februari", "maart", "april", "mei", "juni", "juli", "augus
           "november", "december")
 
 
-DEBIAN_NEXT = {"bullseye": 12, "bookworm": 13}      # what 'nightshift upgrade' can do, and where it leads
+NEXT = {"bullseye": ("Debian", "11", "12"), "bookworm": ("Debian", "12", "13"), "jammy": ("Ubuntu", "22.04", "24.04")}      # what 'nightshift upgrade' can do, and where it leads
 
 
 def end_of_life(d, host=False, now=None):
