@@ -636,7 +636,7 @@ Hosts worden niet herstart, dat start je daarna zelf|Hosts are not restarted, yo
 is gestart|started
 wordt geplaatst|is being installed
 Dit duurt een paar seconden.|This takes a few seconds.
-Ververs de pagina, of kijk op de node met: update web|Refresh the page, or look on the node with: update web
+Ververs de pagina, of kijk op de node met: nightshift web|Refresh the page, or look on the node with: nightshift web
 Gemaakt met de CLI:|Made with the CLI:
 Hoe laat|What time
 wat bezig is, wordt afgemaakt|what is running will be finished

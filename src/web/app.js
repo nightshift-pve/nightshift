@@ -52,7 +52,14 @@ async function ask(op,body={}){
  for(let n=['overview','realms','runs','run','machine','config','planning','access','checkmk','software','round','apiview','forecast'].includes(op)?2:0;;n--){r=a=null;try{r=await fetch('/api/'+op,{method:'POST',headers:{'Content-Type':'application/json',...(key?{Authorization:'Bearer '+key}:{})},body:JSON.stringify({...body,active})});a=await r.json();break}
  catch{if(n>0){await new Promise(f=>setTimeout(f,n===2?400:1500));continue}throw Object.assign(Error(r?`Geen goed antwoord van de node (${r.status}). Zit er een proxy tussen?`:'Geen verbinding met de node'),{net:1})}}
  if(a.code===401&&!['login','code','realms','sso','ssoback'].includes(op)){if(key)out(a.error);throw Object.assign(Error(a.error),{quiet:1})}
- if(a.code!==200)throw Error(a.error||'er ging iets mis');return a}
+ if(a.code!==200)throw Object.assign(Error(a.error||'er ging iets mis'),{changed:a.changed});if(op==='config')a.raw=JSON.stringify({cluster:a.cluster,node:a.node});return a}
+// What the settings were when this page read them: goes along with every change, so an old tab never writes over what somebody else did since
+const toen=(s,L,c)=>{if(!c?.raw)return;const r=JSON.parse(c.raw)[s]||{};return Object.fromEntries(L.map(k=>[k,r[k]??null]))};
+// Mine on top of theirs: only what I changed
+const mix=(o,m,n)=>{const P=x=>!!x&&typeof x==='object'&&!Array.isArray(x),A=x=>Array.isArray(x)?x:[];if(P(m)){o=P(o)?o:{};n=P(n)?n:{};const r={};for(const k of new Set([...Object.keys(n),...Object.keys(m)])){const v=same(m[k],o[k])?n[k]:mix(o[k],m[k],n[k]);if(v!==undefined)r[k]=v}return r}
+ return Array.isArray(m)?[...A(n).filter(x=>!A(o).includes(x)||m.includes(x)),...m.filter(x=>!A(o).includes(x)&&!A(n).includes(x))]:m};
+async function weer(){const o=data.instellingen?.raw&&JSON.parse(data.instellingen.raw),n=await ask('config');data.instellingen=n;if(o)for(const s of['cluster','node'])for(const k in ED[s]){const v=mix(o[s][k],ED[s][k],n[s][k]);if(same(v??null,n[s][k]??null))delete ED[s][k];else ED[s][k]=v}
+ const T=['ra','rb'].map(i=>[i,$(i)?.value]);if(view!=='cluster')await load();for(const[i,v]of T)if(v&&$(i))$(i).value=v;dock()}
 // As a popover: then a notice is also above an open window
 const float=(el,on)=>{if(el.matches(':popover-open'))el.hidePopover();if(on){host().append(el);el.showPopover()}};
 // One kind of notice for everything: icon, title, what it is about, sometimes a button. Good news goes away by itself, an error stays
@@ -65,7 +72,7 @@ const say=(t,s,o)=>meld('ok',cap(t),s||'',o),bar=t=>{if(!t){for(const e of[...MS
 let polled=false;
 async function guard(fn,poll){try{await fn();if(polled){polled=false;bar('')}}catch(e){if(!e.quiet){polled=!!(poll||e.net);bar(e.message)}}}
 // Have something done: close the button, carry out, report
-async function act(op,body,ok,b){if(b)b.disabled=true;bar('');try{const a=await ask(op,body);if(a.note)meld('up','Let op',cap(a.note));else if(ok)say(ok);return a}catch(e){if(!e.quiet)bar(e.message);return null}finally{if(b)b.disabled=false}}
+async function act(op,body,ok,b){if(b)b.disabled=true;bar('');if(op==='configset')body={was:toen(body.scope,Object.keys(body.values),data.instellingen),...body};if(op==='mailset')body={was:toen('cluster',['mail'],data.instellingen),...body};try{const a=await ask(op,body);if(a.note)meld('up','Let op',cap(a.note));else if(ok)say(ok);return a}catch(e){if(!e.quiet)bar(e.message);if(e.changed)await weer().catch(()=>{});return null}finally{if(b)b.disabled=false}}
 
 // ---------- Signing in
 let half=null,realms=[],clus='',ver='';
@@ -381,7 +388,7 @@ async function follow(id,title){$('dlg').className='slim';fol=id;const show=(a)=
 // New version: the executing part and the sessions go away, so wait until the node answers again
 async function renew(a){upd=a.version;clearTimeout(timer);const show=(t,p)=>draw($('dlg'),h`<div class="dh"><h2>${t}</h2></div><div class="db">${p}</div><div class="df"><button class="b" data-x="shutdlg:">Sluiten</button></div>`);show(`Versie ${a.version} wordt geplaatst`,h`<p>Dit duurt een paar seconden.</p>`);
  for(let i=0;i<60;i++){await new Promise(r=>setTimeout(r,1500));let t;try{t=await ask('task',{task:a.task})}catch(e){if(e.quiet)return;continue}if(!t.busy){upd='';show('Niet gelukt',h`<pre>${t.text||'Kijk op de node'}</pre>`);return tick()}}
- upd='';show('Dit duurt te lang',h`<p>Ververs de pagina, of kijk op de node met: update web</p>`)}
+ upd='';show('Dit duurt te lang',h`<p>Ververs de pagina, of kijk op de node met: nightshift web</p>`)}
 
 // ---------- Screens
 const row=(t,s,c,tall)=>h`<div class="r ${tall?'tall':''}"><div><b>${t}</b>${s?h`<small>${s}</small>`:''}</div>${c}</div>`;
@@ -647,7 +654,7 @@ const wat=v=>[...new Set(v.replace(/[\s,]+$/,'').split(/[\s,]+(?=(?:https?|tcp|s
 let mvq=Promise.resolve();
 function mvset(k,v){const id=mkey();mvq=mvq.then(()=>mvdo(id,k,v)).catch(oeps)}
 async function mvdo(id,k,v){const c=await ask('config').catch(e=>{if(!e.quiet)bar(e.message)});if(!c)return;const M=structuredClone(c.cluster.machines||{}),o={...M[id]};if(v===undefined)delete o[k];else o[k]=v;if(Object.keys(o).length)M[id]=o;else delete M[id];
- if(await act('configset',{scope:'cluster',values:{machines:Object.keys(M).length?M:null}})){data.instellingen=await ask('config');if(det)side(1);if(view==='instellingen'||view==='software')page()}else if(det)side(1)}
+ if(await act('configset',{scope:'cluster',values:{machines:Object.keys(M).length?M:null},was:toen('cluster',['machines'],c)})){data.instellingen=await ask('config');if(det)side(1);if(view==='instellingen'||view==='software')page()}else if(det)side(1)}
 async function machine(k,_,run){if(sel!==k){wt='';wal=false;logo=false}sel=k;E=null;$('tip').hidden=true;await guard(async()=>{const[d]=await Promise.all([ask('machine',{key:k,...(run?{run}:{})}),data.instellingen||ask('config').then(c=>data.instellingen??=c)]);if(sel!==k)return;det=d;side();modal($('side'));watch()})}
 function watch(){const was=det;if(det?.live&&$('side').open)setTimeout(async()=>{if(!$('side').open||!key||det!==was)return;const k=sel;await guard(async()=>{const d=await ask('machine',{key:k});if(sel===k&&$('side').open){det=d;side(1);watch()}},1);if(det===was)watch()},2000)}
 // What is ready and what changed the last time: from which version to which
@@ -756,7 +763,7 @@ cknr(){const o={...ckval('names')};for(const r of (prv||data.checkmk).rows)if(r.
  esave(_,b){editsave({id:E.id,on:E.on,days:E.days,dates:E.dates,nth:E.nth,after:E.after||0,time:E.time,spec:E.spec},'Schema opgeslagen',b)},edel(){const i=E.id;confirm('Schema verwijderen?',`${dag(E)} om ${E.time}, ${psum(E)}`,'Verwijderen',async b=>{if(await act('plandel',{id:i},'Schema verwijderd',b)){$('dlg').close();$('side').close();load()}},1)},
  pon(i,b){const p=data.planning.plans.find(p=>p.id===+i);editsave({id:p.id,on:!p.on,days:p.days,dates:p.dates||[],nth:p.nth||[],after:p.after||0,time:p.time,spec:p.spec},p.on?'Schema staat uit':'Schema staat aan',b)},
  pz(){pausd()},async pzgo(_,b){if(await act('pause',{do:'pause',until:$('pzt').value,why:$('pzw').value.trim()},'Het cluster is gepauzeerd',b)){$('dlg').close();delete data.instellingen;await tick();if(view!=='cluster')load()}},async pzr(_,b){if(await act('pause',{do:'resume'},'Het cluster is hervat',b)){delete data.instellingen;await tick();if(view!=='cluster')load()}},
- async rest(v,b){const a=$('ra').value,z=$('rb').value,p=data.planning.pause,oud=week([],p),L=rusten(p).filter(r=>r.a!==oud.pa);if(v&&!(a&&z&&a<=z))return bar('Vul een begin en een eind in');if(v)L.push({a,b:z,why:''});if(await act('configset',{scope:'cluster',values:{pause:L.map(r=>`${r.a}..${r.b}${r.why?' '+r.why:''}`).join(';')||null}},v?'Rustperiode opgeslagen':'Rustperiode staat uit',b)){delete data.instellingen;await tick();load()}},
+ async rest(v,b){const a=$('ra').value,z=$('rb').value,p=data.planning.pause,oud=week([],p),L=rusten(p).filter(r=>r.a!==oud.pa);if(v&&!(a&&z&&a<=z))return bar('Vul een begin en een eind in');if(v)L.push({a,b:z,why:''});if(await act('configset',{scope:'cluster',values:{pause:L.map(r=>`${r.a}..${r.b}${r.why?' '+r.why:''}`).join(';')||null},...('pause'in CF().node?{}:{was:{pause:p||null}})},v?'Rustperiode opgeslagen':'Rustperiode staat uit',b)){delete data.instellingen;await tick();load()}},
  sc(s){sc=s;nk=null;page()},sb(k){setv(k,!val(k))},async ntest(_,b){b.textContent='Versturen';const a=await act('notifytest',{},null,b);if(a)a.sure?say('Testbericht verstuurd',cap(a.how)):meld('up','Testbericht afgegeven, aankomst onbekend',cap(a.how));data.instellingen=await ask('config');page()},naarmeld(){sg=SETS.findIndex(g=>g[0]==='Meldingen');sc='cluster';show('instellingen')},mvia(v){mset({via:v})},msec(v){mset({security:v,port:0})},mchk(){mset({check:!mval().check})},undo(){nk=mpw=null;ckt=prv=null;pn++;ED={cluster:{},node:{}};$('page').was='';page();dock()},
  async save(_,b){let note='',taal=false;for(const s of['cluster','node'])if(Object.keys(ED[s]).length){const sent={...ED[s]},{mail,...rest}=sent;let a={};if('mail'in sent){a=await act('mailset',{mail:mail||{},...(mpw===null?{}:{password:mpw})},null,b);if(!a)return;mpw=null;delete ED[s].mail}if(Object.keys(rest).length)a=await act('configset',{scope:s,values:rest},null,b);if(!a)return;taal||='language'in sent;for(const k in sent)if(same(ED[s][k],sent[k]))delete ED[s][k];if(a.note)note=a.note}if(taal)return location.reload();if(!note)say('Opgeslagen');delete data.instellingen;data.instellingen=await ask('config');await load()},
  pver(v,b){const doe=async()=>{$('dlg').close();if(await act('configset',{scope:'cluster',values:{proxmox_roles:!!v}},v?'Rechten uit Proxmox gelden nu ook hier':'Alleen de groepen gelden nu nog',b)){delete data.instellingen;load()}};if(v)doe();else confirm('Rechten uit Proxmox niet meer overnemen?','Daarna komen alleen root@pam en de leden van de groepen er nog in. Wie er nu via Proxmox in zit, wordt meteen afgemeld.','Niet meer overnemen',doe,true)},

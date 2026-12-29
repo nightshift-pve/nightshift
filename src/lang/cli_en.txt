@@ -1858,3 +1858,4 @@ niet te zien hoe vol thin pool {} is|no way to tell how full thin pool {} is
 gaat misschien nog aan, een volgende run zet hem dan weer uit|may still come on, a next run then turns it off again
 de snapshot is na lang wachten nog niet klaar, daarom niet bijgewerkt|the snapshot is still not ready after a long wait, so not updated
 niet te zien of de snapshot klaar is, daarom niet bijgewerkt|no way to tell whether the snapshot is ready, so not updated
+deze instelling is ondertussen ergens anders veranderd, kijk nog eens en bewaar opnieuw|this setting was changed somewhere else in the meantime, look again and save again

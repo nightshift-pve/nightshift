@@ -90,7 +90,9 @@ def h_choice():
         try: f(); return ""
         except (m.Usage,m.Fail,m.Deny) as e: return str(e)
     s.t("cannot start twice","al herstart" in deny(lambda: m.roll_begin(["pve2"]))); u=open(s.d+"/etc/systemd/system/nightshift-hosts.service").read(); s.t("service goes on after a restart","WantedBy=multi-user.target" in u and " _hosts" in u and any("enable --quiet nightshift-hosts" in x for x in s.calls("systemctl")))
-    bad=m.Roll().run(); d=m.read_roll(); s.t("stopped: nothing starts",bad is None and all(h["st"]=="skip" for h in d["hosts"]) and not os.path.exists(s.d+"/reboots"))
+    L=s.d+"/pve/pve-update.lock/owner"; stop=m.roll_stopped; m.roll_stopped=lambda: (open(L,"w").write('{"node":"pve2","pid":1,"run":"20260101-010101"}'),stop())[1]       # somebody released the lock and began a run in the meantime
+    bad=m.Roll().run(); m.roll_stopped=stop; d=m.read_roll(); s.t("the lock of somebody else stays",os.path.exists(L) and "20260101" in open(L).read()); os.path.exists(L) and (os.remove(L),os.rmdir(os.path.dirname(L)))
+    s.t("stopped: nothing starts",bad is None and all(h["st"]=="skip" for h in d["hosts"]) and not os.path.exists(s.d+"/reboots"))
     s.t("unknown host refused","onbekende host" in deny(lambda: m.roll_begin(["pve9"]))); s.members(); d=json.load(open(s.d+"/pve/.members")); d["nodelist"]["pve3"]["online"]=0; json.dump(d,open(s.d+"/pve/.members","w")); s.t("host offline: do not start","pve3 is niet bereikbaar" in deny(lambda: m.roll_begin(["pve2"])))
     s.members(q=0); s.t("no quorum: do not start","quorum" in deny(lambda: m.roll_begin(["pve2"])))
     inv=[{"kind":"host","name":"pve2"}]; D=m.Doer(); s.t("only fixed choices",all("ongeldig" in deny(lambda q=q: D.do_hostgo(q,"x",inv)) for q in({"hosts":[],"vast":"uit","terug":True},{"hosts":["pve3"],"vast":"uit","terug":True},{"hosts":["pve2"],"vast":"hard","terug":True},{"hosts":["pve2"],"vast":"uit","terug":1})) and all(m.role_for(o,{})==3 for o in("hostplan","hostgo","hoststop")))

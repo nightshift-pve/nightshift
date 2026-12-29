@@ -861,6 +861,10 @@ class Deny(Exception):
         self.code = code
 
 
+class Changed(Deny):
+    """Somebody else changed the same thing first: the page then shows what is there now."""
+
+
 def pve_call(method, path, data=None):
     """The API of Proxmox on this host itself; it only listens locally. Returns (status, data)."""
     con = http.client.HTTPConnection("127.0.0.1", int(os.environ.get("PVU_PVEPORT", "85")), timeout=30)
@@ -2045,6 +2049,14 @@ def touches_commands(new, old):
         "machines" in new and own(new["machines"]) != own(old.get("machines")))
 
 
+def settled(k, v):
+    """A setting as it works, so that two ways to write the same are the same. The page never gets to see a value of the wrong type, so here that is none either."""
+    v = v if type(v) is type(DEFAULTS[k]) else DEFAULTS[k]
+    if k == "machines":
+        return {m: d for m, d in v.items() if d != {}}
+    return {**{"round": ROUND, "mail": MAIL, "checkmk": CMK}[k], **v} if k in ("round", "mail", "checkmk") else v
+
+
 EXT_TAGS = threading.Lock()
 
 
@@ -2426,6 +2438,7 @@ class Doer:
         if not isinstance(values, dict) or not values or set(values) - set(DEFAULTS):
             raise Deny("onbekende instelling", 400)
         values = one_test_days(values)
+        seen = q.get("was") if isinstance(q.get("was"), dict) else {}       # what somebody was looking at when changing this
         if q.get("scope") != "node" and {"round", "test_days"} & set(values) and not home_node() and "test_days" in (self.stored(path).get("round") or {}):
             was = one_test_days(self.stored(path))      # was still with the patch round, moves now
             values = {"round": was["round"], "test_days": was["test_days"], **values}
@@ -2451,6 +2464,9 @@ class Doer:
             except FileNotFoundError:
                 old = T("# Instellingen van nightshift. Ook aan te passen in de webinterface.\n")
             try:
+                now = one_test_days(toml(old))
+                if any(k in seen and settled(k, now.get(k)) not in (settled(k, seen[k]), settled(k, values[k])) for k in values):
+                    raise Changed("deze instelling is ondertussen ergens anders veranderd, kijk nog eens en bewaar opnieuw", 409)
                 new = toml_edit(old, values)
                 if q.get("scope") != "node":    # also good for nodes without settings of their own
                     load_config({path: new, config_files()[1]: ""})
@@ -2683,7 +2699,7 @@ class Doer:
         if not isinstance(d, dict) or key is not None and (not isinstance(key, str) or len(key) > 500 or re.search(r"[\x00-\x1f\x7f]", key)):
             raise Deny("ongeldige opdracht", 400)
         d = {k: v for k, v in d.items() if k not in MAIL or v != MAIL[k]}
-        self.do_configset({"scope": "cluster", "values": {"mail": d or None}}, user, inv)
+        self.do_configset({"scope": "cluster", "values": {"mail": d or None}, "was": q.get("was")}, user, inv)
         if key is not None or d.get("via") != "server" or not d.get("user"):
             save_mail_key(key)
         return {"audit": "instellingen voor mail aangepast"}
@@ -2702,7 +2718,7 @@ class Doer:
                 api_check(user, op, q, inv)
             return {"code": 200, **getattr(self, f"do_{op}")(q, user, inv)}
         except Deny as e:
-            return {"code": e.code, "error": str(e)}
+            return {"code": e.code, "error": str(e), **({"changed": True} if isinstance(e, Changed) else {})}
         except BadConfig:
             return {"code": 409, "error": HUSH}
         except Usage as e:

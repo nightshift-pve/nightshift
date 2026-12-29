@@ -14,6 +14,8 @@
 - A machine that takes more than five minutes to start, or a snapshot that takes more than half an hour, is waited for instead of called failed. A machine that comes on too late is turned off again by the next run
 - No answer from Proxmox no longer counts as a cluster with quorum, and after a reboot an old lock no longer looks busy because another process got its number
 - Slow backup storage on one host no longer holds up the machines on the others
+- A page that was open for a while no longer writes over what somebody else changed since, such as a pause or the approval of the patch round. You see what is there now, with your own changes on top, and save again
+- Restarting hosts never releases the lock of another run
 
 ## 5.41.0
 
