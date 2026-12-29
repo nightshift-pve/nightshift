@@ -782,4 +782,4 @@ async function nieuw(fl){const t=fl.size<8e6?await fl.text():'',v=t.match(/^VERS
 // If something goes wrong unexpectedly the page always says so: never a button that silently does nothing
 const oeps=e=>{if(e&&!e.quiet&&e.name!=='AbortError')bar(`Er ging iets mis op deze pagina: ${e.message||e}`)};
 addEventListener('unhandledrejection',e=>oeps(e.reason));addEventListener('error',e=>oeps(e.error));
-if(location.search)back();else if(key)enter();else login();
+if(/[?&](code|error)=/.test(location.search))back();else if(key)enter();else login();
