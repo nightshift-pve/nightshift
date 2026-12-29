@@ -387,6 +387,9 @@ HELP = {
   - versleuteld, met het certificaat van Proxmox zelf
   - alleen bereikbaar vanaf het eigen netwerk (privé-adressen)
   - aanmelden met je Proxmox-account, met 2FA als dat daar aanstaat
+  - heeft Proxmox een realm met OpenID (Entra, Authentik, Keycloak), dan
+    staat die er als knop bij. Zet bij je aanbieder ook het adres van
+    Nightshift bij de toegestane adressen: https://node:8008
   - rechten komen uit Proxmox, voor wie ze op het hele cluster heeft:
     Administrator beheert, PVEVMAdmin voert uit, PVEAuditor kijkt
   - of zet iemand in Proxmox in een van deze groepen:
@@ -438,6 +441,8 @@ CHECKMK (via piggyback)
   api remove NAAM          intrekken
   api test NAAM            proefbericht naar het adres voor terugmelden
   api docs                 alle adressen; ook op /api/v1/openapi.json
+  - voor een dashboard: summary geeft de stand in een paar getallen
+    (Home Assistant), metrics per machine (Prometheus). view is genoeg
   - sleutels maken en een nieuwe versie plaatsen kan nooit via de API
   - een sleutel mag nooit meer dan wie hem maakte of overnam
   - wat een sleutel laat doen staat met zijn naam in het logboek

@@ -51,7 +51,7 @@ async function ask(op,body={}){
  // Reading may safely be tried again: a faltering connection or proxy is not worth a notice then
  for(let n=['overview','realms','runs','run','machine','config','planning','access','checkmk','software','round','apiview','forecast'].includes(op)?2:0;;n--){r=a=null;try{r=await fetch('/api/'+op,{method:'POST',headers:{'Content-Type':'application/json',...(key?{Authorization:'Bearer '+key}:{})},body:JSON.stringify({...body,active})});a=await r.json();break}
  catch{if(n>0){await new Promise(f=>setTimeout(f,n===2?400:1500));continue}throw Object.assign(Error(r?`Geen goed antwoord van de node (${r.status}). Zit er een proxy tussen?`:'Geen verbinding met de node'),{net:1})}}
- if(a.code===401&&!['login','code','realms'].includes(op)){if(key)out(a.error);throw Object.assign(Error(a.error),{quiet:1})}
+ if(a.code===401&&!['login','code','realms','sso','ssoback'].includes(op)){if(key)out(a.error);throw Object.assign(Error(a.error),{quiet:1})}
  if(a.code!==200)throw Error(a.error||'er ging iets mis');return a}
 // As a popover: then a notice is also above an open window
 const float=(el,on)=>{if(el.matches(':popover-open'))el.hidePopover();if(on){host().append(el);el.showPopover()}};
@@ -74,9 +74,11 @@ function out(text){const good=!!upd;if(!good&&S&&diff().length&&!text.startsWith
 async function login(text,good){
  half=null;$('nav').textContent='';$('app').hidden=true;$('login').hidden=false;bar('');
  if(!realms.length)try{const a=await ask('realms');realms=a.realms;clus=a.cluster||'';ver=a.version||''}catch(e){text=text||e.message}
- draw($('login'),h`<form class="lc" id="f1"><div class="lm">${LOGO}<b>NIGHTSHIFT</b></div><div class="lh">${clus?h`<span class="mono">${mono(clus,'ml')}</span>`:''}<div><h1>${clus||'Nightshift'}</h1><p>Meld je aan met je Proxmox-account</p></div></div><p class="err ${good?'fine':''}" role="alert">${cap(text||'')}</p><label>Gebruiker<input name="user" autocomplete="username" autocapitalize="none" spellcheck="false" required></label><label>Wachtwoord<input name="password" type="password" autocomplete="current-password" required></label><label>Realm<select name="realm">${realms.map(r=>h`<option value="${r.realm}">${r.name}</option>`)}</select></label><button class="b go">Aanmelden</button>${ver?h`<p class="lv">Versie ${ver}</p>`:''}</form>`);
+ const pw=realms.filter(r=>!r.sso),so=realms.filter(r=>r.sso);
+ draw($('login'),h`<form class="lc" id="f1"><div class="lm">${LOGO}<b>NIGHTSHIFT</b></div><div class="lh">${clus?h`<span class="mono">${mono(clus,'ml')}</span>`:''}<div><h1>${clus||'Nightshift'}</h1><p>Meld je aan met je Proxmox-account</p></div></div><p class="err ${good?'fine':''}" role="alert">${cap(text||'')}</p><label>Gebruiker<input name="user" autocomplete="username" autocapitalize="none" spellcheck="false" required></label><label>Wachtwoord<input name="password" type="password" autocomplete="current-password" required></label><label>Realm<select name="realm">${pw.map(r=>h`<option value="${r.realm}">${r.name}</option>`)}</select></label><button class="b go">Aanmelden</button>${so.length?h`<p class="of"><span>of</span></p>${so.map(r=>h`<button type="button" class="b so" data-x="sso:${r.realm}">Aanmelden met ${r.name}</button>`)}`:''}${ver?h`<p class="lv">Versie ${ver}</p>`:''}</form>`);
  tab(clus);
- const last=localStorage.getItem('pvu-user'),fm=$('f1'),set=r=>{if(realms.some(x=>x.realm===r))fm.realm.value=r};
+ const last=localStorage.getItem('pvu-user'),fm=$('f1'),set=r=>{if(pw.some(x=>x.realm===r))fm.realm.value=r},via=so.find(r=>last&&last.endsWith('@'+r.realm));
+ if(via){set('pam');return fm.querySelector(`[data-x="sso:${via.realm}"]`).focus()}
  if(last){const i=last.lastIndexOf('@');fm.user.value=last.slice(0,i);set(last.slice(i+1))}else set('pam');
  fm.user.addEventListener('input',()=>{if(fm.user.value.trim()==='root')set('pam')});(last?fm.password:fm.user).focus()}
 function second(text,kind='totp'){const N={totp:'Code uit je 2FA-app',recovery:'Herstelcode',yubico:'YubiKey-code'};
@@ -85,6 +87,12 @@ document.addEventListener('submit',async e=>{e.preventDefault();const fm=e.targe
  try{if(fm.id==='f1'){const u=fm.user.value.trim(),r=fm.realm.value;const a=await ask('login',{user:u,realm:r,password:fm.password.value});localStorage.setItem('pvu-user',u+'@'+r);if(a.session)begin(a);else{half=a;second('',a.totp===false?a.recovery?'recovery':'yubico':'totp')}}
   else if(fm.id==='f2')begin(await ask('code',{half:half.half,code:fm.code.value,kind:fm.dataset.kind}))}
  catch(x){fm.querySelector('.err').textContent=cap(x.message);b.disabled=false;if(/opnieuw aan/.test(x.message)||!realms.length)login(x.message);else if(fm.id==='f2')fm.code.select();else fm.password.select()}});
+// Through OpenID: away to the provider, and back with a code. What we wrote down before leaving has to match, so nobody can sign you in as someone else
+async function sso(realm){const a=await ask('sso',{realm});if(!/^https?:\/\//.test(a.url))throw Error('Geen goed adres om aan te melden');localStorage.setItem('pvu-sso',a.state);location.assign(a.url)}
+async function back(){const p=new URLSearchParams(location.search),mine=localStorage.getItem('pvu-sso');localStorage.removeItem('pvu-sso');history.replaceState(null,'','/');
+ if(p.get('error'))return login('Aanmelden is afgebroken bij de aanmelddienst');
+ if(!mine||p.get('state')!==mine)return login('Dit aanmelden is niet hier begonnen, meld je opnieuw aan');
+ try{const a=await ask('ssoback',{state:mine,code:p.get('code')});localStorage.setItem('pvu-user',a.user);begin(a)}catch(e){login(e.message)}}
 function begin(a){key=a.session;half=null;sessionStorage.setItem('pvu',key);enter()}
 function enter(){$('login').hidden=true;draw($('login'),h``);$('app').hidden=false;touched=true;show(VW[history.state]?history.state:'cluster',1)}
 // Back and refresh stay on the page you were on
@@ -724,7 +732,7 @@ pickall(){for(const m of S.machines)if(m.kind!=='host'&&hit(m)&&!nee(m))pick.add
  jump(k){const g=SETS.findIndex(g=>GS(g).some(s=>s[0]===k));if(g>=0&&g!==sg){sg=g;page()}const e=document.querySelector(`[data-k="${k}"]`);if(!e)return;e.scrollIntoView({behavior:'smooth',block:'center'});e.classList.remove('kijk');void e.offsetWidth;e.classList.add('kijk')},reset(k){if(k==='notify')nk=null;if(CF()[sc][k]!==undefined)ED[sc][k]=null;else delete ED[sc][k];page();dock()},
 cknr(){const o={...ckval('names')};for(const r of (prv||data.checkmk).rows)if(r.dup&&!r.own&&r.id)o[nid(r)]=`${r.cmk}-${r.id}`;cf='';ckt=null;ckput({names:o})},ckmeer(i){ckm.add(i);page()},ckraw(k){rauw(k)},ckn(k){const o={...ckval('names')};delete o[k];ckt=null;ckset('names',o)},cktno(){ckt=null;page()},cktok(){const o={...ckval('names')},p=ckt;delete o[p.id];ckt=null;ckput({name:p.name,lower:p.lower,names:o})},
  ckv(){cv={txt:cv?.txt||'',r:null,k:{}};vgl();modal($('dlg'))},cvk(v){const i=v.lastIndexOf('|'),k=v.slice(0,i),x=v.slice(i+1);if(cv.k[k]===x)delete cv.k[k];else cv.k[k]=x;vgl()},ckvback(){cv.r=null;vgl()},ckvok(){const n=cvK(),oud=JSON.stringify(ckK());$('dlg').close();ckt=null;ckput(n);if(JSON.stringify(ckK())===oud)say('Er verandert niets');else meld('act','Overgenomen','Nog niet opgeslagen. Kijk of de namen kloppen en kies Opslaan.',{i:'pen'})},
- ckvgo(){cv.txt=$('cvt').value;const W=[...new Set(cv.txt.split(/[\s,;|"']+/).filter(x=>/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(x)&&!/^[\d.]+$/.test(x)))],D=data.checkmk,me=D.rows.find(r=>r.own);if(!W.length)return bar('Hier staan geen hostnamen in');bar('');cv.k={};cv.r=koppel(D.rows.filter(r=>!r.own),W.filter(x=>!me||x.toLowerCase().split('.')[0]!==me.name.toLowerCase()),ckK());vgl()},kind(k){second('',k)},again(){login()},
+ ckvgo(){cv.txt=$('cvt').value;const W=[...new Set(cv.txt.split(/[\s,;|"']+/).filter(x=>/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(x)&&!/^[\d.]+$/.test(x)))],D=data.checkmk,me=D.rows.find(r=>r.own);if(!W.length)return bar('Hier staan geen hostnamen in');bar('');cv.k={};cv.r=koppel(D.rows.filter(r=>!r.own),W.filter(x=>!me||x.toLowerCase().split('.')[0]!==me.name.toLowerCase()),ckK());vgl()},kind(k){second('',k)},again(){login()},sso(r,b){b.disabled=true;b.closest('form').querySelector('.err').textContent='';sso(r).catch(e=>{b.disabled=false;b.closest('form').querySelector('.err').textContent=cap(e.message)})},
  async run(r){rid=r;page();if(innerWidth<=1000)document.querySelector('.fr>.mn')?.scrollIntoView({behavior:'smooth',block:'start'});await guard(async()=>{const a=await ask('run',{run:r});if(rid===r){rows=a;if(view==='historie')page()}})},
  ckk(k,b){const r=b.getBoundingClientRect();if(men&&men[1]===k)return shut(1);menu(['ck',k],r.right-6,r.bottom+4,r.right,'ckk:'+k)},pk(i,b){const r=b.getBoundingClientRect();if(men&&men[1]===i)return shut(1);menu(['pl',i],r.right-6,r.bottom+4,r.right,'pk:'+i)},pnow(i){const s=data.planning.plans.find(p=>p.id===+i).spec;open(s.act,{os:s.os,nodes:s.nodes,flags:[...s.flags],parallel:s.parallel,...(s.act==='remove'?{remove:s.remove}:{})})},pcopy(i){X.ed1(i);E.id=null;edit()},pdel(i){E=structuredClone(data.planning.plans.find(p=>p.id===+i));X.edel();E=null},
  enew(v){E=v==='check'?{id:null,on:true,days:[0,1,2,3,4,5,6],time:'06:00',spec:{act:'check',os:['linux','windows','host'],nodes:[],pick:[],flags:[],remove:[],parallel:null,until:null}}:{id:null,on:true,days:[1],time:'22:00',spec:{act:'run',os:['linux'],nodes:[],pick:[],flags:['reboot'],remove:[],parallel:null,until:null}};edit()},ed1(i){E=structuredClone(data.planning.plans.find(p=>p.id===+i));edit()},
@@ -774,4 +782,4 @@ async function nieuw(fl){const t=fl.size<8e6?await fl.text():'',v=t.match(/^VERS
 // If something goes wrong unexpectedly the page always says so: never a button that silently does nothing
 const oeps=e=>{if(e&&!e.quiet&&e.name!=='AbortError')bar(`Er ging iets mis op deze pagina: ${e.message||e}`)};
 addEventListener('unhandledrejection',e=>oeps(e.reason));addEventListener('error',e=>oeps(e.error));
-if(key)enter();else login();
+if(location.search)back();else if(key)enter();else login();

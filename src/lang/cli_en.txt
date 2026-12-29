@@ -1742,3 +1742,10 @@ Dit pakket is hier niet nodig: apt remove systemd-boot|This package is not neede
 nog niet klaar, eerst doen: {}, nakijken: {}|not ready yet, do first: {}, check: {}
 nog niet klaar, eerst doen: {}|not ready yet, do first: {}
 niets houdt de upgrade tegen, nakijken: {}|nothing blocks the upgrade, check: {}
+deze realm bestaat niet|this realm does not exist
+te vaak begonnen met aanmelden, probeer het over een paar minuten opnieuw|too many sign-ins begun, try again in a few minutes
+Proxmox krijgt geen antwoord van de aanmelddienst van {} (fout {}). Werkt aanmelden bij Proxmox zelf wel?|Proxmox gets no answer from the provider of {} (error {}). Does signing in to Proxmox itself work?
+Proxmox laat dit account niet toe. Bestaat het daar, en staat het aan?|Proxmox does not let this account in. Does it exist there, and is it enabled?
+aangemeld via OpenID|signed in through OpenID
+de stand in een paar getallen, voor een dashboard|how things stand in a few numbers, for a dashboard
+dezelfde stand per machine, voor Prometheus|the same per machine, for Prometheus

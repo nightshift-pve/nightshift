@@ -1,5 +1,10 @@
 # Changes
 
+## 5.41.0
+
+- Sign in through OpenID (Entra, Authentik, Keycloak): set it up once as a realm in Proxmox, and it is there as a button. Rights stay where they were, in Proxmox
+- Numbers for a dashboard, with an API key that may only look: `/api/v1/metrics` for Prometheus and `/api/v1/summary` for Home Assistant
+
 ## 5.40.0
 
 - `nightshift upgrade` also takes Ubuntu Server 22.04 to 24.04, in containers and VMs, the same way as Debian: calculated first, a snapshot or backup before, a check after a restart, and back if it goes wrong. Repositories of others that have no version for 24.04 are turned off and named

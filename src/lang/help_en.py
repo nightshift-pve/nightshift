@@ -387,6 +387,9 @@ HELP_EN = {
   - encrypted, with the certificate of Proxmox itself
   - only reachable from your own network (private addresses)
   - sign in with your Proxmox account, with 2FA if it is enabled there
+  - if Proxmox has a realm with OpenID (Entra, Authentik, Keycloak), it is
+    there as a button. At your provider, also allow the address of
+    Nightshift: https://node:8008
   - rights come from Proxmox, for people who have them on the entire cluster:
     Administrator manages, PVEVMAdmin operates, PVEAuditor views
   - or add someone to one of these groups in Proxmox:
@@ -438,6 +441,8 @@ CHECKMK (through piggyback)
   api remove NAME          revoke
   api test NAME            test message to the report address
   api docs                 all addresses; also at /api/v1/openapi.json
+  - for a dashboard: summary gives a few numbers (Home Assistant), metrics
+    gives them per machine (Prometheus). view is enough
   - creating keys and placing a new version is never possible via the API
   - a key may never do more than whoever created it or took it over
   - what a key does is in the log under its name

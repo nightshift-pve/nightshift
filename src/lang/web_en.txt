@@ -1296,3 +1296,7 @@ Machines hebben een weg terug|Machines have a way back
 hosts niet|hosts do not
 Overal een weg terug|A way back everywhere
 verse backup of snapshot|recent backup or snapshot
+Aanmelden met|Sign in with
+Geen goed adres om aan te melden|Not a proper address to sign in
+Aanmelden is afgebroken bij de aanmelddienst|The provider stopped the sign-in
+Dit aanmelden is niet hier begonnen, meld je opnieuw aan|This sign-in did not begin here, sign in again
