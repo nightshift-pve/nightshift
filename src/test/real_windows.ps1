@@ -62,6 +62,7 @@ if ($Install) {
     $again = Invoke-Round check 10
     $left = (Get-Number $again 'inst') + (Get-Number $again 'defs')
     "left: $left"
-    if ($left -ge $ready) { throw 'the same updates are still waiting' }
+    # Windows keeps offering the platform of Defender for a while after it was installed: only real updates count here
+    if ($left -ge $ready -and (Get-Number $again 'inst')) { throw 'the same updates are still waiting' }
 }
 'all good'
