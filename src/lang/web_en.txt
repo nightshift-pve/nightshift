@@ -1300,3 +1300,8 @@ Aanmelden met|Sign in with
 Geen goed adres om aan te melden|Not a proper address to sign in
 Aanmelden is afgebroken bij de aanmelddienst|The provider stopped the sign-in
 Dit aanmelden is niet hier begonnen, meld je opnieuw aan|This sign-in did not begin here, sign in again
+Lek wordt nu aangevallen|Flaw being attacked now
+wordt nu aangevallen|being attacked now
+Er staat een update klaar tegen een lek dat aanvallers nu gebruiken.|An update is ready for a flaw that attackers are using now.
+Aangevallen lekken aanwijzen|Point out flaws under attack
+vraagt elke dag bij CISA welke lekken aanvallers gebruiken, en bij Debian of Ubuntu welke versie ze dicht. Over je cluster gaat niets mee|asks CISA every day which flaws attackers use, and Debian or Ubuntu which version closes them. Nothing about your cluster goes along

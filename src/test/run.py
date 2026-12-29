@@ -57,6 +57,7 @@ def groups():
 
 # GitHub runs everything as a service, and then Nightshift thinks the planning started it
 CLEAN = {k: v for k, v in os.environ.items() if k not in ("INVOCATION_ID", "JOURNAL_STREAM", "PVU_BY")}
+CLEAN["PVU_KEV"] = "http://127.0.0.1:1/kev"      # no test may ask CISA something; without that answer nobody else is asked either
 
 
 def run(group):

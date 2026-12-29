@@ -65,6 +65,7 @@ It looks once a day whether a new version was released and tells you in the menu
 <tr><td><b>Safety net</b></td><td>Snapshot or backup first if you want it, rollback when services or ports do not come back.</td></tr>
 <tr><td><b>Patch round</b></td><td>One weekend a month, in waves: test group first, then the rest, then what matters most, then the hosts.</td></tr>
 <tr><td><b>Reports</b></td><td>A clear mail afterwards, or ntfy, Teams, Slack, Discord, Mattermost and webhooks.</td></tr>
+<tr><td><b>Being attacked now</b></td><td>Marks a waiting update that closes a flaw attackers use right now, on Debian and Ubuntu. Once a day it asks CISA, and Debian or Ubuntu; nothing about your cluster goes along.</td></tr>
 <tr><td><b>Fits in</b></td><td>Checkmk through piggyback, numbers for Prometheus and Home Assistant, and an API with a key per program.</td></tr>
 </table>
 

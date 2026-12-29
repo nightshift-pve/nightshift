@@ -260,10 +260,13 @@ def packs(run, key):
 
 def changes(key, past):
     """What is ready according to the last look, and what changed the last time."""
-    ready, done, back = None, None, rolled().get(key, 0)
+    ready, done, back, fixes = None, None, rolled().get(key, 0), fixes_now()
     for run in past:
         d = packs(run, key)
         if d and d["at"] > back:
+            if ready is None and d["ready"]:
+                hot = attacked(run, key, fixes)
+                d["ready"] = [{**x, "hot": x["n"] in hot} for x in d["ready"]]
             ready = d["ready"] if ready is None else ready
             done = done or (d["done"] and {"at": d["at"], "L": d["done"]})
             if ready is not None and done:
@@ -293,7 +296,7 @@ def cmd_changes(argv):
         for x in rows:
             text = f"{x['o'] or '-'} -> {x['v']}" if x["v"] else T("verwijderd") + f" ({x['o']})"
             on = "  " + (", ".join(x["on"][:4]) + (T(f" en {len(x['on']) - 4} meer") if len(x["on"]) > 4 else "")) if where else ""
-            print(Said(f"  {cut(x['n'], wide)}  {text}" + (f"  [{T('beveiliging')}]" if x["s"] else "") + on))
+            print(Said(f"  {cut(x['n'], wide)}  {text}" + (f"  [{T('beveiliging')}]" if x["s"] else "") + (f"  [{T('wordt nu aangevallen')}]" if x.get("hot") else "") + on))
     if not a.target:
         st = next((st for st in runs if st["done"] and st["mode"] != "check" and run_changes(st)), None)
         if not st:
@@ -334,7 +337,7 @@ def standing(g, m):
     r["snap"] = max(g.get("times", {}).values(), default=None) or (g.get("snap") and snapshot_time(g["snap"]))
     # Same rule as in a run: machines from one group never go together
     r["group"] = sorted(series(types.SimpleNamespace(**g)) | {t for t in g["tags"] if t.startswith("group-")})
-    r.update(s="new", u=0, t="nog niet gecontroleerd", o="", why="", at=None, reboot=bool(m.get("reboot")),
+    r.update(s="new", u=0, hot=0, t="nog niet gecontroleerd", o="", why="", at=None, reboot=bool(m.get("reboot")),
              backup=m.get("backup"), docker=m.get("docker"), sys=m.get("sys") or guess_os(g), cur=m.get("cur"), left=m.get("left") or 0)
     # Never seen up to date: then it counts from the first time anyone looked
     since = m.get("cur") or m.get("first")
@@ -619,13 +622,15 @@ def machines(runs):
     for k, (ts, _, _, at) in known_backups().items():
         if at >= seen.get(k, {}).get("bat", 0):
             seen.setdefault(k, {})["backup"] = ts
-    rows, away, cfg = [], outsiders(), calm_config()
+    rows, away, cfg, fixes = [], outsiders(), calm_config(), fixes_now()
     notes = ext_notes() if away else {}
     for g in inv:
         try:
             m = seen.get(g["key"], {})
             old = "look" in m and (m["look"][0]["end"] or m["look"][1]["start"]) < back.get(g["key"], 0)
             rows.append(standing(g, {k: m.get(k) for k in ("backup", "sys")} if old else m))
+            if "look" in m and not old:
+                rows[-1]["hot"] = len(attacked(m["look"][1]["run"], g["key"], fixes))
             if g["kind"] == "ext":      # what the machine said last, or what someone confirmed since
                 at = max(m.get("backup") or 0, ext_confirmed(g["name"], away.get(g["name"], ""), notes))
                 rows[-1].update(backup=at, unsafe=ext_old(at, ext_limit(cfg, g["key"])))
@@ -2709,7 +2714,7 @@ def ask_unix(path, q, timeout=60):
 
 def cmd_do(argv):
     doer = Doer()
-    serve_unix(DO_SOCK, doer.answer, {0} if os.geteuid() == 0 else None, size=UPLOAD_MAX, loops=(doer.queue_loop, doer.backup_loop, doer.follow_loop, doer.news.loop, newer_loop))
+    serve_unix(DO_SOCK, doer.answer, {0} if os.geteuid() == 0 else None, size=UPLOAD_MAX, loops=(doer.queue_loop, doer.backup_loop, doer.follow_loop, doer.news.loop, newer_loop, attacked_loop))
 
 
 def cmd_gate(argv):

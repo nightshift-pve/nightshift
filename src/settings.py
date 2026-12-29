@@ -59,6 +59,7 @@ SETTINGS = {
     "wait_users_max": "zo lang wachten, dan een volgende keer",
     "proxmox_roles": "rechten van mensen uit Proxmox overnemen",
     "look_for_new": "elke dag kijken naar een nieuwe versie",
+    "look_for_attacked": "aangevallen lekken via CISA en Debian/Ubuntu",
     "round": "de maandelijkse patchronde",
     "checkmk": "namen en grenzen voor Checkmk",
     "machines": "afwijkingen per machine",
@@ -123,6 +124,7 @@ DEFAULTS = {
     "ssh": {},                    # VMs without a guest agent: "120" = "root@10.0.0.5"
     "proxmox_roles": True,        # rights from Proxmox also apply in the web interface
     "look_for_new": True,         # once a day, at GitHub; placing it is up to you
+    "look_for_attacked": True,    # once a day, at CISA and at Debian or Ubuntu; only a mark next to an update, see attacked.py
     "wait_users": True,           # do not restart while someone is working
     "wait_users_max": "2h",       # after that the restart is left for another time
     "round": {},                  # patch round, see ROUND

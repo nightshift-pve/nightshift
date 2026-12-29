@@ -16,7 +16,7 @@ MOST = 1_500_000     # every published version accepts 3 MB; this only keeps an 
 # In this order they end up in the file. The first ones are what a run is made of, the rest are the parts around it
 PARTS = ("help.py", "lang/help_en.py", "settings.py", "lang.py", "config.py", "software.py", "cluster.py", "lock.py",
          "worker.py", "haos.py", "inside.py", "net.py", "apps.py", "reach.py", "restart.py", "guest.py", "pairs.py",
-         "report.py", "commands.py", "mail.py", "round.py", "web.py", "follow.py", "api.py", "newer.py", "external.py", "hosts.py")
+         "report.py", "commands.py", "mail.py", "round.py", "web.py", "follow.py", "api.py", "newer.py", "attacked.py", "external.py", "hosts.py")
 KEEP = {"lang.py": "\n\n", "web.py": "\n"}      # empty lines that belong after it
 PAGE_WORDS = {'<html lang="nl">': '<html lang="en">', 'aria-label="Schermen"': 'aria-label="Pages"', 'aria-label="Status en opdrachten"': 'aria-label="Status and tasks"'}
 

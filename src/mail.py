@@ -214,8 +214,8 @@ def named(names):
     return Said(also.join([", ".join(names[:-1]), names[-1]] if 1 < len(names) <= 8 else [", ".join(names[:8])]) + (more if len(names) > 8 else ""))
 
 
-def mail_facts(jobs, inv):
-    """What there is to say about the results. jobs: {machine: result}"""
+def mail_facts(jobs, inv, hot=()):
+    """What there is to say about the results. jobs: {machine: result}, hot: from attacked_in"""
     ok = [j for j in jobs.values() if j["result"] == "ok"]
     same = [j for j in jobs.values() if j["result"] == "uptodate"]
     bad = [j for j in jobs.values() if j["result"] in ("failed", "unhealthy", "rolledback")]
@@ -244,6 +244,9 @@ def mail_facts(jobs, inv):
         if js:
             need.append({"name": named([j["name"] for j in js]), "head": "wacht nog op een herstart" if len(js) == 1 else "wachten nog op een herstart", "bad": False,
                          "text": js[0].get("hold") if len(js) == 1 and js[0].get("hold") else text})
+    if hot:
+        need.insert(0, {"name": named([j["name"] for j, _ in hot]), "head": "heeft nog een lek dat nu wordt aangevallen" if len(hot) == 1 else "hebben nog een lek dat nu wordt aangevallen", "bad": False,
+                        "text": f"De update staat klaar: {named(sorted({x for _, names in hot for x in names}))}"})
     os_of = {g["key"]: g["os"] for g in inv}
     rows = []
     for name, mine, one, many in (("Linux", [j for j in ok if j["kind"] != "host" and os_of.get(j["key"]) != "windows"], "pakket", "pakketten"),
@@ -276,7 +279,7 @@ def verdict_line(f, what="machines"):
 def run_mail(st):
     """Message after an ordinary run."""
     inv = inventory()[1]
-    f = mail_facts({j["key"]: j for j in st["jobs"]}, inv)
+    f = mail_facts({j["key"]: j for j in st["jobs"]}, inv, attacked_in(st))
     head, lead = verdict_line(f)
     title = {"run": "Updates", "check": "Controle", "reboot": "Herstarten", "remove": "Software verwijderen", "repair": "Repareren", "agent": "Guest agent", "upgrade": "Nieuwe hoofdversie"}.get(st["mode"], st["mode"])
     n = len(st["jobs"])

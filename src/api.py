@@ -120,7 +120,7 @@ def api_machine(m):
     off = m["t"] == "staat uit"
     return {"id": m["key"], "name": m["name"], "node": m["node"], "type": API_TYPE[m["kind"]], "os": "proxmox" if m["os"] == "host" else m["os"] if m["os"] != "onbekend" else "unknown",
             "system": m["sys"], "state": "off" if off else "no_agent" if m["t"].startswith("guest agent") else API_STATE.get(m["s"], "unknown"), "updates": m["u"],
-            "security_updates": m["sec"], "docker_updates": len(d.get("new") or []) + len(d.get("solo") or []) if d.get("n") else None, "restart_needed": m["reboot"],
+            "security_updates": m["sec"], "attacked_updates": m["hot"], "docker_updates": len(d.get("new") or []) + len(d.get("solo") or []) if d.get("n") else None, "restart_needed": m["reboot"],
             "held": bool(m.get("held")), "text": T(m["t"]), "reason": T(m["why"]), "checked": stamp(m["at"]), "backup": stamp(m["backup"]), "snapshot": stamp(m["snap"]), "tags": m["tags"]}
 
 
@@ -356,7 +356,7 @@ class Ask:
     def do_machine(self):
         key = self.one(self.part["machine"])["key"]
         d = self.gate.op_machine({"key": key}, None, self.role)
-        packs_of = lambda L: [{"name": x["n"], "from": x["o"] or None, "to": x["v"] or None, "security": x["s"]} for x in L]
+        packs_of = lambda L: [{"name": x["n"], "from": x["o"] or None, "to": x["v"] or None, "security": x["s"], **({"attacked": x["hot"]} if "hot" in x else {})} for x in L]
         return {**api_machine(d["row"]), "ready": packs_of(d["ready"]), "last_changes": {"at": stamp(d["done"]["at"]), "packages": packs_of(d["done"]["L"])} if d["done"] else None,
                 "snapshots": d["snaps"], "notes": [{"title": T(n["title"]), "detail": T(n["detail"] or ""), "info": bool(n["info"])} for n in d["notes"]],
                 "docker": {k: d["row"]["docker"].get(k) for k in ("n", "new", "solo")} if (d["row"].get("docker") or {}).get("n") else None,
@@ -379,7 +379,7 @@ class Ask:
         n = lambda state: sum(m["state"] == state for m in L)
         (busy, last), seen = self.latest(), [m["checked"] for m in L if m["checked"]]
         return {"machines": len(L), "up_to_date": n("up_to_date"), "with_updates": sum(bool(m["updates"]) for m in L), "updates": sum(m["updates"] or 0 for m in L),
-                "security_updates": sum(m["security_updates"] or 0 for m in L), "restart_needed": sum(bool(m["restart_needed"]) for m in L), "attention": n("attention"),
+                "security_updates": sum(m["security_updates"] or 0 for m in L), "attacked_updates": sum(m["attacked_updates"] or 0 for m in L), "restart_needed": sum(bool(m["restart_needed"]) for m in L), "attention": n("attention"),
                 "unknown": n("unknown"), "checked": max(seen, default=None), "running": busy,
                 "last_run": last and {k: last[k] for k in ("id", "type", "ok", "ended")}, "version": VERSION}
 
@@ -398,6 +398,7 @@ class Ask:
         add("machine_state", "How a machine stands: always 1, the state is a label", [({**who(a), "state": a["state"]}, 1) for _, a in rows])
         add("machine_updates", "Updates that wait", [(who(a), a["updates"] or 0) for _, a in known])
         add("machine_security_updates", "Security updates that wait", [(who(a), a["security_updates"] or 0) for _, a in known])
+        add("machine_attacked_updates", "Updates that wait and close a flaw that is being attacked now", [(who(a), a["attacked_updates"] or 0) for _, a in known])
         add("machine_restart_needed", "1 if a restart is needed", [(who(a), bool(a["restart_needed"])) for _, a in known])
         add("machine_checked_timestamp_seconds", "When it was last looked at", [(who(a), m["at"]) for m, a in known])
         add("machine_backup_timestamp_seconds", "When the newest backup was made", [(who(a), m["backup"]) for m, a in rows if m["backup"]])

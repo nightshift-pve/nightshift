@@ -85,6 +85,17 @@ pk_ready() { # from the latest simulation, without what is held -> $W/pkr
       else { if ($3 ~ /^\[/) {o=$3; gsub(/[][]/,"",o)}
         if (match($0,/[(][^ )]+/)) v=substr($0,RSTART+1,RLENGTH-1) }
       if ((ONLY!="1" || x) && !d[n]++) print n "|" o "|" v "|" x}' "$W/sec" "$W/hold" "$W/sim" >"$W/pkr"
+  is_alpine || is_rp || pk_src
+}
+# The source package of what is ready: lists of flaws go by that name. Only for updates that come from Debian or Ubuntu itself, not from
+# Proxmox or anyone else, and only when both packages count their versions the same way. A kernel counts where it really runs: in a VM.
+pk_src() { # -> $W/pks: name|source
+  # shellcheck disable=SC2016
+  dpkg-query -W -f='${db:Status-Abbrev}|${Package}|${Version}|${source:Package}|${source:Version}\n' 2>/dev/null | awk -F'|' -v ROLE="$ROLE" '
+    FILENAME==ARGV[1]{if ($0 ~ /^Inst [^(]*[(][^ ]+ (.*, )?(Debian|Debian-Security|Ubuntu|UbuntuESM|UbuntuESMApps):[0-9]/) {split($0,p," "); sub(/:.*/,"",p[2]); own[p[2]]=1}; next}
+    substr($1,2,1)!="i" || !($2 in own) {next}
+    $4 ~ /^linux(-signed-.*)?$/ {if (ROLE!="host" && ROLE!="lxc" && $2 ~ /^linux-image-/) print $2 "|linux"; next}
+    {sub(/[+]b[0-9]+$/,"",$3); sub(/[+]b[0-9]+$/,"",$5); if ($4!="" && $3==$5) print $2 "|" $4}' "$W/sim" - | sort -u >"$W/pks"
 }
 pk_done() { # compares with the versions from before the update -> $W/pkd
   [ -s "$W/pk0" ] || return 0
@@ -3762,8 +3773,9 @@ case $1 in
     tail -c +$(($2 + 1)) "$W/log" | head -c 48000 | b64e
     echo
     ;;
-  packs)          # r= is ready, d= has changed
+  packs)          # r= is ready, d= has changed, s= source package of what is ready, rel= which Debian or Ubuntu
     for x in r d; do [ -f "$W/pk$x" ] && { echo "$x="; head -n 2000 "$W/pk$x" | sed "s/^/$x=/"; }; done
+    [ -s "$W/pks" ] && { (ID="" VERSION_CODENAME=""; . "$R/etc/os-release" && echo "rel=$ID:$VERSION_CODENAME") 2>/dev/null; head -n 2000 "$W/pks" | sed 's/^/s=/'; }
     echo eof=1
     ;;
   users)          # who is signed in and did something in the past hour?

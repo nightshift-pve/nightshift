@@ -136,7 +136,7 @@ class Inside:
 
     def packs(self, job):
         """Saves per machine what is ready and what has changed: [name, old version, new version, security]."""
-        t = job.t
+        t, extra = job.t, {}
         if t.win:
             ready, done = self.win_packs(job)
         else:
@@ -146,6 +146,10 @@ class Inside:
                 raise Fail(r.error or "onvolledig")
             ready, done = ([[*(printable(y)[:120] for y in x[2:].split("|")[:3]), x.endswith("|1")]
                             for x in lines if x.startswith(k) and x.count("|") == 3] if k in lines else None for k in ("r=", "d="))
+            rel = next((x[4:] for x in lines if re.fullmatch(r"rel=(debian|ubuntu):[a-z]{3,20}", x)), None)
+            if rel and ready:
+                extra = {"rel": rel, "src": dict(x[2:].split("|") for x in lines if re.fullmatch(r"s=[a-z0-9][a-z0-9+.-]*\|[a-z0-9][a-z0-9+.-]*", x))}
+                release_seen(rel)
         f = self.packs_file(job)
         try:        # after a restart updating sometimes continues: then the oldest old version counts
             old = json.loads(f.read_text())
@@ -154,13 +158,14 @@ class Inside:
             old, was = {}, {}
         if ready is None and done:      # the apps, after the packages: what was ready stays, without what has been done now
             ready = [x for x in old.get("ready") or [] if x[0] not in {y[0] for y in done}]
+            extra = {k: old[k] for k in ("rel", "src") if k in old}
         for x in done or []:
             if x[0] in was:
                 x[1], x[3] = was[x[0]][1], x[3] or was[x[0]][3]
             was[x[0]] = x
         done = [x for x in was.values() if x[1] != x[2]]
         f.parent.mkdir(exist_ok=True, mode=0o700)
-        write_atomic(f, json.dumps({"at": time.time(), "ready": ready, "done": done}, separators=(",", ":"), ensure_ascii=False))
+        write_atomic(f, json.dumps({"at": time.time(), "ready": ready, "done": done, **extra}, separators=(",", ":"), ensure_ascii=False))
 
     def win_packs(self, job):
         """Windows lists every update in the log, with the KB number in the title."""

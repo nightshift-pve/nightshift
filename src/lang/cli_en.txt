@@ -1749,3 +1749,10 @@ Proxmox laat dit account niet toe. Bestaat het daar, en staat het aan?|Proxmox d
 aangemeld via OpenID|signed in through OpenID
 de stand in een paar getallen, voor een dashboard|how things stand in a few numbers, for a dashboard
 dezelfde stand per machine, voor Prometheus|the same per machine, for Prometheus
+aangevallen lekken via CISA en Debian/Ubuntu|flaws under attack, by CISA and Debian/Ubuntu
+wordt nu aangevallen|being attacked now
+WORDT NU AANGEVALLEN, UPDATE STAAT KLAAR|BEING ATTACKED NOW, UPDATE IS READY
+AANGEVALLEN|ATTACKED NOW
+heeft nog een lek dat nu wordt aangevallen|still has a flaw that is being attacked now
+hebben nog een lek dat nu wordt aangevallen|still have a flaw that is being attacked now
+De update staat klaar: {}|The update is ready: {}

@@ -15,6 +15,7 @@ if __name__ == "__main__" and not sys.flags.isolated and not getattr(sys.flags, 
 import argparse
 import builtins
 import base64
+import bz2
 import calendar
 import contextlib
 import copy
@@ -60,6 +61,7 @@ import types
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree
 import zlib
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait as wait_for
 from pathlib import Path
@@ -177,6 +179,9 @@ class Busy(Usage):
 
 
 @@NEWER@@
+
+
+@@ATTACKED@@
 
 
 @@EXTERNAL@@

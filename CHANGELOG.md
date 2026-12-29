@@ -4,6 +4,8 @@
 
 - Sign in through OpenID (Entra, Authentik, Keycloak): set it up once as a realm in Proxmox, and it is there as a button. Rights stay where they were, in Proxmox
 - Numbers for a dashboard, with an API key that may only look: `/api/v1/metrics` for Prometheus and `/api/v1/summary` for Home Assistant
+- A waiting update that closes a flaw attackers use right now gets the mark "being attacked now": on the screen, in the report and mail, and in the API. For Debian, Ubuntu (not its kernels) and the Debian packages of a Proxmox host. What gets updated, and when, stays the same
+- For that mark one node asks CISA once a day which flaws are used, and Debian or Ubuntu which version closes them. Nothing about the cluster goes along. `look_for_attacked = false` turns it off
 
 ## 5.40.0
 

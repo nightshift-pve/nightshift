@@ -31,6 +31,9 @@ if me=="dpkg-query":
     if "ceph-base" in a: 
         if s.get("ceph"): out("ii ")
         sys.exit(0 if s.get("ceph") else 1)
+    if "source:Package" in " ".join(a):      # src: {package: [version, source package, version of the source]}
+        for p in dict.fromkeys([*s.get("pkgs",[]),*s.get("up",[]),"bash"]): v,b,w=s.get("src",{}).get(p) or [s.get("nieuw",{}).get(p,"1.0"),p,s.get("nieuw",{}).get(p,"1.0")]; out(f"ii |{p}|{v}|{b}|{w}")
+        sys.exit(0)
     if "Version" in " ".join(a):
         V={p:"1.0" for p in [*s.get("pkgs",[]),*s.get("up",[]),"bash"]}; V.update(s.get("nieuw",{})); [out(f"ii |{p} {v}") for p,v in V.items()]; sys.exit(0)
     if "Priority" in " ".join(a):
@@ -121,7 +124,7 @@ elif me=="apt-get":
         rem=s.get("remv",[]) if c=="full-upgrade" else []
         if simu:
             for p in s.get("up",[]):
-              if p not in s.get("hold",[]): out(f"Inst {p} [1.0] (1.1 Debian:13/stable [amd64])")
+              if p not in s.get("hold",[]): out(f"Inst {p} "+s.get("inst",{}).get(p,"[1.0] (1.1 Debian:13/stable [amd64])"))
             for p in rem: out(f"Remv {p} [1.0]")
             sys.exit(0)
         if s.get("hang"): time.sleep(s["hang"])

@@ -22,6 +22,12 @@ run() { # mode, results that are fine
 }
 sh "$agent" probe || exit 1
 echo "--- check" && run check "ok"
+# The mark "being attacked now" needs the source package of what waits, from the real apt and dpkg
+packs=$(sh "$agent" packs)
+if command -v apt-get >/dev/null && printf '%s\n' "$packs" | grep -q '^r=[^|]*|[^|]'; then
+  printf '%s\n' "$packs" | grep -qE '^rel=(debian|ubuntu):[a-z]+$' && printf '%s\n' "$packs" | grep -qE '^s=[^|]+[|][^|]+$' || { echo "FAIL  no source packages"; printf '%s\n' "$packs"; exit 1; }
+  echo "ok    source packages: $(printf '%s\n' "$packs" | grep -c '^s=')"
+fi
 echo "--- update" && run update "ok uptodate"
 echo "--- check again" && run check "ok"
 left=$(printf '%s\n' "$out" | sed -n 's/^inst=//p')
