@@ -1500,9 +1500,9 @@ kon tijdelijk niet meer geven: {}|could not give more for a while: {}
 geheugen of processors staan nog hoger dan ze waren ({}): {}|memory or processors are still higher than they were ({}): {}
 wacht op de machine|waiting for the machine
 wacht op zijn beurt|waiting for its turn
-{} kan hiermee niet naar een nieuwe hoofdversie, dat kan met Debian 11 en 12|{} cannot go to a new major version with this, Debian 11 and 12 can
+{} kan hiermee niet naar een nieuwe hoofdversie, dat kan met Debian 11 en 12 en met Ubuntu 22.04|{} cannot go to a new major version with this, Debian 11 and 12 and Ubuntu 22.04 can
 alleen mogelijk met een snapshot of backup van Proxmox als vangnet|only possible with a snapshot or backup of Proxmox as a safety net
-kan nu niet naar Debian {}: {}|cannot go to Debian {} now: {}
+kan nu niet naar {} {}: {}|cannot go to {} {} now: {}
 App niet bijgewerkt: schijf voor meer dan 80% vol|App not updated: disk more than 80% full
 Updater van de app is niet op te halen|The updater of the app cannot be fetched
 apps zonder vangnet|apps without a safety net
@@ -1526,7 +1526,7 @@ apps niet bijgewerkt, want er is geen vangnet: {}|apps not updated, because ther
 staat uit, en de host heeft nu te weinig vrij geheugen om hem even aan te zetten|powered off, and the host now has too little free memory to turn it on for a moment
 {} werkt zichzelf bij via de eigen interface, of zet de instelling firewalls aan|{} updates itself through its own interface, or turn on the setting firewalls
 niet aangeraakt, want dit is een firewall|not touched, because this is a firewall
-Proxmox op {} kan een container met Debian {} nog niet starten, werk eerst de host bij|Proxmox on {} cannot start a container with Debian {} yet, update the host first
+Proxmox op {} kan een container met {} {} nog niet starten, werk eerst de host bij|Proxmox on {} cannot start a container with {} {} yet, update the host first
 teruggezet, alles draait weer als ervoor: {}|put back, everything runs as before again: {}
 terugzetten kan hier niet vanzelf, wel met: nightshift rollback {} --from-backup|going back does not happen by itself here, but it can with: nightshift rollback {} --from-backup
 na de herstart is de firewall nog niet klaar: {}|after the restart the firewall is not done yet: {}
@@ -1680,6 +1680,7 @@ kies er één: --from-backup, --to of --release|choose one: --from-backup, --to 
 {}onbekende extra '{}', kies uit: {}|{}unknown extra '{}', choose from: {}
 Wacht op de testgroep: {}|Waiting for the test group: {}
 van Debian {} naar {}, {} pakketten|from Debian {} to {}, {} packages
+van Ubuntu {} naar {}, {} pakketten|from Ubuntu {} to {}, {} packages
 app teruggezet, {}: {}|app put back, {}: {}
 tijdelijk meer: {}|more for a while: {}
 1 updates beschikbaar|1 update available
@@ -1690,3 +1691,54 @@ Fel verlicht heeft updates, rood vraagt aandacht.|Brightly lit means updates are
 Fel verlicht is herstart, rood vraagt aandacht.|Brightly lit means restarted, red needs attention.
 , overgeslagen|, skipped
 , {} overgeslagen|, {} skipped
+KLAAR VOOR PROXMOX 9|READY FOR PROXMOX 9
+klaar voor Proxmox 9|ready for Proxmox 9
+is offline, niet bekeken|is offline, not looked at
+niet te zien welke Proxmox hier draait: {}|cannot see which Proxmox runs here: {}
+draait al op Proxmox {}, er hoeft niets te gebeuren|already runs Proxmox {}, nothing needs to be done
+draait op Proxmox {}, die moet eerst naar 8|runs Proxmox {}, which has to go to 8 first
+deze Proxmox is te oud voor de controle (pve8to9 ontbreekt). Werk hem eerst bij: nightshift run host:{}|this Proxmox is too old for the check (pve8to9 is missing). Update it first: nightshift run host:{}
+de controle van Proxmox kwam niet tot het eind: {}|the check of Proxmox did not get to the end: {}
+Dit kijkt alleen, er is niets veranderd. De upgrade zelf doe je met de hand, host voor host:|This only looks, nothing was changed. You do the upgrade itself by hand, host by host:
+Zoek dit op in de handleiding van Proxmox|Look this up in the guide of Proxmox
+Werk deze host eerst bij en herstart hem|Update this host first and restart it
+Herstart deze host, dan draait hij op de nieuwste kernel|Restart this host, then it runs the newest kernel
+Zorg eerst dat alle hosts aan staan en het cluster quorum heeft|First make sure that all hosts are on and the cluster has quorum
+Dit houdt niets tegen. Zolang de ene host herstart, kan de andere niets starten of wijzigen|This blocks nothing. While one host restarts, the other cannot start or change anything
+Werk eerst Ceph bij, daarna pas Proxmox|Update Ceph first, and only then Proxmox
+Zet dit vlak voor de upgrade aan: ceph osd set noout|Turn this on just before the upgrade: ceph osd set noout
+Kijk met ceph -s wat er is, en los dat eerst op|See with ceph -s what is wrong, and solve that first
+Maak deze opslag weer bereikbaar, of zet hem uit in Proxmox|Make this storage reachable again, or turn it off in Proxmox
+Proxmox 9 kent GlusterFS niet meer. Verplaats de schijven naar andere opslag en haal deze opslag weg|Proxmox 9 no longer knows GlusterFS. Move the disks to other storage and remove this storage
+Haal die snapshots weg als je ze niet meer nodig hebt|Remove those snapshots if you no longer need them
+Zet deze VM's aan en sluit ze daarna gewoon af|Turn these VMs on and then shut them down normally
+Kies bij deze VM's een nieuwere machineversie, onder Hardware|Choose a newer machine version for these VMs, under Hardware
+Pas die eigen rollen na de upgrade aan, onder Datacenter, Permissions, Roles|Change those roles of your own after the upgrade, under Datacenter, Permissions, Roles
+Het systeem in die container is te oud. Zet daar eerst een nieuwere versie op|The system in that container is too old. Put a newer version on it first
+Haal systemd.unified_cgroup_hierarchy=0 uit de opstartregel van de kernel en herstart|Remove systemd.unified_cgroup_hierarchy=0 from the boot line of the kernel and restart
+Laat alle repo's naar dezelfde versie van Debian wijzen|Point all repos to the same version of Debian
+Niet nodig voor de upgrade, wel beter: apt install chrony|Not needed for the upgrade, but better: apt install chrony
+Laat de klok gelijk lopen: apt install chrony|Keep the clock right: apt install chrony
+Lees eerst de uitleg achter de link, en haal dan het pakket systemd-boot weg|Read the explanation behind the link first, and then remove the package systemd-boot
+Koppel de EFI-partitie op /boot/efi en zet dat in /etc/fstab|Mount the EFI partition on /boot/efi and put that in /etc/fstab
+Doe op deze host: {}|Do this on that host: {}
+Kijk of de maker daarvan al een versie voor Proxmox 9 heeft|See whether its maker already has a version for Proxmox 9
+Zet bij de repo's non-free-firmware aan en installeer het pakket dat hier staat|Turn on non-free-firmware for the repos and install the package named here
+Wijzig iets bij Datacenter, Notifications en sla het op, dan verdwijnen de oude regels vanzelf|Change something at Datacenter, Notifications and save it, then the old lines disappear by themselves
+Open die backuptaak in Proxmox en sla hem opnieuw op|Open that backup job in Proxmox and save it again
+Maak eerst ruimte vrij op de schijf van deze host|Free up space on the disk of this host first
+Verplaats je eigen regels naar een bestand in /etc/sysctl.d|Move your own lines to a file in /etc/sysctl.d
+Zet het juiste adres van deze host in /etc/hosts|Put the right address of this host in /etc/hosts
+Voer de opdracht uit die erbij staat|Run the command that is shown with it
+Zet ze vlak voor de upgrade uit, of verplaats ze naar een andere host|Turn them off just before the upgrade, or move them to another host
+Niets te doen, dat regelt de upgrade zelf|Nothing to do, the upgrade takes care of that
+Herstart deze host|Restart this host
+Vervang de oude instelling maxfiles door prune-backups|Replace the old setting maxfiles by prune-backups
+Zet --clear-needs-check-flag erbij, in /etc/lvm/lvm.conf|Add --clear-needs-check-flag to it, in /etc/lvm/lvm.conf
+Geef elk soort inhoud van die opslag een eigen map|Give every kind of content of that storage a folder of its own
+Sta bij die opslag dat soort inhoud toe, onder Datacenter, Storage|Allow that kind of content on that storage, under Datacenter, Storage
+Zet in die containers lxc.cgroup om naar lxc.cgroup2|Change lxc.cgroup to lxc.cgroup2 in those containers
+Dit pakket is hier niet nodig: apt remove systemd-boot|This package is not needed here: apt remove systemd-boot
+nog niet klaar, eerst doen: {}, nakijken: {}|not ready yet, do first: {}, check: {}
+nog niet klaar, eerst doen: {}|not ready yet, do first: {}
+niets houdt de upgrade tegen, nakijken: {}|nothing blocks the upgrade, check: {}

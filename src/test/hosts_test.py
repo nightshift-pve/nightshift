@@ -78,6 +78,22 @@ def h_plan():
     try: r.ready({"name":"pve2"}); e=""
     except m.Fail as x: e=str(x)
     s.t("two hosts with HA: refused","quorum" in e)
+PASS="= CHECKING VERSION INFORMATION FOR PVE PACKAGES =\n\nChecking for package updates..\n\x1b[32mPASS: all packages up-to-date\n\x1b[0m\nINFO: Checking running kernel version..\n"
+def SOM(w,f): return f"\n= SUMMARY =\n\nTOTAL:    30\nPASSED:   20\nSKIPPED:  3\n\x1b[33mWARNINGS: {w}\n\x1b[0m\x1b[1;31mFAILURES: {f}\n\x1b[0m\n\x1b[31mATTENTION: Please check the output for detailed information!\n\x1b[0m\n"
+def h_ready():
+    V={"pve1":"8.4.14","pve2":"8.4.14","pve3":"9.0.3"}
+    s=cl("negen",versie=V,pve8to9={"pve1":PASS+"\x1b[33mWARN: 2 running guest(s) detected - consider migrating or stopping them.\n\x1b[0m\x1b[1;31mFAIL: systemd-boot meta-package installed. This will cause problems on upgrades of other boot-related packages.\n    Remove 'systemd-boot' See\n    https://pve.proxmox.com/wiki/x\n    for more information.\n\x1b[0mINFO: iets\n    dat doorloopt\n"+SOM(1,1),"pve2":PASS+SOM(0,0)})
+    s.pu("hosts","ready"); o=s.out; s.t("what holds it up comes first, whole and with what to do",s.rc==1 and "nog niet klaar, eerst doen: 1, nakijken: 1" in o and 0<o.find("✘ systemd-boot meta-package installed. This")<o.find("! 2 running guest") and "See https://pve.proxmox.com/wiki/x for more information." in o and "haal dan het pakket systemd-boot weg" in o and "\x1b" not in o and "doorloopt" not in o)
+    s.t("nothing in the way, and one that is there already",re.search(r"pve2 +8\.4\.14 +klaar voor Proxmox 9",o) and re.search(r"pve3 +9\.0\.3 +draait al op Proxmox 9, er hoeft niets te gebeuren",o)); K=[x.split()[1:] for x in s.calls(" pve8to9 ") if " ssh " not in x]; s.t("runs only the checklist of Proxmox, and not where it is not needed",sorted(K)==[["pve1","pve8to9","--full"],["pve2","pve8to9","--full"]] and not s.calls("snapshot") and not os.path.exists(s.d+"/reboots"))
+    s.pu("hosts","ready","pve2"); s.t("one host",s.rc==0 and "pve1" not in s.out); s.pu("hosts","ready","pve7"); s.t("unknown host",s.rc==2 and "pve7" in s.out)
+    m=los(s); D=m.Doer(); a=D.do_hostready({"host":"pve1"},"x",[])["look"]; s.t("the same for the screen",a["st"]=="bad" and [x["bad"] for x in a["rows"]]==[True,False] and a["rows"][0]["todo"].startswith("Lees eerst de uitleg")); s.t("only for who manages the hosts",m.NEEDS["hostready"]==3)
+    try: D.do_hostready({"host":"pve9; reboot"},"x",[]); e=""
+    except m.Deny as x: e=str(x)
+    s.t("only a host that exists","ongeldig" in e)
+    s=cl("negen2",versie={"pve1":"8.1.4","pve2":"7.4-3","pve3":"8.4.1"},pve8to9={"pve3":PASS}); d=json.load(open(s.d+"/pve/.members")) if os.path.exists(s.d+"/pve/.members") else None; s.pu("hosts","ready"); o=s.out
+    s.t("too old for the checklist: said, with the way out","pve8to9 ontbreekt" in o and "nightshift run host:pve1" in o); s.t("two versions behind","moet eerst naar 8" in o); s.t("broken off halfway is not a yes","kwam niet tot het eind" in o and "klaar voor Proxmox 9\n" not in o and s.rc==1)
+    s.members(); d=json.load(open(s.d+"/pve/.members")); d["nodelist"]["pve3"]["online"]=0; json.dump(d,open(s.d+"/pve/.members","w")); a=los(s).host_ready(next(n for k,n in los(s).Cluster(los(s).load_config()).nodes.items() if k=="pve3")); s.out=str(a); s.t("a host that is off","offline" in a["say"] and a["st"]=="un")
+    say=lambda x: next((d for rx,d in m.READY_DO if rx.search(x)),""); s.t("advice in plain words",all(say(x) for x in("updates for the following packages are available:","storage 'nas' enabled but not active!","Hyper-converged Ceph 17 is to old for upgrade!","a suitable kernel (proxmox-kernel-6.8) is intalled, but an unsuitable (5.15) is booted, missing reboot?!","Less than 5 GB free space on root file system, upgrade may fail.","9 running guest(s) detected - consider migrating or stopping them."))); X="VMs with the following IDs have {}an old machine version configured. The machine version might need to be updated"; s.t("a machine and its snapshot are two things","Hardware" in say(X.format("")) and "snapshots" in say(X.format("snapshots with ")))
 if __name__=="__main__":
     for f in sys.argv[1:] or [k for k in dir() if k.startswith("h_")]: globals()[f]()
     print(sum(res),"passed",len(res)-sum(res),"failed"); "PVU_K" in os.environ or shutil.rmtree(T,ignore_errors=True); sys.exit(not all(res))

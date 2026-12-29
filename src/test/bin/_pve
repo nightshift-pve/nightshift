@@ -49,6 +49,8 @@ if me=="systemctl":
     sys.exit()
 if me=="sh" and "/.ssh/id_" in a[-1]: print(f"ssh-ed25519 {node.upper()}{'A'*60} root@{node}") if node not in C.get("zondersleutel",[]) else die("cat: no such file"); sys.exit()
 if me=="sh" and "Setup/Debian.pm" in a[-1]: print(C.get("debianpm","")); sys.exit()
+if me=="sh" and "Setup/Ubuntu.pm" in a[-1]: print(C.get("ubuntupm","")); sys.exit()
+if me=="pve8to9": print(C["pve8to9"][node]) if node in C.get("pve8to9",{}) else die("sh: 1: pve8to9: not found",127); sys.exit()
 if me=="sh": sys.exit(inroot(f"{F}/hosts/{node}",["sh"]+a).returncode)
 if me=="ssh":
     for to,w in C.get("buiten",{}).items():        # machines outside Proxmox: {"root@10.9.8.7": folder, or the error}
@@ -111,7 +113,7 @@ if me=="pvesh":
         if w=="start" and int(id) in C.get("nostart",[]) or w=="start" and os.path.exists(f"{F}/nostart{id}"): die("start failed: org.freedesktop.systemd1.UnitExists")
         if not (w=="shutdown" and int(id) in C.get("doof",[])): open(st(id),"w").write("running" if w=="start" else "stopped")
         print("UPID:x")
-    elif p.endswith("/version") and C.get("versie"): print(json.dumps({"version":C["versie"],"release":"9.1","repoid":"x"}))
+    elif p.endswith("/version") and C.get("versie"): print(json.dumps({"version":C["versie"] if isinstance(C["versie"],str) else C["versie"][p.split("/")[2]],"release":"9.1","repoid":"x"}))
     elif p.endswith("/storage"): print(json.dumps(C["storages"][p.split("/")[2]]))
     elif p.endswith("/content") and "iso" in a: print(json.dumps([{"volid":v} for v in C.get("isos",{}) if v.startswith(p.split("/")[4]+":")]))
     elif p.endswith("/content"): print(json.dumps(C["backups"].get(p.split("/")[4],[])))

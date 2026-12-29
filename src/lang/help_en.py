@@ -6,7 +6,7 @@ HELP_EN = {
   reboot TARGET...         restart, only where needed
   repair TARGET...         fix broken packages, repos or Windows Update
   remove WHAT TARGET...    remove software
-  upgrade MACHINE...       Debian to the next major version
+  upgrade MACHINE...       Debian or Ubuntu to the next major version
   agent TARGET...          install and turn on the guest agent in VMs
   hosts                    restart Proxmox hosts one by one
   power on|off TARGET...   turn on (and check for updates), turn off, or restart
@@ -135,6 +135,7 @@ HELP_EN = {
   hosts restart            all hosts that need it
   hosts restart pve1 ...   these hosts, even when not needed
   hosts stop               finish the host in progress, then stop
+  hosts ready [NODE...]    ready for Proxmox 9? Only looks (pve8to9 --full)
  Per host
   1  machines off          VMs without interruption, containers with a short
                            restart; what cannot move is turned off meanwhile
@@ -280,6 +281,7 @@ HELP_EN = {
 """,
     "hoofdversie": """NEW MAJOR VERSION (upgrade MACHINE...)
   Debian 11 to 12, and 12 to 13
+  Ubuntu Server 22.04 to 24.04
   - only by hand, and you name every machine yourself
  How it goes
   1  first calculate whether it fits, without changing anything
@@ -287,12 +289,14 @@ HELP_EN = {
   3  update within the old version, then move the repos, then the upgrade
   4  restart and check: services, ports and network
   - if something goes wrong, the snapshot comes back automatically
-  - repos of others move along if they have the new version
+  - repos of others move along if they have the new version. If not, they stay
+    as they are on Debian and are turned off on Ubuntu; you read which ones
   - your own settings stay, the new defaults are put next to them
   - the snapshot stays: nightshift rollback ID
  What stops it
   held packages, a broken apt, too little room, or a Proxmox that cannot start
-  the new Debian in a container yet
+  the new version in a container yet
+  - on Ubuntu also: a desktop, RabbitMQ, or ufw next to iptables-persistent
  Options
   --not  --parallel  --max-failures  --until  --plain  --sort  --reverse
 """,

@@ -12,12 +12,12 @@ OLD = "pve-update-5.17.0"      # the last release under the old name; only neede
 SPLIT = {
     "cluster_test.py": "s_all s_select s_host s_fail s_net s_parallel s_scroll s_layout s_reboot s_options s_command s_quick s_new s_software s_group s_retry "
                        "s_settings s_haos s_value s_hang s_pair s_pairfirst s_pairtell s_extra s_win s_chain s_iso",
-    "hosts_test.py": "h_good h_wrong h_gone h_service h_ceph h_ha h_choice h_plan",
+    "hosts_test.py": "h_good h_wrong h_gone h_service h_ceph h_ha h_choice h_plan h_ready",
     "round_test.py": "r_dates r_good r_wrong r_choose r_forecast r_busy r_mail r_through",
     "follow_test.py": "f_notice f_silent f_restored f_catchup f_round f_ahead",
     "appsrun_test.py": "p_good p_twice p_back p_lost p_backup p_rest p_lend p_ways",
     "apps_test.py": "a1 a2 a3 a4 a5 a6",
-    "wider_test.py": "w_ext w_ext2 w_own w_door w_wake w_fw w_sys w_off w_plan w_up",
+    "wider_test.py": "w_ext w_ext2 w_own w_door w_wake w_fw w_sys w_off w_plan w_up w_ubuntu",
     "api_test.py": "keys maker look do limits notify leaks",
     "steady_test.py": "z_power z_reboot z_undo z_killed z_round z_hosts z_follow z_keys z_mail z_language z_secret",
     "sturdy_test.py": "u_error u_force u_hangup u_start u_slow u_sleep u_screen u_view u_small u_agent u_web u_mail u_hosts u_monitor u_waves u_haos u_windows u_rescue",

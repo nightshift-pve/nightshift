@@ -42,6 +42,9 @@ js,miss,_=translate.english(open(B+"/web/app.js").read()); t("web page: nothing 
 VAST=set("Arrow Backup Checkmk Details Docker English Escape Flatpak Linux Machine Mail Microsoft Nederlands Nightshift Node Offline Realm Snap Snapshot Software Tab Updates Webhook Windows".split()); BEKEND=set(translate.read("web_en.txt").values())
 los={x for x in re.findall(r"['>]([A-Z][a-zé]{2,24})['<]",re.sub(r"(?m)^ *//.*$","",js))}-VAST-BEKEND-set(re.findall(r"'(\w+)'"," ".join(b for _,b in translate.SOURCE)))
 t("web page: no single word forgotten",not los,str(sorted(los)))
+# The same in lower case, for a word that is chosen on the spot: ${x?'this':'that'}
+KLEIN=set("attention check copy failed host hosts machine machines none off pijl plug ready".split()); los={w for x in re.findall(r"\$\{[^{}`]*\}(?=</)",js) for w in re.findall(r"[?:]\s*'([a-z]{3,})'",x)}-KLEIN
+t("web page: no single small word forgotten",not los,str(sorted(los)))
 en,ned=m.web_page("en"),m.web_page("nl"); t("both pages are in it",js in en and open(B+"/web/app.js").read() in ned and '<html lang="en">' in en and '<html lang="nl">' in ned and "@NONCE@" in en)
 open(s.d+"/en.js","w").write(js); t("English page is valid JavaScript",subprocess.run(["node","--check",s.d+"/en.js"],capture_output=True).returncode==0)
 t("help equally complete in both languages",list(m.HELP)==list(m.HELP_EN) and not [k for k,v in m.HELP_EN.items() if len([w for w in nl(str(v)) if w not in("over","van")])>2])

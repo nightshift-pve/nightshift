@@ -1,5 +1,11 @@
 # Changes
 
+## 5.40.0
+
+- `nightshift upgrade` also takes Ubuntu Server 22.04 to 24.04, in containers and VMs, the same way as Debian: calculated first, a snapshot or backup before, a check after a restart, and back if it goes wrong. Repositories of others that have no version for 24.04 are turned off and named
+- What Ubuntu cannot take along by itself is said beforehand, and then nothing changes: a desktop, RabbitMQ, ufw next to iptables-persistent, Docker on aufs, held packages
+- New: `nightshift hosts ready` shows per host whether it can go from Proxmox 8 to 9. It runs the checklist of Proxmox itself (`pve8to9 --full`), which only looks, and says in plain words what to do. Also a button in the panel of a host
+
 ## 5.39.0
 
 Nightshift was taken apart and looked at from top to bottom: every command, every screen, every message. This is what came out of it.

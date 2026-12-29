@@ -3075,9 +3075,12 @@ fw_main() {
   finish ok "$up pakketten$([ "$was" != "$new" ] && printf ', %s van %s naar %s' "$FW" "$was" "$new")"
 }
 
-# ---------- a new major version of Debian ----------
+# ---------- a new major version of Debian or Ubuntu ----------
 # First everything is calculated next to the system, with sources and lists of our own. Only when that fits something changes.
-up_next() { case $1 in bullseye) echo bookworm ;; bookworm) echo trixie ;; esac; }
+# Ubuntu recommends do-release-upgrade, and calls it an interactive process: https://ubuntu.com/server/docs/how-to/software/upgrade-your-release/
+# Without somebody at the keyboard it says yes to every question, also about what it removes, it cannot calculate without changing anything, and
+# small containers do not have it. So Ubuntu goes the same way as Debian, and what that tool checks and arranges for a server is done here too (up_ubuntu).
+up_next() { case $1 in bullseye) echo bookworm ;; bookworm) echo trixie ;; jammy) echo noble ;; esac; }
 up_pairs() { # DIR -> "url suite" of every active entry that belongs to the old version; what cannot be read goes to up.odd
   : >"$W/up.odd"
   for f in "$1/sources.list" "$1"/sources.list.d/*.list "$1"/sources.list.d/*.sources; do
@@ -3113,33 +3116,39 @@ up_sources() { # DIR: changes the sources there. What does not have the new vers
   main=""
   while read -r url suite; do
     to=""
-    case $suite in "$UPOLD") to=$UPNEW ;; "$UPOLD"-*) to=$UPNEW-${suite#"$UPOLD"-} ;; esac
+    case $suite in "$UPOLD") to=$UPNEW ;; "$UPOLD"-*) to=$UPNEW-${suite#"$UPOLD"-} ;; "$UPOLD"/?*) to=$UPNEW/${suite#"$UPOLD"/} ;; esac
     real=$url
     case $url in mirror+file:*) real=$(sed -nE 's/^[[:space:]]*(https?:[^[:space:]]+).*/\1/p' "$R/${url#*file:}" 2>/dev/null | head -n 1) ;; mirror+http*) real=${url#mirror+} ;; esac      # the cloud images of Debian have a list of mirrors
-    if base_repo "$real/"; then
+    if [ -z "$UPUB" ] && base_repo "$real/"; then
       case $suite in stable | oldstable) to=$UPNEW ;; stable-* | oldstable-*) to=$UPNEW-${suite#*stable-} ;; esac
     fi
-    case $real/ in *//*debian.org/*) ;;
+    case $real/ in
+      *//*debian.org/* | *//archive.ubuntu.com/* | *//*.archive.ubuntu.com/* | *//security.ubuntu.com/* | *//ports.ubuntu.com/* | *//mirrors.ubuntu.com/*) ;;
       *) if [ -n "$to" ] && ! up_has "$real" "$to" </dev/null; then      # an address that ends in /debian may be of anybody
           to=""
+          if [ -n "$UPUB" ]; then     # Ubuntu turns off what does not come along. Its own mirror is known by its updates, and without that one it does not go on
+            if grep -qxF -e "$url $UPOLD-updates" -e "$url $UPOLD-security" "$W/up.all"; then UPWHY="de server met pakketten heeft $suite nog niet voor $UPNEW: $real"; return 1; fi
+            to=-
+          fi
           UPSTAY="$UPSTAY$(echo "$real" | sed -e 's#^[a-z+]*://##' -e 's#/.*##') "
         fi ;;
     esac
     [ "$to" = "$UPNEW" ] && base_repo "$real/" && main=1
     [ -n "$to" ] && echo "$url $suite $to" >>"$W/up.map"
   done <"$W/up.all"
-  [ -n "$main" ] || { UPWHY="de repo van Debian zelf is niet gevonden in de instellingen van apt"; return 1; }
+  [ -n "$main" ] || { UPWHY="de repo van $UPNAME zelf is niet gevonden in de instellingen van apt"; return 1; }
   for f in "$1/sources.list" "$1"/sources.list.d/*.list "$1"/sources.list.d/*.sources; do
     [ -f "$f" ] || continue
     case $f in
       *.sources) awk -v M="$W/up.map" -v FW="$UPFW" 'BEGIN{while((getline l <M)>0){split(l,p," ");to[p[1] " " p[2]]=p[3]}; RS="";FS="\n"}
         { u="";s="";c=""
           for(i=1;i<=NF;i++) { l=tolower($i); v=$i; sub(/^[^:]*:[ \t]*/,"",v); sub(/[ \t\r]+$/,"",v); if (l ~ /^uris:/) u=v; if (l ~ /^suites:/) s=v }
-          n=split(u,a,/[ \t]+/); m=split(s,b,/[ \t]+/); new=""; hit=0
-          for(j=1;j<=m;j++) { t=b[j]; good=1; for(i=1;i<=n;i++) if (!((a[i] " " b[j]) in to)) good=0; else x=to[a[i] " " b[j]]
-            if (good && n) { t=x; hit=1 }
+          n=split(u,a,/[ \t]+/); m=split(s,b,/[ \t]+/); new=""; hit=0; off=0
+          for(j=1;j<=m;j++) { t=b[j]; good=1; for(i=1;i<=n;i++) { x=to[a[i] " " b[j]]; if (x == "") good=0; if (x == "-") off=1; if (good) y=x }
+            if (good && n) { t=y; hit=1 }
             new=new (j>1?" ":"") t }
           if (NR>1) print ""
+          if (off) { print "Enabled: no"; for(i=1;i<=NF;i++) if (tolower($i) !~ /^enabled:/) print $i; next }
           for(i=1;i<=NF;i++) { l=tolower($i)
             if (hit && l ~ /^uris:/) { x=$i; gsub(/archive\.debian\.org/,"deb.debian.org",x); print x }      # the new version is not in the archive
             else if (hit && l ~ /^suites:/) print "Suites: " new
@@ -3149,7 +3158,8 @@ up_sources() { # DIR: changes the sources there. What does not have the new vers
         /^[ \t]*deb(-src)?[ \t]+(\[[^]]*\][ \t]*)?cdrom:/ {print "# " $0; next}
         /^[ \t]*deb(-src)?[ \t]/ { l=$0; match(l,/^[ \t]*deb(-src)?[ \t]+(\[[^]]*\][ \t]*)?/); h=substr(l,1,RLENGTH); r=substr(l,RLENGTH+1); split(r,p,/[ \t]+/)
           k=p[1] " " p[2]
-          if (k in to) { rest=substr(r,length(p[1])+1); sub(/^[ \t]+/,"",rest); rest=substr(rest,length(p[2])+1)
+          if (to[k] == "-") { print "# " $0; next }
+          if (k in to && to[k] != "") { rest=substr(r,length(p[1])+1); sub(/^[ \t]+/,"",rest); rest=substr(rest,length(p[2])+1)
             if (FW && p[1] ~ /debian/ && rest ~ /non-free/ && rest !~ /non-free-firmware/) sub(/non-free/,"non-free non-free-firmware",rest)
             sub(/archive\.debian\.org/,"deb.debian.org",p[1]); print h p[1] " " to[k] rest; next } }
         {print}' "$f" >"$W/up.new" ;;
@@ -3170,7 +3180,7 @@ up_guard() { # is anything important leaving that does not come back under a new
 }
 up_room() { # MB that the upgrade takes: what is fetched, what it adds, and half a GB to move
   # shellcheck disable=SC2086
-  apt-get $LISTO -q -o Debug::NoLocking=1 --assume-no full-upgrade 2>/dev/null | awk '
+  apt-get $LISTO -q -o Debug::NoLocking=1 --assume-no full-upgrade $UPADD 2>/dev/null | awk '
     function mb(n,u) { gsub(/,/,"",n); return u ~ /^k/ ? n/1000 : u ~ /^G/ ? n*1000 : u ~ /^M/ ? n : 0 }
     /^Need to get/ { g=mb($4,$5); sub(/^.*\//,"",$5); hit=1 }
     /^After this operation/ && /will be used/ { e=mb($4,$5) }
@@ -3178,25 +3188,53 @@ up_room() { # MB that the upgrade takes: what is fetched, what it adds, and half
 }
 up_check() { # everything that has to be right beforehand; UPWHY says what is not
   UPWHY=""
-  [ "$ID" = debian ] || { UPWHY="dit is geen Debian"; return 1; }
+  UPNAME="" UPUB="" UPADD=""
+  case $ID in debian) UPNAME=Debian ;; ubuntu) UPNAME=Ubuntu UPUB=1 ;; *) UPWHY="dit is geen Debian of Ubuntu"; return 1 ;; esac
   UPNEW=$(up_next "$UPOLD")
-  [ -n "$UPNEW" ] || { UPWHY="voor deze versie van Debian is er geen upgrade"; return 1; }
+  [ -n "$UPNEW" ] || { UPWHY="voor deze versie van $UPNAME is er geen upgrade"; return 1; }
   [ -x "$R/usr/lib/apt/apt-helper" ] || { UPWHY="apt is niet compleet"; return 1; }
   UPFW=""; [ "$UPNEW" = bookworm ] && UPFW=1
   [ "$UPNEW" = trixie ] && [ "$(dpkg --print-architecture 2>/dev/null)" = i386 ] && { UPWHY="Debian 13 bestaat niet meer voor 32 bits (i386)"; return 1; }
   p=$(dpkg-query -W -f='${db:Status-Abbrev}|${Package}\n' 2>/dev/null | sed -nE 's/^ii *\|(pve-manager|proxmox-ve|proxmox-backup-server|proxmox-mailgateway(-container)?|pmg-api|proxmox-datacenter-manager)$/\1/p' | head -n 1)
   [ -z "$p" ] || { UPWHY="$p heeft een eigen handleiding voor een nieuwe hoofdversie"; return 1; }
-  [ -z "$PANEL" ] || { UPWHY="cPanel of Plesk bepaalt zelf op welke Debian het draait"; return 1; }
+  [ -z "$PANEL" ] || { UPWHY="cPanel of Plesk bepaalt zelf op welk systeem het draait"; return 1; }
   healthy_dpkg || { UPWHY="apt/dpkg is kapot, kies eerst Repareren"; return 1; }
   p=$(held_now | tr '\n' ' ')
   [ -z "$p" ] || { UPWHY="pakketten staan vast en houden de upgrade tegen: $p"; return 1; }
   [ -z "$HOLD" ] || { UPWHY="de instellingen houden software vast op deze machine: $HOLD"; return 1; }
   p=$(grep -lsE "^[^#]*(n=|a=)?($UPOLD|oldstable)" "$R/etc/apt/preferences" "$R"/etc/apt/preferences.d/* 2>/dev/null | head -n 1)
-  [ -z "$p" ] || { UPWHY="${p#"$R"} legt de oude versie van Debian vast"; return 1; }
+  [ -z "$p" ] || { UPWHY="${p#"$R"} legt de oude versie van $UPNAME vast"; return 1; }
+  [ -z "$UPUB" ] || up_ubuntu
+}
+up_ubuntu() { # what the release upgrader of Ubuntu refuses or adds for a server, see DistUpgradeQuirks.py in it
+  in_=$(installed)
+  p=$(echo "$in_" | grep -xE '([a-z]*ubuntu[a-z]*|ubuntu-[a-z]+)-desktop(-minimal)?' | head -n 1)
+  [ -z "$p" ] || { UPWHY="dit kan alleen met Ubuntu Server, hier staat ook een bureaublad op: $p"; return 1; }
+  if echo "$in_" | grep -qx rabbitmq-server; then UPWHY="RabbitMQ start niet vanzelf in de nieuwe versie, zet dat eerst zelf over"; return 1; fi
+  if echo "$in_" | grep -qx ufw && echo "$in_" | grep -qxE 'iptables-persistent|netfilter-persistent'; then      # one of the two would leave, and with it a firewall
+    UPWHY="ufw en iptables-persistent gaan in de nieuwe versie niet samen, verwijder er eerst een van de twee"; return 1
+  fi
+  for x in bin sbin lib; do
+    [ ! -d "$R/$x" ] || [ -L "$R/$x" ] || { UPWHY="deze machine heeft nog een oude indeling van mappen, installeer eerst het pakket usrmerge"; return 1; }
+  done
+  for x in /var/lib/docker/aufs /var/snap/docker/common/var-lib-docker/aufs; do
+    [ ! -d "$R$x" ] || { UPWHY="Docker gebruikt hier nog aufs, dat bestaat niet meer in de nieuwe versie: $x"; return 1; }
+  done
+  # The DNS resolver is a package of its own since then. Where it is in use it has to come along at once, or no name is found any more
+  if systemctl is-enabled systemd-resolved 2>/dev/null | grep -qx enabled; then UPADD=systemd-resolved; fi
+}
+up_ready() { # right before the new packages come, also from the release upgrader of Ubuntu
+  if [ -r "$R/etc/cloud/build.info" ] && installed | grep -qx grub-pc; then      # a cloud image has no disk chosen for the boot loader, and nobody to ask
+    printf 'grub-pc grub-efi/cloud_style_installation boolean true\ngrub-pc grub-pc/cloud_style_installation boolean true\n' | debconf-set-selections || true
+  fi
+  [ -n "$UPADD" ] && systemctl is-active --quiet systemd-resolved || return 0
+  # Names have to be found while the resolver itself is replaced: until the restart straight from the DNS server
+  mkdir -p "$R/run/systemd/resolved.conf.d" && printf '[Resolve]\nDNSStubListener=no\n' >"$R/run/systemd/resolved.conf.d/nightshift.conf" && systemctl restart systemd-resolved || true
 }
 up_plan() { # with the sources and lists that LISTO points to: does it fit?
-  sim full-upgrade || { UPWHY="apt kan de upgrade niet berekenen: $(grep -E '^(E:| .* : )' "$W/sim" | head -n 2 | tr '\n' ' ')"; return 1; }
-  grep -qE "^Inst base-files .*\(" "$W/sim" || { UPWHY="de repo van Debian $UPNEW geeft geen nieuw systeem"; return 1; }
+  # shellcheck disable=SC2086
+  sim full-upgrade $UPADD || { UPWHY="apt kan de upgrade niet berekenen: $(grep -E '^(E:| .* : )' "$W/sim" | head -n 2 | tr '\n' ' ')"; return 1; }
+  grep -qE "^Inst base-files .*\(" "$W/sim" || { UPWHY="de repo van $UPNAME $UPNEW geeft geen nieuw systeem"; return 1; }
   up_guard || { UPWHY="de upgrade zou verwijderen: $BAD"; return 1; }
   need=$(up_room); f=$(free_mb "$R/var"); g=$(free_mb "$R/")
   [ "${g:-999999}" -ge "${f:-999999}" ] || f=$g
@@ -3267,6 +3305,7 @@ up_main() {
   phase "controleren"
   open=""; up_open && { open=1; [ -n "$look" ] || healthy_dpkg || repair; }
   up_check || finish failed "$UPWHY"
+  UPX=""; [ -z "$UPUB" ] || UPX="-o APT::Get::Always-Include-Phased-Updates=true"      # half of an update that is spread out does not fit together
   # 1. next to the system, nothing changes here
   X=$D/upgrade; rm -rf "$X"; mkdir -p "$X/etc" "$X/lists/partial" "$X/cache/archives/partial"
   f=$(free_mb "$D")
@@ -3274,16 +3313,17 @@ up_main() {
   cp -p "$R/etc/apt/sources.list" "$X/etc/" 2>/dev/null; mkdir -p "$X/etc/sources.list.d"; cp -p "$R"/etc/apt/sources.list.d/* "$X/etc/sources.list.d/" 2>/dev/null
   [ -z "$open" ] || up_orig "$X/etc"
   up_sources "$X/etc" || { rm -rf "$X"; finish failed "$UPWHY"; }
-  LISTO="-o Dir::Etc::sourcelist=$X/etc/sources.list -o Dir::Etc::sourceparts=$X/etc/sources.list.d -o Dir::State::lists=$X/lists -o Dir::Cache=$X/cache"
+  LISTO="-o Dir::Etc::sourcelist=$X/etc/sources.list -o Dir::Etc::sourceparts=$X/etc/sources.list.d -o Dir::State::lists=$X/lists -o Dir::Cache=$X/cache $UPX"
   mode0=$MODE; MODE=check       # looking repairs nothing
   refresh || { rm -rf "$X"; finish failed "geen enkele repo bereikbaar"; }
   MODE=$mode0
   up_plan; rc=$?
   up=$INST
-  LISTO=""
+  LISTO=$UPX
   rm -rf "$X"
   [ $rc -eq 0 ] || finish failed "$UPWHY"
-  [ -z "$UPSTAY" ] || warn "nog geen versie voor $UPNEW, deze repo blijft op $UPOLD staan: $UPSTAY"
+  if [ -n "$UPSTAY" ] && [ -n "$UPUB" ]; then warn "nog geen versie voor $UPNEW, deze repo gaat uit: $UPSTAY"
+  elif [ -n "$UPSTAY" ]; then warn "nog geen versie voor $UPNEW, deze repo blijft op $UPOLD staan: $UPSTAY"; fi
   set_s inst "$up"; set_s upto "$UPNEW"
   [ -n "$look" ] && finish ok "$up pakketten, van $UPOLD naar $UPNEW"
 
@@ -3313,8 +3353,10 @@ up_main() {
   grep -E '^(Inst|Remv|Purg) ' "$W/sim"
   cp "$W/remv" "$W/up.remv"
   echo "$UPNEW $UPBK" >"$D/upgrade.open"; UPDUE=""; rm -f "$D/upgrade.undo"
+  [ -z "$UPUB" ] || up_ready
   up_run upgrade --without-new-pkgs || log "de eerste, kleine stap lukte niet helemaal: ${UPWHY:-}"
-  up_run full-upgrade || finish failed "upgrade mislukt: ${UPWHY:-zie het log}"
+  # shellcheck disable=SC2086
+  up_run full-upgrade $UPADD || finish failed "upgrade mislukt: ${UPWHY:-zie het log}"
   sim full-upgrade
   if [ "$INST" -gt 0 ] && up_guard; then up_run full-upgrade; fi
   healthy_dpkg || finish failed "apt/dpkg is na de upgrade niet in orde, zie het log"
