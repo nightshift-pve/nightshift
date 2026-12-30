@@ -149,6 +149,8 @@ HELP_EN = {
   4  machines back
   - if something goes wrong it stops and the other hosts stay as they are
   - the host Nightshift runs on goes last and continues by itself
+  - with HA a host is in the maintenance mode of Proxmox meanwhile. Nothing moves
+    to a host that you put in it yourself
   - cannot move: local storage, hardware or folders of the host
  Options
   --skip-fixed             skip a host if something cannot move

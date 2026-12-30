@@ -149,6 +149,8 @@ HELP = {
   4  machines terug
   - gaat er iets mis, dan stopt het en blijven de andere hosts zoals ze zijn
   - de host waar Nightshift op draait gaat als laatste en gaat zelf verder
+  - met HA staat een host zolang in de onderhoudsstand van Proxmox. Er verhuist
+    niets naar een host die jij daar zelf in zette
   - niet weg kan: lokale opslag, hardware of mappen van de host
  Opties
   --skip-fixed             host overslaan als er iets niet weg kan

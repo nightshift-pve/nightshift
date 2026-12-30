@@ -28,11 +28,13 @@ def d_start():
 def d_snap():
     s=cl("traagsnap"); s.g(101,"a",state={"up":["a"]}); M=mod(s); M.POLL=0.01; plain(s); C=M.Cluster(M.load_config()); g=next(x for x in C.guests if x.key=="101"); f=f"{s.d}/pve/nodes/pve1/lxc/101.conf"; base=open(f).read(); got={}
     w=NS(cluster=C,set=lambda j,**k:got.update(k)); w.snapped=lambda j,n:M.SafetyNet.snapped(w,j,n); C.pool_full=lambda g:None; g.node.api=lambda *a,**k:{"hasFeature":1}; real=g.node.run
+    def put(t):       # at once, as /etc/pve does: a reader never sees half a file
+        open(f+".new","w").write(t); os.replace(f+".new",f)
     def go(after,rc=124,wait=.3):
         got.clear(); open(f,"w").write(base)
         def run(a,*x,**k):
             if a[1:2]!=["snapshot"]: return real(a,*x,**k)
-            head,_,rest=base.partition("\n"); open(f,"w").write(f"lock: snapshot\n{base}\n[{a[3]}]\nsnapstate: prepare\nsnaptime: 5\n"); threading.Timer(wait,lambda: after!="stuck" and open(f,"w").write(base+(f"\n[{a[3]}]\nsnaptime: 5\n" if after=="good" else ""))).start(); return M.Result(rc,"","geen antwoord binnen 1800 seconden")
+            head,_,rest=base.partition("\n"); open(f,"w").write(f"lock: snapshot\n{base}\n[{a[3]}]\nsnapstate: prepare\nsnaptime: 5\n"); threading.Timer(wait,lambda: after!="stuck" and put(base+(f"\n[{a[3]}]\nsnaptime: 5\n" if after=="good" else ""))).start(); return M.Result(rc,"","geen antwoord binnen 1800 seconden")
         g.node.run=run
         try: r=M.SafetyNet.snapshot(w,NS(t=g,d={},patience=0,seen=0,touched=False))
         except M.Fail as e: r=str(e)

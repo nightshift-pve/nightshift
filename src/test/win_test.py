@@ -52,7 +52,7 @@ def wie():
 def U(t,**k): return dict(title=t,**k)
 def a():
     r=mk("basis",updates=[U("2026-12 Cumulatieve update é voor Windows (KB1)",reboot=True),U("Definitie",cats=[DEF]),U("Windows 11, version 26H2"),U("Upgrade X",cats=[UPG]),U("Met EULA",eula=True),U("Vraagt",input=True),U("KB2",downloaded=True)])
-    p=ps(r,"probe"); t("probe","family=windows" in p.stdout and "Server 2022" in p.stdout,{"log":p.stdout+p.stderr})
+    p=ps(r,"probe"); t("probe","family=windows" in p.stdout and "Server 2022" in p.stdout and "dc=0" in p.stdout,{"log":p.stdout+p.stderr})
     d=go(r,"check"); t("check: counts right and installs nothing",d.get("result")=="ok" and d["inst"]=="2" and d["defs"]=="1" and "install " not in calls(r) and "download" not in calls(r),d)
     t("new Windows version, input and licence skipped",W(d,"26H2") and W(d,"Upgrade X") and W(d,"Vraagt") and W(d,"windows_accept_eula"),d)
     d=go(r,"update"); c=calls(r); t("update: installs silently, reboot reported",d.get("result")=="ok" and d["updated"]=="3" and d.get("reboot")=="1" and d.get("changed")=="1" and d.get("health")!="bad" and c.count("quiet=True")==3,d)

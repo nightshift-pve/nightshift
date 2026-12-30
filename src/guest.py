@@ -305,6 +305,7 @@ class GuestWork:
             raise Skip(f"{d.get('pretty', 'deze Windows-versie')} is te oud (minimaal Windows 8 of Server 2012)")
         if d.get("family") != "windows":
             raise no_answer(Fail(f"de agent werkt niet in Windows: {r.error}"), r)
+        self.domain(g, d.get("dc") == "1")
         job.old = end_of_life(d)
         if self.mode == "reboot":
             self.reboot_only(job)

@@ -9,6 +9,7 @@ LOCAL_CD = "in het cd-station zit een cd uit lokale opslag"
 LOCAL_DISK, HOST_DIR, HOST_DEV = "een schijf staat op lokale opslag", "een map van de host is gekoppeld", "er is hardware van de host gekoppeld"
 NO_ROOM, NO_NET, NO_CPU = "past niet in het geheugen van de andere hosts", "het netwerk bestaat niet op een andere host", "de processor is op elke host anders"
 NO_HA, HA_ONLY, NO_VOTES = "er is geen HA voor ingesteld", "HA mag dit alleen op deze host starten", "zonder quorum start HA niets"
+IN_CARE = "de andere hosts staan in onderhoud"
 HA_APART, HA_WITH = "HA houdt dit apart van een machine op de andere hosts", "HA houdt dit bij een andere machine, en die twee kunnen niet samen weg"
 
 
@@ -61,11 +62,22 @@ def guest_lines(g):
     return out
 
 
+def in_care(asked=False):
+    """Hosts in the maintenance mode of HA, whoever asked for it. Nothing may go there. asked: only those for which it is still asked. A host that is off when it
+    is no longer asked stays in it until it is back, and then HA ends it by itself."""
+    try:
+        d = json.loads((ETC_PVE / "ha/manager_status").read_text())
+        want = {n for n, x in (d.get("node_request") or {}).items() if x.get("maintenance")}
+        return want if asked else want | {n for n, x in (d.get("node_status") or {}).items() if x == "maintenance"}
+    except (OSError, ValueError, AttributeError):
+        return set()
+
+
 class Room:
     """What each host has: storage, networks, processor and free memory. Fetched once, then used for the calculations."""
 
     def __init__(self, cluster):
-        self.cl, self.stores, self.ha = cluster, storage_map(), ha_guests()
+        self.cl, self.stores, self.ha, self.care = cluster, storage_map(), ha_guests(), in_care()
         here = [n for n in cluster.nodes.values() if n.online]
         rows = {r.get("node"): r for r in cluster.local.api("/cluster/resources", "--type", "node")}
         use = cluster.local.api("/cluster/resources", "--type", "vm")
@@ -97,7 +109,9 @@ class Room:
 
     def targets(self, g, home, cold=False):
         """(hosts this machine can go to, why not). cold: it starts there from nothing, so the processor may be another one."""
-        go = {n for n in self.free if n != home}
+        go = {n for n in self.free if n != home and n not in self.care}
+        if not go and len(self.free) > 1:
+            return set(), IN_CARE
         disks = r"rootfs|mp\d+" if g.kind == "lxc" else r"(scsi|virtio|sata|ide|efidisk|tpmstate)\d+"
         cpu = False
         for k, v in guest_lines(g):
@@ -135,6 +149,16 @@ class Room:
             number = lambda k: int(g.conf[k]) if g.conf.get(k, "").isdigit() else 1
             go = {n for n in go if not self.cores[n] or number("cores") * number("sockets") <= self.cores[n]}
         return go, "" if go else NO_CPU
+
+    def pulled(self, move, home):
+        """Which of these HA would put straight back, because it wants them on this host: only its maintenance mode keeps them away. With their friends."""
+        def back(g, to):
+            rule = self.ha.get(g.key)
+            return bool(rule) and rule["back"] and rule["wish"].get(home, 0) > rule["wish"].get(to, 0)
+        keys = {g.key for g, to in move if home in self.care and g.key in self.ha or back(g, to)}
+        while more := {k for x in keys for k in self.ha[x]["with"]} - keys:
+            keys |= more
+        return keys
 
     def allowed(self, g, go, place):
         """What HA leaves of the hosts a machine could go to: (hosts, why not). place: where the others are by now."""
@@ -252,7 +276,8 @@ class Ceph:
 
 
 def ha_guests():
-    """What HA wants with the machines it really keeps running: {machine: {only: hosts or None, never: hosts, wish: {host: how much}, apart, with: machines}}."""
+    """What HA wants with the machines it really keeps running: {machine: {only: hosts or None, never: hosts, wish: {host: how much}, apart, with: machines,
+    back: does it return to the host that it wishes for}}."""
     ha = ETC_PVE / "ha"
     out, groups = {}, {x["_name"]: x for x in pve_sections(ha / "groups.cfg")}
     items = lambda text: [x.partition(":") for x in re.split(r"[,\s]+", text or "") if x]
@@ -266,9 +291,10 @@ def ha_guests():
             rule["never" if no else "only"] = set(nodes)
     for x in pve_sections(ha / "resources.cfg"):
         if x["_kind"] in ("vm", "ct") and x.get("state", "started") in ("started", "enabled"):
-            rule = out[x["_name"]] = {"only": None, "never": set(), "wish": {}, "apart": set(), "with": set()}
+            rule = out[x["_name"]] = {"only": None, "never": set(), "wish": {}, "apart": set(), "with": set(), "back": "failback" not in x or on(x, "failback")}
             if group := groups.get(x.get("group")):
                 hosts(rule, group, on(group, "restricted"))
+                rule["back"] = rule["back"] and not on(group, "nofailback")
     for x in pve_sections(ha / "rules.cfg"):       # the same since Proxmox VE 9, and there also which machines belong together or apart
         keys, no = {k for _, _, k in items(x.get("resources"))} & set(out), x.get("affinity") == "negative"
         for key in keys if not on(x, "disable") else ():
@@ -442,6 +468,68 @@ class Roll:
             self.power(g.key, True)
         raise Fail(f"{g.name} kan niet verhuizen: {(r.error or 'onbekend').splitlines()[-1][:200]}")
 
+    def take(self, h, g, to):
+        h["moved"] = [x for x in h["moved"] if x[0] != g.key] + [[g.key, to]]
+        self.save(h)
+        self.move(g, to)
+        self.save(h, n=h["n"] + 1)
+
+    def leave(self, h, held):
+        """HA wants these on this host and would put them straight back. In its maintenance mode it moves them itself, and chooses where."""
+        if not held or not self.care(h, True):      # an older Proxmox: ask it as with the others
+            for g, to in held:
+                self.take(h, g, to)
+            return
+        for g, _ in held:
+            h["ha"] = [*(k for k in h.get("ha", []) if k != g.key), g.key]
+            self.save(h)
+            if to := self.settled(g.key, lambda n: n != h["name"], 1200):
+                h["moved"] = [x for x in h["moved"] if x[0] != g.key] + [[g.key, to]]
+            elif self.guest(g.key):
+                raise Fail(f"HA verhuist {g.name} niet")
+            self.save(h, n=h["n"] + 1)
+
+    def settled(self, key, good, wait):
+        """HA is moving this machine. The host where it runs once that host is good, or "" when that takes too long or the machine is no more."""
+        end, last = time.monotonic() + quick(wait), time.monotonic() + quick(4 * 3600)
+        while now := self.guest(key):
+            lock = now.conf.get("lock")
+            if good(now.node.name) and now.status == "running" and not lock:
+                return now.node.name
+            if lock == "migrate":               # as long as it takes
+                end = max(end, min(last, time.monotonic() + quick(180)))
+            if time.monotonic() > end:
+                break
+            time.sleep(quick(3))
+        return ""
+
+    def care(self, h, on):
+        """The maintenance mode of HA: as long as it is on, HA puts nothing on this host. Only taken off if we set it. Is it on, or off, as asked?"""
+        name, ask = h["name"], lambda what: self.cl.local.run(["ha-manager", "crm-command", "node-maintenance", what, h["name"]], timeout=60)
+        if on:
+            if name in in_care():
+                return True
+            if not has_ha():
+                return False
+            self.save(h, care=True)             # first: after a power cut it still has to come off
+            r = ask("enable")
+            if r.rc not in (0, 124, 255):       # an older Proxmox does not have it
+                self.save(h, care=False)
+                return False
+        elif h.get("care"):
+            r = ask("disable")
+        else:
+            return True
+        end = time.monotonic() + quick(180)
+        gone = lambda: not on and name not in in_care(True) and not self.boot_id(self.cl.nodes[name])
+        while not (done := (name in in_care()) == on or gone()) and time.monotonic() < end:
+            time.sleep(quick(3))
+        if on and not done:
+            self.care(h, False)
+        elif not on and done and not r.rc:
+            self.save(h, care=False)
+        return done
+
     def power(self, key, on):
         g = self.guest(key)
         if not g:
@@ -482,18 +570,21 @@ class Roll:
             for g in cl.guests:         # the list of Proxmox lags up to ten seconds behind, and longer with slow storage
                 if g.node.name == h["name"] and g.status != "stopped":
                     g.refresh_status()
-            move, stay = Room(cl).plan(h["name"])
+            room = Room(cl)
+            move, stay = room.plan(h["name"])
             if not move and not stay:
                 return
             if stay and self.d["vast"] == "skip" and not h["off"]:
                 raise Skip("hier staan machines die niet kunnen verhuizen")
             total = h["n"] + len(move) + len(stay)
             self.save(h, of=total)
+            keep = room.pulled(move, h["name"])
             for g, to in move:
-                h["moved"] = [x for x in h["moved"] if x[0] != g.key] + [[g.key, to]]
-                self.save(h)
-                self.move(g, to)
-                self.save(h, n=h["n"] + 1)
+                if g.key not in keep:
+                    self.take(h, g, to)
+            held, stuck = [x for x in move if x[0].key in keep], any(g.key in room.ha for g, _ in stay)
+            if not stuck:
+                self.leave(h, held)
             order = lambda x: (int(m[1]) if (m := re.search(r"order=(\d+)", x[0].conf.get("startup", ""))) else 10 ** 9, x[0].id)
             late = [g.key for g, _ in sorted(stay, key=order)]
             self.save(h, off=[k for k in late if k not in h["off"]] + h["off"])
@@ -501,6 +592,8 @@ class Roll:
                 self.save(h, slow=k)
                 self.power(k, False)
                 self.save(h, slow="", n=h["n"] + 1)
+            if stuck:                   # in maintenance HA would copy these over the network, disks and all: so they had to be off first
+                self.leave(h, held)
         raise Fail("er blijven machines bijkomen op deze host")
 
     def unlocked(self, h):
@@ -517,7 +610,11 @@ class Roll:
     def back(self, h, undo=False):
         """Turns on what had to go off and brings back what was moved. Bringing back may fail: that machine is running fine."""
         self.fresh(300)
+        self.care(h, False)
         away = h["moved"] if undo or self.d["terug"] else []
+        if h["name"] in in_care():      # somebody else put it in maintenance: what HA keeps stays where it is
+            keeps = ha_guests()
+            away = [x for x in away if x[0] not in keeps]
         self.save(h, n=0, of=len(away) + len(h["off"]))
         still = []
         for k in list(h["off"]):        # one that does not start must not keep the others off
@@ -530,6 +627,8 @@ class Roll:
             self.save(h, n=h["n"] + 1)
         for k, place in away:
             try:
+                if k in h.get("ha", ()):       # comes home by itself
+                    self.settled(k, lambda n: n == h["name"], 600)
                 g = self.guest(k)
                 if g and g.node.name == place and g.status == "running":
                     self.move(g, h["name"])
@@ -581,6 +680,7 @@ class Roll:
                         raise Fail(f"de opslag van deze host is niet te lezen: {e}") from None
                     time.sleep(quick(10))
             self.noout(True)
+            self.care(h, True)          # nothing comes back before the host has been looked at
             self.save(h, boot=now, asked=0)
         end = time.monotonic() + quick(1800)
         while True:
@@ -640,7 +740,7 @@ class Roll:
             if h["st"] in ("wait", "move"):
                 if h["st"] == "wait":
                     self.log(f"{h['name']} is aan de beurt")
-                    self.save(h, st="move", start=time.time(), n=0, of=0, moved=[], off=[], notes=[], boot="", asked=0, again=False)
+                    self.save(h, st="move", start=time.time(), n=0, of=0, moved=[], ha=[], off=[], notes=[], boot="", asked=0, again=False)
                 self.ready(h)
                 self.empty(h)
                 self.save(h, st="boot", n=0, of=0)
@@ -662,6 +762,8 @@ class Roll:
             if h.get("moved"):
                 with contextlib.suppress(Fail, OSError):
                     self.back(h, undo=True)
+            with contextlib.suppress(Fail, OSError):
+                self.care(h, False)
             self.save(h, st="skip", msg=str(e), end=time.time())
             return True
         except (Fail, OSError, KeyError, StopIteration) as e:
@@ -681,6 +783,8 @@ class Roll:
                     self.back({**h, "moved": []})
                 except (Fail, OSError, KeyError) as x:
                     self.note(h, str(x))
+            with contextlib.suppress(Fail, OSError):
+                self.care(h, False)
             if h.get("off") and "start niet meer" not in text:
                 text += f". Nog uit: {join_names([self.name_of(k) for k in h['off']])}"
             if gone := [k for k, _ in h.get("moved") or []]:
@@ -714,6 +818,12 @@ class Roll:
                 self.noout(False)
             except (Fail, AttributeError):
                 pass
+            for h in self.d["hosts"]:
+                if h.get("care"):
+                    with contextlib.suppress(Fail, OSError, AttributeError):
+                        self.care(h, False)
+                if h.get("care"):
+                    self.note(h, f"HA houdt deze host nog in onderhoud, dat kon niet uit. Doe dat zelf met: ha-manager crm-command node-maintenance disable {h['name']}")
             if self.d.get("noout"):
                 self.note(self.d["hosts"][-1], "Ceph staat nog op noout, dat kon niet uit. Doe dat zelf met: ceph osd unset noout")
         finally:

@@ -145,8 +145,15 @@ if [ "$part" = away ]; then
 say "HA, and a host that does not come back"
 faster; n 1 'ha-manager add ct:102 --state started; ha-manager add vm:201 --state started'
 up 1 'ha-manager status | grep -q "service ct:102 (pve2, started)"'; up 1 'ha-manager status | grep -q "service vm:201 (pve1, started)"'; n 1 'ha-manager status'
+# HA wants this one on pve2 and puts it straight back, unless that host is in maintenance
+n 1 'ha-manager rules add node-affinity home --resources ct:102 --nodes pve2:2,pve1:1,pve3:1; cat /etc/pve/ha/rules.cfg'
+care() { n 1 'python3 -c "import json; print(*(n for n, x in json.load(open(\"/etc/pve/ha/manager_status\"))[\"node_status\"].items() if x == \"maintenance\"))"'; }
 boots >boot.old; where | tee where.old
-hosts pve2 pve3 pve1; boots >boot.new; where | tee where.new; n 1 'ha-manager status'
+(while sleep 2; do care 2>/dev/null; done >care.seen) & w=$!
+hosts pve2 pve3 pve1; kill $w; boots >boot.new; where | tee where.new; n 1 'ha-manager status; grep -h " pve2\| pve3" /var/log/nightshift/hosts.log 2>/dev/null | tail -n 30; journalctl -u pve-ha-crm --no-pager -n 40'
+grep -q pve2 care.seen; t "HA has the host in maintenance as long as it restarts" $?
+# A host that is off stays in it until it is back. What counts is that nobody asks for it any more
+o2=$(n 1 'cat /etc/pve/ha/manager_status'); echo "$o2"; ! has "$o2" '"maintenance": *1' && ! has "$(care)" 'pve[12]' && ! has "$o" 'has this host in maintenance'; t "and none is asked for afterwards, also not for the one that stayed away" $?
 has "$o" 'pve2 +done' && [ "$(sed -n 2p boot.old)" != "$(sed -n 2p boot.new)" ]; t "a host with a machine in HA restarts" $?
 has "$(cat where.new)" "102, 'pve2', 'running'"; t "the machine in HA is home again" $?
 has "$o" 'pve3.*not back.*Still on another host: dns02'; t "pve3 stays away: it says so, and where its machine is now" $?
@@ -155,6 +162,7 @@ has "$o" 'pve3.*not back.*Still on another host: dns02'; t "pve3 stays away: it 
 vm 3 disk3.qcow2 3700; up 3 'pvecm status | grep -q "Quorate: *Yes" && touch /etc/pve/writable && rm /etc/pve/writable' 80
 boots >boot.old; hosts pve3; boots >boot.new; where | tee where.new
 [ "$(sed -n 3p boot.old)" != "$(sed -n 3p boot.new)" ] && ! has "$o" 'failed' && [ "$(grep -o running where.new | wc -l)" = 5 ]; t "pve3 is on again: restarting it works, and every machine runs" $?
+o2=$(care); echo "in maintenance now: $o2"; [ -z "$o2" ]; t "and no host is in maintenance any more" $?
 finish
 fi
 

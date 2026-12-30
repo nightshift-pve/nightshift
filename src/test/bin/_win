@@ -10,7 +10,7 @@ if "-EncodedCommand" in a:
     if w.get("trunc"): t=t[:100]
     open(root+"/agent.ps1","w").write(t); out("path=C:\\Program Files\\pve-update\\agent.ps1"); out(f"size={len(t)}"); sys.exit()
 i=a.index("-File"); assert a[i+1]=="C:\\Program Files\\pve-update\\agent.ps1"; v=a[i+2:]
-if v[0]=="probe": out("os=mswindows\nfamily="+w.get("family","windows")+"\npretty=Windows Server 2022\nver="+w.get("ver","20348")+"\nkind="+w.get("kind","server"))
+if v[0]=="probe": out("os=mswindows\nfamily="+w.get("family","windows")+"\npretty=Windows Server 2022\nver="+w.get("ver","20348")+"\nkind="+w.get("kind","server")+"\ndc="+str(w.get("dc",0)))
 elif v[0]=="software": out("b64="+base64.b64encode("\n".join("+"+x for x in w.get("apps",[])).encode()).decode())
 elif v[0]=="start":
     r=w.get("rounds",[]); cur=r[0] if r else []; st={"phase":"nacontrole","result":"ok","warn":[]}; s.setdefault("modes",[]).append(v[1]); s["args"]=v[2:]

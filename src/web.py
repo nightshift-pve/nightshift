@@ -109,7 +109,7 @@ def guest_conf(path):
     conf, snaps = parse_conf(text)
     mine = sorted((x for x in snaps if snapshot_time(x)), reverse=True)
     out = {"template": conf.get("template") == "1", "name": conf.get("hostname") or conf.get("name") or path.stem, "ost": conf.get("ostype", ""),
-           "onboot": conf.get("onboot") == "1", "snap": mine[0] if mine else None, "snaps": mine, "times": snap_times(text),
+           "gen": conf.get("vmgenid", ""), "onboot": conf.get("onboot") == "1", "snap": mine[0] if mine else None, "snaps": mine, "times": snap_times(text),
            "rawtags": [t for t in re.split(r"[;, ]+", conf.get("tags", "")) if t]}
     if len(CONF_SEEN) > 20000:
         CONF_SEEN.clear()
@@ -140,7 +140,7 @@ def inventory():
             if c["template"]:
                 continue
             out.append({"key": path.stem, "id": int(path.stem), "kind": kind, "node": path.parts[-3], "name": c["name"],
-                        "os": real_os(kind, path.stem, c["ost"], seen), "ost": c["ost"], "onboot": c["onboot"], "snap": c["snap"],
+                        "os": real_os(kind, path.stem, c["ost"], seen), "ost": c["ost"], "gen": c["gen"], "onboot": c["onboot"], "snap": c["snap"],
                         "snaps": [*c["snaps"]], "times": {**c["times"]}, "rawtags": [*c["rawtags"]], "tags": [t.lower() for t in c["rawtags"]]})
     for name, text in outsiders().items():
         tags = outside(text)[3]
@@ -1365,7 +1365,7 @@ class Gate:
                 pass
         hint = next((HINTS[t] for t in HINTS if row["why"] and explain(row["why"], SKIPS)[2] == t), [])
         mine = next((g for g in inv if g["key"] == key), {})
-        return {**changes(key, [a["run"] for a, _ in past]), "soft": soft and sum(1 for x in soft["p"] if x[2]), "win": bool(soft and soft.get("win")), "row": row, "snaps": mine.get("snaps", []),
+        return {**changes(key, [a["run"] for a, _ in past]), "soft": soft and sum(1 for x in soft["p"] if x[2]), "win": bool(soft and soft.get("win")), "row": row, "snaps": mine.get("snaps", []), "care": going_back(key, mine.get("ost", ""), mine.get("gen", "")),
                 "ownsnaps": sorted(([k, t] for k, t in mine.get("times", {}).items() if not snapshot_time(k)), key=lambda x: -x[1])[:10], "notes": notes, "log": re.sub(r"[^\n\t\x20-\x7e\xa0-\uffff]", "", log), "hint": hint, "next": advice(j, st["mode"]) if j and row["s"] in ("bad", "fix") else [],
                 "removed": {k: j[k] for k in ("removed", "upremoved")} if j else {},
                 "live": bool(st and running(st) and not j["result"]), "last": st and {"run": st["run"], "mode": st["mode"], "start": st["start"]},

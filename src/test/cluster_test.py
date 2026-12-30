@@ -1,7 +1,7 @@
 import os; os.environ.setdefault("PVU_LANG","nl")
 import importlib.machinery,importlib.util,re
 import glob
-import json,os,re,signal,subprocess,sys,time,shutil
+import json,os,pty,re,signal,subprocess,sys,time,shutil
 from concurrent.futures import ThreadPoolExecutor
 H=os.path.dirname(os.path.abspath(__file__)); T="/tmp/pvu-"+str(os.getpid()); os.makedirs(T)
 PU=H+"/../../nightshift"; VER=__import__("re").search(r'^VERSION = "([^"]+)"',open(PU).read(),8)[1]; VLINE=f'VERSION = "{VER}"'; NOW=time.time(); res=[]
@@ -118,6 +118,13 @@ def s_win():
     s.t("a VM that was off: on, updated and quietly off again",s.r(312)=="ok" and s.calls("qm shutdown 312 --timeout 3600")); time.sleep(1)
     s.pu("repair","301"); s.t("repair",s.r(301)=="ok" and W(301)["modes"][-1]=="repair")
     c=s.d+"/pve/nodes/pve2/qemu-server/303.conf"; x=open(c).read().replace("agent: 1\n",""); open(c,"w").write(x); time.sleep(1); s.pu("run","303"); s.t("agent off: explanation for Windows",s.r(303)=="skipped" and "virtio-win" in s.out)
+def s_domain():
+    s=Cl("domein",osid={"301":"mswindows","302":"mswindows","303":"mswindows"}); W=dict(rounds=[["KB1"]],bad=1); GEN="vmgenid: 11111111-2222-3333-4444-555555555555\n"
+    s.g(301,"aad","pve1","vm",ostype="win11",extra=GEN,state={"win":dict(W,dc=1)}); s.g(302,"ben","pve2","vm",ostype="win11",state={"win":dict(W,dc=1)}); s.g(303,"file","pve2","vm",ostype="win11",state={"win":W})
+    s.pu("run","vm","--auto-rollback","--max-failures","9"); s.t("goes wrong: back by itself, but not a domain controller that would not notice it",[s.r(i) for i in(301,302,303)][0::2]==["rolledback"]*2 and s.r(302)!="rolledback" and any("vmgenid staat uit" in x for x in s.j["302"]["warnings"]) and not s.calls("rollback 302"))
+    time.sleep(1); s.pu("rollback","301"); a=s.out; s.pu("rollback","302"); b=s.out; s.pu("rollback","303"); s.t("said before it goes back, and only of a domain controller","Is het de enige" in a and a.index("domeinserver")<a.index("terug naar") and "raken ongemerkt uit elkaar" in b and "domeinserver" not in s.out)
+    n=len(s.calls("rollback 301")); m,t=pty.openpty(); os.write(m,b"nee\n"); p=subprocess.run([sys.executable,PU,"rollback","301"],env=s.env(),stdin=t,capture_output=True,text=True,timeout=60); s.out=p.stdout+p.stderr; s.t("in a terminal it asks first",p.returncode==1 and "niets teruggezet" in s.out and len(s.calls("rollback 301"))==n)
+    f=s.d+"/guests/301/state.json"; x=json.load(open(f)); x["win"].update(dc=0,bad=0); json.dump(x,open(f,"w")); s.pu("check","301"); s.pu("rollback","301"); s.t("no domain controller any more: no word about it","domeinserver" not in s.out)
 def s_quick():
     s=Cl("apparaat"); s.g(150,"fg01","pve2","vm"); c=s.d+"/pve/nodes/pve2/qemu-server/150.conf"; x=open(c).read().replace("agent: 1\n",""); open(c,"w").write(x); s.pu("check","150"); s.t("agent off: names the firewall and its own interface",s.r(150)=="skipped" and "eigen interface" in s.j["150"]["msg"] and "Anders in de VM: apt install" in s.j["150"]["msg"])
     s=Cl("snel",osid={"203":"rocky","204":"mswindows"},noexec=[201,203,204],selinux=[205]); [s.g(100+i,f"c{i}",tags="group-x" if i<4 else "") for i in range(1,11)]
@@ -671,5 +678,5 @@ def wrap(f):
     try: f()
     except Exception as e:
         import traceback; traceback.print_exc(); res.append(False)
-with ThreadPoolExecutor(10) as ex: list(ex.map(wrap,[f for f in [s_all,s_select,s_host,s_fail,s_net,s_parallel,s_extra,s_win,s_chain,s_scroll,s_layout,s_reboot,s_hang,s_pair,s_pairfirst,s_pairtell,s_options,s_command,s_quick,s_new,s_software,s_group,s_settings,s_retry,s_iso,s_haos,s_value] if not sys.argv[1:] or f.__name__ in sys.argv[1:]]))
+with ThreadPoolExecutor(10) as ex: list(ex.map(wrap,[f for f in [s_all,s_select,s_host,s_fail,s_net,s_parallel,s_extra,s_win,s_chain,s_scroll,s_layout,s_reboot,s_hang,s_pair,s_pairfirst,s_pairtell,s_options,s_command,s_quick,s_new,s_software,s_group,s_settings,s_retry,s_iso,s_domain,s_haos,s_value] if not sys.argv[1:] or f.__name__ in sys.argv[1:]]))
 print(sum(res),"passed",len(res)-sum(res),"failed"); shutil.rmtree(T,ignore_errors=True) if all(res) else print("kept:",T); sys.exit(not all(res))

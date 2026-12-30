@@ -525,6 +525,11 @@ def cmd_rollback(argv):
     try:
         if g.conf.get("lock"):
             raise Fail(f"guest is vergrendeld ({g.conf['lock']})")
+        if why := going_back(g.key, g.conf.get("ostype", ""), g.conf.get("vmgenid", "")):
+            print(f"Let op: {T(why)}", flush=True)
+            if sys.stdin.isatty() and not os.environ.get("PVU_BY") and input(T("Toch terugzetten? (ja/nee) ")).strip().lower() not in ("ja", "j", "yes", "y"):
+                print("Er is niets teruggezet.")
+                return 1
         if not a.from_backup:
             snaps = sorted(s for s in g.snaps if snapshot_time(s))
             if a.to:

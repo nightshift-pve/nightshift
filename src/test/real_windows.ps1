@@ -15,6 +15,7 @@ function ConvertFrom-Answer([string[]]$Lines) {
 $probe = Invoke-Agent probe
 $probe
 if (-not ($probe -match '^family=windows$')) { throw 'probe does not recognise this Windows' }
+if (-not ($probe -match '^dc=0$')) { throw 'probe calls this Windows a domain controller' }
 $apps = @((ConvertFrom-Answer (Invoke-Agent software)) -split "`n" | Where-Object { $_ })
 "software: $($apps.Count) programs"
 if (-not $apps.Count) { throw 'no software found' }
