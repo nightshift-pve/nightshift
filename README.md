@@ -96,7 +96,7 @@ Nightshift is an independent project and is not affiliated with or endorsed by P
 
 Everything here is free, for any number of machines and at work too. No account. It never tells anyone about your cluster unless you ask it to.
 
-Looking after several clusters or customers? [Nightshift Business](https://nightshift-pve.app/business.html) is coming soon. This edition stays free.
+Looking after several clusters or customers? [Nightshift Business](https://nightshift-pve.app/business.html) comes on 1 February 2027. This edition stays free.
 
 ## Licence
 
