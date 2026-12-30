@@ -2968,7 +2968,8 @@ class Web(http.server.BaseHTTPRequestHandler):
             return self.outside()
         if self.headers.get("Content-Length", "0") != "0" or self.headers.get("Transfer-Encoding"):
             self.close_connection = True        # what comes along with it is not read, and must not count as the next question
-        if self.path != "/" and not re.fullmatch(r"/\?([\x21-\x7e]*&)?(code|error)=[\x21-\x7e]*", self.path):      # the second: back from an OpenID provider
+        back = self.path.startswith("/?") and re.fullmatch(r"[\x21-\x7e]+", self.path) and any(x.startswith(("code=", "error=")) for x in self.path[2:].split("&"))      # from an OpenID provider
+        if self.path != "/" and not back:
             return self.reply(404, {"code": 404, "error": "niet gevonden"})
         nonce = secrets.token_urlsafe(18)
         lang = self.gate({"op": "realms", "ip": self.client()}).get("lang")       # this part may not read the settings
@@ -3016,10 +3017,12 @@ class Web(http.server.BaseHTTPRequestHandler):
                 self.server.upload.release()
         self.reply(a.get("code", 500), a)
 
-    @staticmethod
-    def gate(q):
+    def gate(self, q):
         try:
-            return ask_unix(WEB_SOCK, q, SLOW_OPS.get(q.get("op"), 125) + 5)
+            a = ask_unix(WEB_SOCK, q, SLOW_OPS.get(q.get("op"), 125) + 5)
+            if (q.get("session") or q.get("key")) and a.get("code", 500) < 400:
+                self.server.known(self.client_address)
+            return a
         except (OSError, ValueError):
             return {"code": 503, "error": "het rootdeel antwoordt niet, kijk op de host: nightshift web"}
 
@@ -3031,6 +3034,7 @@ class WebServer(http.server.ThreadingHTTPServer):
         socketserver.BaseServer.__init__(self, "", Web)
         self.socket, self.tls, self.scheme = sock, tls, "https" if tls else "http"
         self.slots, self.lock, self.open = threading.BoundedSemaphore(80), threading.Lock(), {}
+        self.guests = {}        # connections on which nobody has signed in yet, oldest first
         self.upload = threading.Lock()
 
     @staticmethod
@@ -3038,7 +3042,7 @@ class WebServer(http.server.ThreadingHTTPServer):
         """What a visitor is counted under; with IPv6 one machine has a whole network of addresses."""
         ip = ipaddress.ip_address(address[0].split("%")[0])
         ip = getattr(ip, "ipv4_mapped", None) or ip
-        return str(ip) if ip.version == 4 or ip.is_link_local else str(ipaddress.ip_network(f"{ip}/64", strict=False))
+        return str(ip) if ip.version == 4 else str(ipaddress.ip_network(f"{ip}/64", strict=False))
 
     def process_request(self, request, address):
         # From outside the own network: closed right away. And one address can never keep all places occupied
@@ -3051,7 +3055,7 @@ class WebServer(http.server.ThreadingHTTPServer):
                 self.open[place] = self.open.get(place, 0) + 1
         if full:
             return self.shutdown_request(request)
-        if not self.slots.acquire(timeout=1):
+        if not self.slots.acquire(blocking=False) and not self.make_room():
             self.leave(address)
             return self.shutdown_request(request)
         try:
@@ -3060,6 +3064,20 @@ class WebServer(http.server.ThreadingHTTPServer):
             self.slots.release()
             self.leave(address)
             self.shutdown_request(request)
+
+    def make_room(self):
+        """All places taken: whoever has been here longest without signing in leaves. A few addresses that only hold on to their connections would otherwise close it for everybody."""
+        with self.lock:
+            old = self.guests.pop(next(iter(self.guests), None), None)
+        if old:
+            with contextlib.suppress(OSError):
+                old.shutdown(socket.SHUT_RDWR)
+        return self.slots.acquire(timeout=1)
+
+    def known(self, address):
+        """Signed in, or a good key: this connection does not have to make room."""
+        with self.lock:
+            self.guests.pop(address, None)
 
     def leave(self, address):
         place = self.place(address)
@@ -3071,14 +3089,20 @@ class WebServer(http.server.ThreadingHTTPServer):
     def process_request_thread(self, request, address):
         try:
             request.settimeout(10)
+            with self.lock:
+                self.guests[address] = request
             if self.tls:
                 if request.recv(1, socket.MSG_PEEK) != b"\x16":        # plain http: point the way to https
                     return self.point(request)
-                request = self.tls.wrap_socket(request, server_side=True)
+                request = self.tls.wrap_socket(request, server_side=True, do_handshake_on_connect=False)
+                with self.lock:
+                    self.guests[address] = request
+                request.do_handshake()
             self.finish_request(request, address)
         except (OSError, ValueError):
             pass
         finally:
+            self.known(address)
             self.shutdown_request(request)
             self.slots.release()
             self.leave(address)

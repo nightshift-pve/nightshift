@@ -84,10 +84,13 @@ def main():
         at = words.index("--part")
         part = words[at + 1]
         del words[at:at + 2]
+    if gone := [w for w in words if not any(w in g for g in todo)]:       # a group that got another name would otherwise never run again, and all would seem well
+        sys.exit(f"no group with this in its name: {' '.join(gone)}")
     if words:
         todo = [g for g in todo if any(w in g for w in words)]
-    if not os.path.exists(os.path.join(HERE, OLD)):
-        todo = [g for g in todo if g != "migrate_test.py"]
+    if "migrate_test.py" in todo and not os.path.exists(os.path.join(HERE, OLD)):
+        print(f"skip {'migrate_test.py':34} needs {OLD}, which is not in the repository")
+        todo.remove("migrate_test.py")
     if "PWSH" not in os.environ:
         for g in [g for g in todo if g in PWSH]:
             print(f"skip {g:34} needs PowerShell (set PWSH)")
