@@ -33,6 +33,7 @@ import http.client
 import http.server
 import io
 import ipaddress
+import itertools
 import json
 import math
 import os
@@ -66,13 +67,14 @@ import zlib
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait as wait_for
 from pathlib import Path
 
-VERSION = "5.42.0"
+VERSION = "5.43.0"
 OURS = r"nightshift|pve-update"         # the name up to and including 5.17
 ETC_PVE = Path(os.environ.get("PVU_ETC_PVE", "/etc/pve"))
 ETC = Path(os.environ.get("PVU_ETC", "/etc"))
 LOGDIR = Path(os.environ.get("PVU_LOG", "/var/log/nightshift"))
 RUNDIR = Path(os.environ.get("PVU_RUN", "/run/nightshift"))
 POLL = float(os.environ.get("PVU_POLL", "2"))
+CPUINFO = os.environ.get("PVU_CPUINFO", "/dev/null" if "PVU_ETC_PVE" in os.environ else "/proc/cpuinfo")     # a test does not depend on the computer it runs on
 LOCK = ETC_PVE / "pve-update.lock"      # old name, so a node with an older version never starts at the same time
 AGENT = "/var/lib/pve-update/agent.sh"
 STDPATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
@@ -96,7 +98,7 @@ SWITCHES = ("autoremove", *OFFS, *ONS, "ensure_install", "firewalls")
 SOFT_LISTS = ("remove", "hold", "ensure")
 CONTAINERS = "leftover-containers"   # also a task: containers that are no longer in any compose file
 LEFTOVERS = "old-libraries"         # not a program but a task: old libraries that nothing uses any more
-OWN = (*SWITCHES, *SOFT_LISTS, "extras", "before", "after", "must_work", "wait_users", "external_backup")      # may differ per machine, under [machines.NUMBER]
+OWN = (*SWITCHES, *SOFT_LISTS, "extras", "before", "after", "must_work", "wait_users", "external_backup", "gateway")      # may differ per machine, under [machines.NUMBER]
 NOT_YET = ("sles", "opensuse-leap", "opensuse-tumbleweed", "gentoo", "nixos", "void", "slackware")
 FAMILIES = ("debian", "alpine", "rpm", "arch", "bsd", "firewall")      # what the agent can handle
 SNAP_RE = re.compile(r"^pveupd-(\d{8}-\d{6})$")
@@ -105,7 +107,7 @@ SNAP_RE = re.compile(r"^pveupd-(\d{8}-\d{6})$")
 @@HELP@@
 @@SETTINGS@@
 STUCK = re.compile(r"geen vangnet|geen backup bevestigd|het beperkte account|niet bereikbaar via SSH|geen verse backup|guest agent (reageert|staat)|(Windows )?moet eerst herstarten|node .*is offline|vergrendeld door|"
-                   r"cluster heeft geen quorum|de guest agent in deze VM|status is|wacht op de testgroep: |teruggezet op |niet aangeraakt, (?!want dit is een firewall)")
+                   r"cluster heeft geen quorum|de guest agent in deze VM|status is|wacht op de testgroep: |wacht op jouw keuze: |teruggezet op |via de host: |niet aangeraakt, (?!want dit is een firewall)")
 BLIND = re.compile(r"^(repo (niet bereikbaar|bestaat niet|is verouderd)|sleutel van repo|de klok van deze machine loopt achter)")      # then "up to date" is only half true
 
 
@@ -161,6 +163,9 @@ class Busy(Usage):
 @@LOCK@@
 
 
+@@SHARED@@
+
+
 @@WORKER@@
 
 
@@ -179,6 +184,15 @@ class Busy(Usage):
 @@ROUND@@
 
 
+@@CLOSED@@
+
+
+@@REHEARSE@@
+
+
+@@DOORS@@
+
+
 @@WEB@@
 
 @@FOLLOW@@
@@ -187,10 +201,19 @@ class Busy(Usage):
 @@API@@
 
 
+@@LINK@@
+
+
+@@THROUGH@@
+
+
 @@NEWER@@
 
 
 @@ATTACKED@@
+
+
+@@WAITING@@
 
 
 @@EXTERNAL@@
@@ -212,8 +235,8 @@ def main():
     if cmd in ("--version", "version"):
         print(VERSION)
         return 0
-    if cmd in ("_gate", "_httpd", "_do", "_cert"):
-        return {"_gate": cmd_gate, "_httpd": cmd_httpd, "_do": cmd_do, "_cert": cmd_cert}[cmd](rest)
+    if cmd in ("_gate", "_httpd", "_do", "_cert", "_gateway", "_doors"):
+        return {"_gate": cmd_gate, "_httpd": cmd_httpd, "_do": cmd_do, "_cert": cmd_cert, "_gateway": cmd_gateway, "_doors": cmd_doors}[cmd](rest)
     commands = {
         "run": lambda: cmd_run("run", rest), "check": lambda: cmd_run("check", rest),
         "upgrade": lambda: cmd_run("upgrade", rest), "repair": lambda: cmd_run("repair", rest), "reboot": lambda: cmd_run("reboot", rest),
@@ -225,7 +248,7 @@ def main():
         "pause": lambda: cmd_pause(rest), "resume": lambda: cmd_resume(rest),
         "config": lambda: cmd_config(rest), "web": lambda: cmd_web(rest),
         "install": lambda: cmd_install(rest), "uninstall": lambda: cmd_uninstall(rest), "self-update": lambda: cmd_self_update(rest),
-        "checkmk": lambda: cmd_checkmk(rest), "api": lambda: cmd_api(rest), "round": lambda: cmd_round(rest), "_round": lambda: cmd_round_tick(rest), "hosts": lambda: cmd_hosts(rest), "mail": lambda: cmd_mail(rest), "external": lambda: cmd_external(rest), "changes": lambda: cmd_changes(rest), "power": lambda: cmd_switch(rest), "_look": lambda: cmd_look(rest), "_ahead": lambda: cmd_ahead(rest), "_hosts": lambda: cmd_roll(rest), "_worker": lambda: cmd_worker(rest), "_backups": lambda: cmd_backups(rest), "_power": lambda: cmd_power(rest)}
+        "checkmk": lambda: cmd_checkmk(rest), "api": lambda: cmd_api(rest), "connect": lambda: cmd_connect(rest), "round": lambda: cmd_round(rest), "_round": lambda: cmd_round_tick(rest), "rehearse": lambda: cmd_rehearse(rest), "gateway": lambda: cmd_through_host(rest), "_rehearsals": lambda: cmd_rehearsals(rest), "_copies": lambda: cmd_copies(rest), "hosts": lambda: cmd_hosts(rest), "mail": lambda: cmd_mail(rest), "external": lambda: cmd_external(rest), "changes": lambda: cmd_changes(rest), "power": lambda: cmd_switch(rest), "_look": lambda: cmd_look(rest), "_ahead": lambda: cmd_ahead(rest), "_hosts": lambda: cmd_roll(rest), "_worker": lambda: cmd_worker(rest), "_backups": lambda: cmd_backups(rest), "_power": lambda: cmd_power(rest)}
 
     def missed(e):
         """A planned schedule that could not start must not go unnoticed."""

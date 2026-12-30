@@ -105,9 +105,10 @@ def inventory():
     nodes = members.get("nodelist") or {me: {"online": 1}}
     out = [{"key": f"host:{n}", "id": None, "name": n, "node": n, "kind": "host", "os": "host", "tags": [],
             "online": bool(d.get("online")) or n == me, "ip": d.get("ip", "")} for n, d in sorted(nodes.items())]
+    copies = hidden_copies()
     for sub, kind in (("lxc", "lxc"), ("qemu-server", "vm")):
         for path in (ETC_PVE / "nodes").glob(f"*/{sub}/*.conf"):
-            if not path.stem.isdigit() or path.parts[-3] not in nodes and path.parts[-3] != me:      # left behind by a node that was removed
+            if not path.stem.isdigit() or int(path.stem) in copies or path.parts[-3] not in nodes and path.parts[-3] != me:      # left behind by a node that was removed
                 continue
             try:
                 text = path.read_text(errors="replace")
@@ -643,6 +644,8 @@ def machines(runs):
                 rows[-1]["t"] = "teruggezet, controleer opnieuw"
             if g["key"] in keep:
                 rows[-1]["held"] = keep[g["key"]]
+            if (cfg["machines"].get(g["key"]) or {}).get("gateway"):
+                rows[-1]["gw"] = True
             if g["key"] in power:
                 powered(rows[-1], power[g["key"]], (m["look"][0]["end"] or m["look"][1]["start"] or 0) if "look" in m else 0)
         except Exception:       # one odd machine must never make the rest invisible
@@ -1210,7 +1213,7 @@ class Gate:
                 s["last"] = now
         if not s:
             raise Deny("je bent afgemeld", 401)
-        role = 0 if is_api(s["user"]) else access_list().get(s["user"], 0)
+        role = 0 if is_api(s["user"]) or is_link(s["user"]) else access_list().get(s["user"], 0)
         if not role:
             with self.lock:
                 self.sessions.pop(key, None)
@@ -1248,7 +1251,8 @@ class Gate:
             out["rest"] = rest_view(cfg)
         except Usage as e:
             out["wrong"] = str(e) if role == 3 else HUSH
-        out["roll"] = show_roll()
+        out["odd"] = odd_line() if role == 3 else ""
+        out["roll"], out["link"] = show_roll(), link_view().get("sign") if role == 3 else None
         sent = last_message() if role >= 2 else None
         out["unsent"] = {"at": sent["at"], "msg": sent["msg"] if role == 3 else "beheer kan zien wat er misging"} if sent and not sent["ok"] and not sent["seen"] and time.time() - sent["at"] < 14 * 86400 else None
         with contextlib.suppress(OSError, ValueError):
@@ -1323,6 +1327,7 @@ class Gate:
                 "removed": {k: j[k] for k in ("removed", "upremoved")} if j else {},
                 "live": bool(st and running(st) and not j["result"]), "last": st and {"run": st["run"], "mode": st["mode"], "start": st["start"]},
                 "cmk": {"name": cmk_name(c, row)[0], "services": [[x[0], x[1], x[3]] for x in services(c, row, time.time())]},
+                **({"rehearse": x[0]} if (x := rehearsal_rows([key])) else {}),
                 "past": [{"run": a["run"], "mode": a["mode"], "start": a["start"], "s": self.group(b, a["mode"]),
                           "t": verdict(b, a["mode"])[2]} for a, b in past[:12]]}
 
@@ -1335,6 +1340,8 @@ class Gate:
                 pass
             except (OSError, ValueError) as e:
                 out["wrong"] = f"{path}: {e}"
+            for k in [k for k in out[name] if name == "cluster" and k in too_new(out[name])[1]]:       # from a newer version, that is said on the overview; it stays in the file
+                del out[name][k]
             for k in [k for k, v in out[name].items() if k not in DEFAULTS or type(v) is not type(DEFAULTS[k])]:       # otherwise the page cannot even show it
                 del out[name][k]
                 out["wrong"] = f"{path}: " + (T(f"'{k}' heeft het verkeerde type") if k in DEFAULTS else T(f"onbekende instelling '{k}'"))
@@ -1402,6 +1409,11 @@ class Gate:
             raise Deny("daar heb je geen rechten voor")
         return {**api_view(), "tags": sorted({t for g in inventory()[1] if g["kind"] != "host" for t in g["tags"]})}
 
+    def op_linkview(self, q, s, role):
+        if role < 3:
+            raise Deny("daar heb je geen rechten voor")
+        return link_view()
+
     def op_access(self, q, s, role):
         me, inv = inventory()
         ip = next((g["ip"] for g in inv if g["key"] == f"host:{me}"), "")
@@ -1458,7 +1470,7 @@ class Gate:
     OPEN = {"realms": op_realms, "login": op_login, "code": op_code, "sso": op_sso, "ssoback": op_ssoback}
     CLOSED = {"round": op_round, "forecast": op_forecast, "logout": op_logout, "overview": op_overview, "runs": op_runs, "run": op_run, "machine": op_machine,
               "config": op_config, "software": op_software, "planning": op_planning, "access": op_access, "checkmk": op_checkmk,
-              "mayupload": op_mayupload, "apiview": op_apiview}
+              "mayupload": op_mayupload, "apiview": op_apiview, "linkview": op_linkview}
 
     def act(self, op, q):
         """Everything that changes something goes to the executing part, after checking the rights."""
@@ -1508,7 +1520,7 @@ class Gate:
                 raise Deny("onbekende vraag", 404)
             return {"code": 200, **self.CLOSED[op](self, q, *self.who(q))}
         except Deny as e:
-            return {"code": e.code, "error": str(e)}
+            return {"code": e.code, "error": str(e), **({"changed": True} if isinstance(e, Changed) else {})}
         except BadConfig:
             return {"code": 500, "error": HUSH}
         except Usage as e:
@@ -1916,7 +1928,7 @@ def spec_label(spec, inv):
 
 # Who may do what: 1 view, 2 operate, 3 manage. What is not listed here nobody may do.
 NEEDS = {"agentplan": 3, "hostplan": 3, "hostready": 3, "hostgo": 3, "hoststop": 3, "start": 2, "stop": 2, "queue": 2, "task": 2, "rollback": 3, "cleanup": 3, "configset": 3, "plan": 3, "plandel": 3, "pause": 3,
-         "tag": 3, "pair": 3, "release": 3, "waves": 3, "roundact": 3, "checkmkset": 3, "notifytest": 3, "mailset": 3, "mailseen": 2, "upload": 3, "newer": 3, "renew": 3, "power": 2, "extbackup": 2, "apiset": 3}
+         "tag": 3, "pair": 3, "release": 3, "waves": 3, "roundact": 3, "approve": 2, "checkmkset": 3, "notifytest": 3, "mailset": 3, "mailseen": 2, "upload": 3, "newer": 3, "renew": 3, "power": 2, "extbackup": 2, "apiset": 3, "linkset": 3, "rehearse": 2, "rehearsals": 2}
 
 
 def role_for(op, q):
@@ -2049,14 +2061,6 @@ def touches_commands(new, old):
         "machines" in new and own(new["machines"]) != own(old.get("machines")))
 
 
-def settled(k, v):
-    """A setting as it works, so that two ways to write the same are the same. The page never gets to see a value of the wrong type, so here that is none either."""
-    v = v if type(v) is type(DEFAULTS[k]) else DEFAULTS[k]
-    if k == "machines":
-        return {m: d for m, d in v.items() if d != {}}
-    return {**{"round": ROUND, "mail": MAIL, "checkmk": CMK}[k], **v} if k in ("round", "mail", "checkmk") else v
-
-
 EXT_TAGS = threading.Lock()
 
 
@@ -2067,7 +2071,7 @@ def set_tags(g, tags):
             try:
                 ext_address(g["name"], " ".join([outsiders()[g["name"]].split()[0], *tags]))
                 return ""
-            except (OSError, ValueError, KeyError, Fail) as e:
+            except (OSError, ValueError, KeyError, Fail, Usage) as e:
                 return str(e) if not isinstance(e, KeyError) else "onbekende fout"
     r = subprocess.run(["pvesh", "set", f"/nodes/{g['node']}/{'lxc' if g['kind'] == 'lxc' else 'qemu'}/{g['key']}/config",
                         *(["--tags", ";".join(tags)] if tags else ["--delete", "tags"])], capture_output=True, text=True, timeout=60)
@@ -2177,6 +2181,8 @@ class Doer:
                 raise Deny("de eindtijd was al voorbij")
             if is_api(x["user"]):
                 api_check(x["user"], "start", {"spec": spec}, inv)
+            if is_link(x["user"]):
+                link_check("start", {"spec": spec}, inv)
             self.begin(spec, x["user"], inv, ends, x["id"])
         except Deny as e:
             if self.taken(e):     # a schedule or another node was just earlier
@@ -2291,8 +2297,10 @@ class Doer:
 
     def join(self, spec, user, inv):
         d = read_queue()
-        if any(x["spec"] == spec for x in d["items"]):
+        if any(link_same(x["spec"]) == link_same(spec) for x in d["items"]):
             raise Deny("deze opdracht staat al in de wachtrij", 409)
+        if is_link(user) and sum(is_link(x["user"]) for x in d["items"]) >= LINK_PLACES:
+            raise Deny(f"er staan al {LINK_PLACES} opdrachten van het centraal overzicht in de wachtrij", 409)
         if len(d["items"]) >= QUEUE_MAX:
             raise Deny(f"de wachtrij is vol, er staan al {QUEUE_MAX} opdrachten in", 409)
         label = spec_label(spec, inv)
@@ -2439,9 +2447,6 @@ class Doer:
             raise Deny("onbekende instelling", 400)
         values = one_test_days(values)
         seen = q.get("was") if isinstance(q.get("was"), dict) else {}       # what somebody was looking at when changing this
-        if q.get("scope") != "node" and {"round", "test_days"} & set(values) and not home_node() and "test_days" in (self.stored(path).get("round") or {}):
-            was = one_test_days(self.stored(path))      # was still with the patch round, moves now
-            values = {"round": was["round"], "test_days": was["test_days"], **values}
         for k, v in values.items():
             if v is not None and type(v) is not type(DEFAULTS[k]):
                 raise Deny(f"{k}: verkeerd soort waarde", 400)
@@ -2458,30 +2463,26 @@ class Doer:
             if (want := values.get("backup_storage")) and (there := pve_sections(ETC_PVE / "storage.cfg")):
                 if want not in (ok := [x["_name"] for x in there if "backup" in x.get("content", "backup") and "disable" not in x]):
                     raise Deny(f"opslag {want} voor backups bestaat niet, kies uit: {', '.join(ok) or '-'}", 400)
-            was = {**ROUND, **(self.stored(path).get("round") or {})}["on"]
-            try:
-                old = path.read_text()
-            except FileNotFoundError:
-                old = T("# Instellingen van nightshift. Ook aan te passen in de webinterface.\n")
-            try:
-                now = one_test_days(toml(old))
-                if any(k in seen and settled(k, now.get(k)) not in (settled(k, seen[k]), settled(k, values[k])) for k in values):
+
+            def change(now):
+                if [k for k in values if k in seen and settled(k, now.get(k)) not in (settled(k, seen[k]), settled(k, values[k]))]:
                     raise Changed("deze instelling is ondertussen ergens anders veranderd, kijk nog eens en bewaar opnieuw", 409)
-                new = toml_edit(old, values)
-                if q.get("scope") != "node":    # also good for nodes without settings of their own
-                    load_config({path: new, config_files()[1]: ""})
-                load_config({path: new})        # has to be right as a whole, otherwise nothing is saved
+                return values
+
+            def allowed(before, after):         # once more, but now with what will really be there
+                if user != "root@pam" and touches_commands(after, before):
+                    raise Deny("een eigen opdracht voor of na een update kan alleen root@pam aanpassen", 403)
+            try:
+                before, after = settings_write(change, path, allowed)
             except ValueError as e:
                 raise Deny(f"{path}: {e}", 400) from None
             except Usage as e:
-                raise Deny(str(e), 400) from None
-            if user != "root@pam" and touches_commands(toml(new), toml(old)):      # once more, but now with what will really be there
-                raise Deny("een eigen opdracht voor of na een update kan alleen root@pam aanpassen", 403)
-            if path.exists():
-                write_atomic(path.with_name(path.name + ".vorige"), old)
-            write_atomic(path, new)
+                raise Deny(str(e), 409 if isinstance(e, NotNow) else 400) from None
+            if "machines" in values and q.get("scope") != "node":
+                with contextlib.suppress(OSError):
+                    door_known(after.get("machines") or {})
             if "round" in values:
-                round_changed(was)
+                round_changed(before.get("round") or {})
         note = ""
         if q.get("scope") != "node":        # a value of its own on this node takes precedence
             try:
@@ -2595,6 +2596,13 @@ class Doer:
             out, text = api_change(q, user, inv)
         return {**out, "audit": text}
 
+    def do_linkset(self, q, user, inv):
+        """Who may look along from outside, and start updates from there: only root itself decides that."""
+        if user != "root@pam":
+            raise Deny("het centraal overzicht regelen kan alleen root@pam")
+        out, text = link_change(q, user)
+        return {**out, **({"audit": text} if text else {})}
+
     def do_release(self, q, user, inv):
         """Lets restored machines take part in the planning again."""
         keys, here = q.get("keys"), {g["key"]: g for g in inv if g["kind"] != "host"}
@@ -2624,9 +2632,39 @@ class Doer:
         if q.get("do") not in ROUND_ACTS or not isinstance(q.get("date", ""), str):
             raise Deny("ongeldige keuze", 400)
         try:
-            return {"audit": round_act(q["do"], q.get("date"))}
+            return {"audit": round_act(q["do"], q.get("date"), user)}
         except Usage as e:
             raise Deny(str(e), 409) from None
+
+    def do_approve(self, q, user, inv):
+        """Only for the central overview. On the cluster itself it is a choice for the round, for who manages."""
+        if not is_link(user):
+            raise Deny("ongeldige keuze", 400)
+        return {"audit": round_approve(q.get("month"), q.get("test"), q.get("by"))}
+
+    def do_rehearsals(self, q, user, inv):
+        """Only for the central overview: trying on a copy before every round, on or off. Here it is a setting of the round, for who manages."""
+        if not is_link(user) or type(q.get("on")) is not bool:
+            raise Deny("ongeldige keuze", 400)
+        text = rehearsals_set(q["on"])
+        return {"text": text, "audit": text}
+
+    def do_rehearse(self, q, user, inv):
+        """Tries the updates of one machine on a copy, stops that, or chooses to go without."""
+        if q.get("do") == "stop":
+            return {"audit": self.own("rehearse", "--stop") and "proef op een kopie gestopt"}
+        g = next((g for g in inv if g["key"] == q.get("key") and g["kind"] in ("lxc", "vm")), None)
+        if not g or q.get("do") not in ("now", "go"):
+            raise Deny("ongeldige keuze", 400)
+        if q["do"] == "go":
+            try:
+                rehearse_go(g["key"], g["name"])
+            except Usage as e:
+                raise Deny(str(e), 409) from None
+            return {"audit": f"mag zonder proef worden bijgewerkt: {g['name']}"}
+        if name := rehearsal_busy():
+            raise Deny(f"er loopt al een proef op een kopie van {name}", 409)
+        return {"task": self.launch(["rehearse", g["key"]], user, f"proef op een kopie: {g['name']}"), "audit": f"proef op een kopie gestart: {g['name']}"}
 
     def do_checkmkset(self, q, user, inv):
         on = q.get("on") is True
@@ -2663,8 +2701,8 @@ class Doer:
 
     @staticmethod
     def free():
-        if (lock_held(inventory()[0]) or {}).get("node") == inventory()[0] or any(running(st) for st in Runs().all()[:5]):
-            raise Deny("er loopt nog een run, wacht die af of stop hem eerst", 409)
+        if why := busy_now():
+            raise Deny(why, 409)
 
     def place(self, text, version, user):
         try:
@@ -2716,6 +2754,8 @@ class Doer:
             inv = inventory()[1]
             if is_api(user):
                 api_check(user, op, q, inv)
+            if is_link(user):
+                link_check(op, q, inv)
             return {"code": 200, **getattr(self, f"do_{op}")(q, user, inv)}
         except Deny as e:
             return {"code": e.code, "error": str(e), **({"changed": True} if isinstance(e, Changed) else {})}
@@ -2796,7 +2836,7 @@ def ask_unix(path, q, timeout=60):
 
 def cmd_do(argv):
     doer = Doer()
-    serve_unix(DO_SOCK, doer.answer, {0} if os.geteuid() == 0 else None, size=UPLOAD_MAX, loops=(doer.queue_loop, doer.backup_loop, doer.follow_loop, doer.news.loop, newer_loop, attacked_loop))
+    serve_unix(DO_SOCK, doer.answer, {0} if os.geteuid() == 0 else None, size=UPLOAD_MAX, loops=(doer.queue_loop, doer.backup_loop, doer.follow_loop, doer.news.loop, Link().loop, newer_loop, attacked_loop))
 
 
 def cmd_gate(argv):
@@ -3416,6 +3456,8 @@ def cmd_install(argv):
     if a.time and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", a.time):
         raise Usage("geef de tijd als 06:00")
     load_config()       # first know whether the settings are valid, only then change something
+    if not well_placed(Path(os.path.realpath(__file__))) and PLACE.exists() and (why := busy_now()):
+        raise Usage(why)
     if Takeover.found() and (lock_held(inventory()[0]) or {}).get("node") == inventory()[0]:
         raise Usage("er loopt nog een run, wacht die af. Daarna verhuist de installatie alles van pve-update naar nightshift")
     me = Path(os.path.realpath(__file__))
@@ -3674,7 +3716,13 @@ def cmd_uninstall(argv):
         raise Usage("er loopt nog een run, wacht die af of stop hem eerst: nightshift stop")
     if (d := read_roll()) and not d.get("end"):
         raise Usage("er worden nog hosts herstart, wacht dat af")
-    row = lambda name, text: print(Said(f"  {T(name):<18} {T(text)}"), flush=True)
+    if rehearsal_busy() or copy_lines():
+        raise Usage("er staat nog een kopie waarop updates worden geprobeerd. Kijk met: nightshift rehearse")
+    if door_lines():
+        raise Usage("er staat nog een weg naar buiten open voor een machine. Die gaat vanzelf dicht, probeer het over een paar minuten")
+    if Path(door_lease("host")).exists():       # a run that was killed left the way out of this node itself; it would end by itself
+        HostGate(members().local).down()
+    row, left = lambda name, text: print(Said(f"  {T(name):<18} {T(text)}"), flush=True), []
     had = (ETC / "systemd/system/nightshift-web.service").exists()
     quietly(cmd_web, ["off"])
     if had:
@@ -3682,7 +3730,7 @@ def cmd_uninstall(argv):
     row("webinterface", "weg" if had else "was er niet")
     had = read_plans() or odd_timers()
     quietly(cmd_timer, ["off"])
-    for f in round_units():
+    for f in (*round_units(), *(ETC / "systemd/system" / f"{NEW}-rehearse.{x}" for x in ("service", "timer"))):
         if f.exists():
             subprocess.run(["systemctl", "disable", "--quiet", "--now", f.name], stderr=subprocess.DEVNULL)
             f.unlink()
@@ -3692,11 +3740,21 @@ def cmd_uninstall(argv):
     CMK_OFF.unlink(missing_ok=True)
     PLAN_OFF.unlink(missing_ok=True)
     row("Checkmk", "weg" if had else "was er niet")
-    kept = [f for c in config_files() for f in (c, c.with_name(c.name + ".vorige")) if f.exists()] + [f for f in (MAIL_KEY, API_FILE, EXT_FILE) if f.exists()] + [LOGDIR] * LOGDIR.exists()
+    kept = [f for c in config_files() for f in (c, c.with_name(c.name + ".vorige")) if f.exists()] + [f for f in (MAIL_KEY, API_FILE, LINK_FILE, LINK_NODE, WAITING, EXT_FILE, DOORS) if f.exists()] + [LOGDIR] * LOGDIR.exists()
     if a.purge and (other := home_node()):          # that node still uses the settings of the cluster
         row("instellingen", f"van het cluster blijven staan, want node {other} gebruikt ze")
         kept = [f for f in kept if ETC_PVE not in f.parents]
+    elif a.purge and (others := {n: v for n, v in sorted(versions_there().items()) if v is not None}):
+        with_it = ", ".join(n for n, v in others.items() if v)
+        row("instellingen", f"van het cluster blijven staan, want Nightshift staat ook op {with_it}" if with_it
+            else f"van het cluster blijven staan, want niet te zien of Nightshift ook staat op {', '.join(others)}")
+        left = [f for f in kept if ETC_PVE in f.parents]
+        kept = [f for f in kept if f not in left]
     if a.purge:
+        if LINK_FILE in kept and (conf := link_conf()):
+            if conf["through"]:
+                row("updates", "worden niet meer via het centraal overzicht opgehaald")
+            row("overzicht", "weet dat dit cluster weg is" if link_leave(conf) else "gaf geen antwoord, haal dit cluster daar zelf ook weg")
         for f in kept:
             shutil.rmtree(f) if f.is_dir() else f.unlink()
             row("verwijderd", f)
@@ -3710,15 +3768,17 @@ def cmd_uninstall(argv):
     had = PLACE.exists()
     PLACE.unlink(missing_ok=True)
     PREV.unlink(missing_ok=True)
+    if COPIES.is_dir():
+        shutil.rmtree(COPIES, ignore_errors=True)
     try:
         if home_node() is None:
             (ETC_PVE / "nightshift.node").unlink(missing_ok=True)
     except (OSError, Fail):
         pass
     row("script", "weg" if had else "was er niet")
-    if kept and not a.purge:
+    if keep := left if a.purge else kept:
         print("\nBewaard, verwijder ze zelf als je ze niet meer nodig hebt")
-        for f in kept:
+        for f in keep:
             print(f"  {f}")
     own = Path(AGENT).parent
     if a.purge and any((own / x).exists() for x in ("repo-backup", "host-backup")):

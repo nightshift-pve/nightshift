@@ -14,7 +14,7 @@ def oval(notes):
     X+=["</objects><states>",*("<linux-def:dpkginfo_state id='oval:com.ubuntu.noble:ste:%s'><linux-def:evr operation='less than'>%s</linux-def:evr></linux-def:dpkginfo_state>"%(n,v) for _,n,v,*_ in notes)]
     return "\n".join([*X,"</states><variables>",*("<constant_variable id='oval:com.ubuntu.noble:var:%s'>%s</constant_variable>"%(n,"".join(f"<value>{p}</value>" for p in P)) for _,n,_,P,_ in notes),"</variables></oval_definitions>"])
 HOT,COLD="CVE-2026-0001","CVE-2026-0002"
-LEAKS={"count":2,"vulnerabilities":[{"cveID":HOT},{"cveID":"CVE-2026-0003"}]}
+LEAKS={"count":2,"vulnerabilities":[{"cveID":HOT,"dateAdded":"2026-11-17"},{"cveID":"CVE-2026-0003"}]}
 TRIXIE=debsec([("nginx",HOT,"S  F","1.29.1-1","1.22.1-9+deb12u3 1.26.3-3+deb13u1 1.26.3-3+deb13u2"),("curl",COLD,"S  F","8.15.0-1","8.14.1-2+deb13u1"),
   ("sudo",HOT,"S   ","1.9.17-1","1.9.13-1+deb12u2"),("vim",HOT,"S ?F","undetermined","2:9.1.1230-2+deb13u1"),("git",HOT,"B  F","1:2.50-1","1:2.47.3-0+deb13u1"),("tar",HOT,"S  F","","0 1.35-3+deb13u1"),
   ("linux","CVE-2026-0003","S  F","7.0.1-1","5.10.300-1 6.1.200-1 6.12.90-1 6.12.94-1")])
@@ -36,18 +36,18 @@ s=Cl("lists"); s.out=""; s.rc=0; M=mod(s); K=M.deb_key
 order=["1.0~rc1-1","1.0~rc1-2","1.0-1~deb13u1","1.0-1","1.0-1+b1","1.0-1+deb13u1","1.0-1+deb13u2","1.0-1+deb13u10","1.0a-1","1.0+dfsg-1","1.0.1-1","1.2-1","1.10-1","1:0.5-1","2:0.1-1"]
 s.t("versions sort like dpkg",sorted(reversed(order),key=K)==order and K("1.0")==K("1.0-0") and K("1.0")==K("0:1.0") and K("1.01-1")==K("1.1-1") and K("6.12.9-1")<K("6.12.10-1"))
 D=M.debian_fixes(F["/deb/trixie"],{HOT,"CVE-2026-0003"},"trixie"); s.out=str(D)
-s.t("Debian: first version of this release with the fix",D.get("nginx")==["1.26.3-3+deb13u1"] and D.get("vim")==["2:9.1.1230-2+deb13u1"])
+s.t("Debian: first version of this release with the fix",D.get("nginx")=={"1.26.3-3+deb13u1":[HOT]} and D.get("vim")=={"2:9.1.1230-2+deb13u1":[HOT]})
 s.t("Debian: a leak nobody uses, no fix here, not by source, or never affected: left out",set(D)=={"nginx","vim","linux"})
 s.t("Debian: kernels per series",set(D["linux"])=={"5.10.300-1","6.1.200-1","6.12.90-1"})
 U=M.ubuntu_fixes(F["/oval/com.ubuntu.noble.usn.oval.xml.bz2"],{HOT,"CVE-2026-0003"},"noble"); s.out=str(U)
-s.t("Ubuntu: per package, and the first of two notices counts",U.get("nginx")==["1.24.0-2ubuntu7.4"]==U.get("nginx-common")); s.t("Ubuntu: a test may point to a list of packages with another number",U.get("apache2-bin")==["2.4.58-1ubuntu8.2"] and "wrong" not in U and "curl" not in U)
+s.t("Ubuntu: per package, and the first of two notices counts",U.get("nginx")=={"1.24.0-2ubuntu7.4":[HOT]}==U.get("nginx-common")); s.t("Ubuntu: a test may point to a list of packages with another number",list(U.get("apache2-bin"))==["2.4.58-1ubuntu8.2"] and "wrong" not in U and "curl" not in U)
 def broken(f,*a):
     try: f(*a); return False
     except (ValueError,M.xml.etree.ElementTree.ParseError,zlib.error): return True
 z,o=F["/deb/trixie"],F["/oval/com.ubuntu.noble.usn.oval.xml.bz2"]
 s.t("half a list, or another format: refused",broken(M.debian_fixes,z[:-20],{HOT},"trixie") and broken(M.ubuntu_fixes,o[:-20],{HOT},"noble") and broken(M.debian_fixes,zlib.compress(b"VERSION 2\n\n\n"),{HOT},"trixie") and broken(M.debian_fixes,b"<html>",{HOT},"trixie") and broken(M.ubuntu_fixes,bz2.compress(b"<a></a>"),{HOT},"noble"))
 M.FEED_OPEN=5000; s.t("unpacks no more than allowed",broken(M.debian_fixes,zlib.compress(b"VERSION 1\n"+b"x"*100000),{HOT},"trixie")); M.FEED_OPEN=400_000_000
-big="VERSION 1\n"+"".join(f"CVE-2020-{i},,{'text '*20}\n" for i in range(30000))+f"{HOT},,x\n\nnginx,30000,S  F,,1.26.3-3+deb13u1\n\nnginx,nginx\n"; s.t("a large list is read to the end",M.debian_fixes(zlib.compress(big.encode()),{HOT},"trixie")=={"nginx":["1.26.3-3+deb13u1"]})
+big="VERSION 1\n"+"".join(f"CVE-2020-{i},,{'text '*20}\n" for i in range(30000))+f"{HOT},,x\n\nnginx,30000,S  F,,1.26.3-3+deb13u1\n\nnginx,nginx\n"; s.t("a large list is read to the end",M.debian_fixes(zlib.compress(big.encode()),{HOT},"trixie")=={"nginx":{"1.26.3-3+deb13u1":[HOT]}})
 c=lambda src,a,b: M.closes(src,a,b,D.get(src,()))
 s.t("installed is vulnerable and waiting is not: mark",c("nginx","1.26.3-3","1.26.3-3+deb13u1") and c("nginx","1.26.3-3","1.26.3-3+deb13u2")); s.t("already closed, or not closed by this one: no mark",not c("nginx","1.26.3-3+deb13u1","1.26.3-3+deb13u2") and not c("nginx","1.26.3-1","1.26.3-3") and not c("nginx","1.29.1-1","1.29.2-1") and not c("curl","1","9"))
 s.t("kernel: only against its own series",c("linux","6.12.41-1","6.12.94-1") and not c("linux","6.12.90-1","6.12.94-1") and not c("linux","6.11.1-1","6.12.94-1") and c("linux","6.1.190-1","6.1.200-1"))
@@ -106,4 +106,29 @@ L=["debian:trixie","ubuntu:noble"]; z=[day(90000,L),day(3600,L),day(3600,L[:1]),
 shutil.rmtree(s.d+"/log/vrijgaven"); s.t("no Debian or Ubuntu seen: nobody is asked",day(90000,[])==0)
 # -- what gets updated does not change
 s=Cl("same"); s.g(101,"a",state={"up":["nginx","foo"],"inst":{"nginx":OLD},"src":{"nginx":V}}); s.pu("check","101"); M=mod(s); M.look_attacked(); time.sleep(1.1); s.pu("run","101"); s.t("after the update there is nothing left to mark",s.r(101)=="ok" and s.j["101"]["updated"]==2 and "AANGEVALLEN" not in s.out and M.machines(M.Runs().all())[2][3]["hot"]==0)
+# -- since when it waits, for a central overview
+s=Cl("since"); up=lambda *n: {"up":list(n),"sec":[x for x in n if x!="foo"],"inst":{x:OLD for x in n if x!="foo"},"src":{x:V if x=="nginx" else ["1.26.3-3",x,"1.26.3-3"] for x in n if x!="foo"}}; s.g(101,"a",state=up("nginx","foo")); s.pu("check","101"); M=mod(s); W=M.WAITING
+s.t("since: not linked: nothing is kept",not W.exists()); W.parent.mkdir(exist_ok=True); (W.parent/"nightshift-link.json").write_text("{}")
+time.sleep(1.1); s.pu("check","101"); a=M.wait_read("101"); s.out=str(a); s.t("since: already waiting in the oldest log: unknown, not guessed; and only security",a["wait"]=={"nginx":[None,"nginx"]})
+h=s.d+"/guests/101/state.json"; x=json.load(open(h)); y=up("nginx","foo","curl"); x.update(y); json.dump(x,open(h,"w")); time.sleep(1.1); t0=int(time.time()); s.pu("check","101"); c1=M.wait_read("101")["wait"]["curl"]; m0=M.wait_file("101").stat().st_mtime_ns
+time.sleep(1.1); s.pu("check","101"); s.t("since: the first check that saw it, and only written when it changes",t0<=c1[0]<=time.time() and M.wait_read("101")["wait"]["curl"]==c1 and M.wait_file("101").stat().st_mtime_ns==m0)
+M.look_attacked(); x=json.loads(M.ATTACKED.read_text()); x["lists"]["debian:trixie"]["fix"]["nginx"]={"1.1":[HOT]}; M.ATTACKED.write_text(json.dumps(x)); time.sleep(1.1); s.pu("run","101"); r=M.Runs().all()[0]["run"]; d=M.link_details(r); s.out=str(d); m=d["machines"][0]
+s.t("details: what was placed, since when, and the attacked flaw it closes",d["found"] and m["security"]==[["curl",c1[0],[]],["nginx",None,[HOT]]] and m["more"]==0 and m["result"]=="ok" and m["started"]<=m["ended"] and M.wait_read("101")["wait"]=={})
+s.t("details: the day of CISA is kept with the list",json.loads(M.ATTACKED.read_text())["lists"]["debian:trixie"]["since"]=={HOT:"2026-11-17"})
+fx=M.fixes_now; M.fixes_now=lambda: {"debian:trixie":{"nginx":["1.1"]}}; z=M.link_details(r)["machines"][0]["security"]; M.LINK_ROWS=1; q=M.link_details(r)["machines"][0]; M.LINK_ROWS=500; M.fixes_now=fx; pf=M.LOGDIR/r/"packs/101.json"; had=pf.read_text(); pf.write_text(json.dumps({**json.loads(had),"done":[[*x[:3],False] for x in json.loads(had)["done"]]})); y=M.link_details(r)["machines"][0]["security"]; pf.write_text(had); s.out=str(y); s.t("details: closes an attacked flaw, even if it is not marked as a security update",y==[["nginx",None,[HOT]]]); s.out=str((z,q)); s.t("details: a list from before the numbers: no flaw named; too many rows are counted",z[1]==["nginx",None,[]] and len(q["security"])==1 and q["more"]==1)
+# the memory on its own: name, old version, new version, security
+clock=[1e9]
+class Now:
+    def __getattr__(q,k): return getattr(time,k)
+    def time(q): return clock[0]
+M.time=Now(); P=lambda n,o="1",v="2",sec=True: [n,o,v,sec]
+def note(ready,done=(),at=10): clock[0]+=at; return M.wait_note("7",r,ready,list(done),{}),M.wait_read("7")
+note([]); z=[note([P("a"),P("b")])]; t1=int(clock[0]); z+=[note([P("a",v="3"),P("b")]),note(None),note([P("b")],[P("a",v="3")])]; s.out=str(z)
+s.t("since: a newer version in between or an unknown list changes nothing, and placed is gone",z[1][1]["wait"]=={"a":[t1,""],"b":[t1,""]}==z[2][1]["wait"] and z[3][0]=={"a":[t1,""]} and list(z[3][1]["wait"])==["b"])
+z=note([P("a",v="3")]); s.out=str(z); s.t("since: undone by a snapshot: it never stopped waiting, and what is no longer offered is gone",z[1]["wait"]=={"a":[t1,""]} and "a" not in z[1]["done"])
+z=note([],[P("a",v="3"),P("new")]); s.out=str(z); s.t("since: placed without ever being seen: unknown",z[0]=={"a":[t1,""],"new":[None,""]}); z=note([P("a","3","4")]); s.t("since: the next update of the same package counts from now",z[1]["wait"]["a"][0]==int(clock[0]))
+M.WAIT_MOST=3; z=note([P(str(i)) for i in range(5)]),note([P(str(i)) for i in range(5)]); s.out=str(z); s.t("since: limited, and what did not fit is unknown later",len(z[0][1]["wait"])==3 and list(z[1][1]["wait"].values())==[[int(clock[0])-10,""]]*3 and not z[0][1]["sure"])
+M.wait_file("7").write_text('{"wait":{"a":5,"b":[1]},"done":[],"sure":1}'); z=note([P("a")]); s.out=str(z); s.t("since: a damaged file: unknown",z[1]["wait"]=={"a":[None,""]}); M.time=time
+os.utime(M.wait_file("7"),(1,1)); os.utime(M.wait_file("101"),(1,1)); M.wait_tidy([{"key":"101"}]); s.t("since: a machine that is gone is cleaned up",[p.name for p in W.glob("*")]==["101.json"])
+shutil.rmtree(W); W.write_text(""); time.sleep(1.1); s.pu("check","101"); s.t("since: cannot be written: the run itself does not suffer",s.r(101)=="uptodate" and "niet onthouden sinds wanneer" in open(f"{s.d}/log/{M.Runs().all()[0]['run']}/101.log").read())
 print(sum(res),"passed",len(res)-sum(res),"failed"); shutil.rmtree(T,ignore_errors=True) if all(res) else print("kept:",T); sys.exit(res.count(False)>0)

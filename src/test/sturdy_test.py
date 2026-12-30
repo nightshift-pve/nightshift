@@ -221,7 +221,7 @@ def u_windows():
     XML='#< CLIXML\n<Objs Version="1.1.0.1" xmlns="http://schemas.microsoft.com/powershell/2004/04"><S S="Error">Access to the path is denied._x000D__x000A_</S><S S="Error">At line:5 char:1_x000D__x000A_</S><S S="Error">+ [IO.File]::WriteAllText($file, $text)_x000D__x000A_</S><S S="Error">    + FullyQualifiedErrorId : IOException_x000D__x000A_</S></Objs>'
     s.out=M.Result(1,"",PSE).error+" | "+M.Result(1,"",XML).error; s.t("an error of PowerShell says what is wrong, not its code",s.out=="File C:\\Program Files\\pve-update\\agent.ps1 cannot be loaded. The file is not digitally signed. | Access to the path is denied.")
     w=M.Worker.__new__(M.Worker); w.dir=M.LOGDIR; (M.LOGDIR/"301.log").write_text("".join(f"2026-12-29 03:00:00 [03:00:00] {x}\n" for x in("beschikbaar: Update A (KB5000001)","beschikbaar: Update B (KB5000002)","installeren: Update A (KB5000001)","installeren: Update B (KB5000002)","niet meer nodig: Update B (KB5000002)")))
-    s.out=str(w.win_packs(NS(t=NS(key="301")))); s.t("an update that turned out not to be needed is not in the list of changes",s.out=="([], [['Update A', '', 'KB5000001', False]])")
+    s.out=str(w.win_packs(NS(t=NS(key="301"),d={"key":"301"}))); s.t("an update that turned out not to be needed is not in the list of changes",s.out=="([], [['Update A', '', 'KB5000001', False]])")
 # ---------- what has to be right when a run is in trouble
 def u_rescue():
     global PU; C=cl
@@ -230,7 +230,7 @@ def u_rescue():
     def flag(s,i): os.makedirs(f"{s.d}/guests/{i}/var/run",exist_ok=True); open(f"{s.d}/guests/{i}/var/run/reboot-required","w").close()
     s=C("uitblijver"); s.g(101,"a",state={"up":["a","b"],"blijftuit":1}); flag(s,101); was=PU
     wrap(s,pct='if [ "$1" = start ] && grep -q \'"up": \\[\\]\' "$PVU_FAKE/guests/$2/state.json"; then echo "startup for container failed" >&2; exit 1; fi')
-    PU=patched(s,"if t.win else (600, 0)","if t.win else (8, 0)")
+    PU=patched(s,"if t.win else (self.gets(job), 0)","if t.win else (8, 0)")
     try: s.pu("run","101","--reboot","--auto-rollback")
     finally: PU=was
     s.t("does not start any more after the update: back, and on again",s.r(101)=="rolledback" and on(s,101)=="running")

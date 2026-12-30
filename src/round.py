@@ -112,13 +112,15 @@ def hhmm(t):
 # Update everything in one weekend each month, in waves: first (a few days earlier) the test group, then the regular
 # machines, then the important ones, the hosts last. If a wave goes wrong, the round stops until someone chooses.
 ROUND = {"on": False, "week": 3, "after": 0, "from": "22:00", "to": "12:00", "test_to": "06:00", "hosts": True,
-         "approve": False, "snapshot": False, "backup": False, "reboot": True, "auto_rollback": False, "extras": False, "apps": False, "mail": "end", "ahead": True}
+         "approve": False, "snapshot": False, "backup": False, "reboot": True, "auto_rollback": False, "extras": False, "apps": False, "mail": "end", "ahead": True,
+         "rehearse": False, "rehearse_from": "01:00", "rehearse_until": "06:00"}
 ROUND_TEXT = {"on": "patchronde aan", "week": "welk weekend: 1 tot en met 4, of 5 = het laatste", "after": "of het eerste weekend zoveel dagen na de updatedag van Microsoft, 0 = niet", "from": "begin, op zaterdag",
               "to": "op zondag, daarna begint er niets nieuws",
               "test_to": "tot zo laat mag de testgroep beginnen", "hosts": "ook de Proxmox-hosts, als laatste",
               "approve": "pas verder na de testgroep als iemand akkoord geeft", "snapshot": "eerst een snapshot", "backup": "eerst een nieuwe backup",
               "reboot": "herstarten als dat nodig is", "auto_rollback": "bij problemen terug naar de snapshot",
-              "extras": "ook Docker, Snap en Flatpak", "apps": "ook apps van community-scripts en andere", "mail": "bericht: end (na afloop) of waves (na elke golf)", "ahead": "de dag ervoor melden wat in de weg staat"}
+              "extras": "ook Docker, Snap en Flatpak", "apps": "ook apps van community-scripts en andere", "mail": "bericht: end (na afloop) of waves (na elke golf)", "ahead": "de dag ervoor melden wat in de weg staat",
+              "rehearse": "in de nachten ervoor eerst op een kopie proberen, zie rehearse.py", "rehearse_from": "die nachten vanaf", "rehearse_until": "en tot"}
 WAVES = {"test": "Testgroep", "normal": "Gewoon", "important": "Belangrijk", "hosts": "Proxmox-hosts"}
 ROUND_FILE, ROUND_BY = LOGDIR / "ronde.json", "patchronde"
 MAANDEN = "januari februari maart april mei juni juli augustus september oktober november december".split()
@@ -133,9 +135,11 @@ def round_check(d):
         raise Usage("[round]: week moet 1 tot en met 5 zijn")
     if not 0 <= r["after"] <= 21:
         raise Usage("[round]: after moet 0 tot en met 21 zijn")
-    for k in ("from", "to", "test_to"):
+    for k in ("from", "to", "test_to", "rehearse_from", "rehearse_until"):
         if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", r[k]):
             raise Usage(f"[round]: geef {k} als 22:00")
+    if r["rehearse_from"] == r["rehearse_until"]:
+        raise Usage("[round]: rehearse_from en rehearse_until zijn gelijk")
     if r["mail"] not in ("end", "waves"):
         raise Usage("[round]: mail moet end of waves zijn")
     return r
@@ -179,12 +183,27 @@ def round_state(change=None):
             st = json.loads(ROUND_FILE.read_text())
         except (OSError, ValueError):
             st = {}
-        st = {"month": "", "waves": {}, "held": "", "ok": False, "paused": False, "since": 0, "moved": {}, "skip": [], "early": 0,
+        st = {"month": "", "waves": {}, "held": "", "ok": False, "okay": None, "paused": False, "since": 0, "moved": {}, "skip": [], "early": 0, "copies": "",
               "finished": "", "told": "", "last": None, "ahead": [], **st}
+        if st["ok"] and st["okay"] and st["okay"]["seen"] not in (None, test_facts(st)):     # the approval was about another result, so somebody has to look again
+            st.update(ok=False, okay=None, told="")
         if change:
             change(st)
             write_atomic(ROUND_FILE, json.dumps(st, ensure_ascii=False))
     return st
+
+
+def test_facts(st):
+    """How the test group went, as far as it went: [state, went well, went wrong]."""
+    x = st["waves"].get("test", {})
+    return [x.get("state"), len(x.get("done", [])), len(x.get("bad", []))]
+
+
+def round_okay(s, by, via="cluster"):
+    """Somebody approves. Who did it first stays, as long as that counts. From a distance it is only about the result that was looked at;
+    here it counts for the whole round, so also when somebody here lets it go on after that."""
+    first = s["okay"] if s["ok"] else {"by": by, "at": int(time.time()), "via": via}
+    s.update(ok=True, okay=first and {**first, "seen": None if via == "cluster" else test_facts(s)})
 
 
 class Round:
@@ -229,6 +248,13 @@ class Round:
     def asks(self, st, t, now):
         """Does someone have to approve now? As soon as the test group is done, not only in the weekend itself."""
         return self.r["approve"] and not st["ok"] and (now >= t["begin"] or now >= t["test_end"] or st["waves"].get("test", {}).get("state") in ("ok", "bad", "late"))
+
+    def test(self, st, t, now):
+        """How the test group went, for whoever approves from a distance: {state, ok, failed}."""
+        state, good, bad = test_facts(st)
+        if state not in ("busy", "ok", "bad", "late"):      # it did not go, or there was nothing it could do
+            state = "none" if not self.members()["test"] else "late" if state or now >= min(t["test_end"], t["begin"]) else "wait"
+        return {"state": state, "ok": good, "failed": bad}
 
     # -- who
     def members(self):
@@ -277,6 +303,8 @@ class Round:
                 st, now = round_state(), time.time()
                 if not self.r["on"] or st["paused"]:
                     return 0
+                if self.r["rehearse"] and not st["copies"]:       # switched on in the file itself: only the first round with all its nights before it looks at the results
+                    round_sync(self.cfg)
                 busy = next(((w, x) for w, x in st["waves"].items() if x.get("state") == "busy"), None)
                 if busy:        # the node restarted in between: first find out how it ended, even if the window is over
                     self.judge(*busy, None)
@@ -287,7 +315,7 @@ class Round:
                 if t["month"] != st["month"]:
                     if st["month"] and st["waves"] and st["finished"] != st["month"]:
                         self.finish(st["month"])        # the node was off when the round ended
-                    round_state(lambda s: s.update(month=t["month"], waves={}, held="", ok=False, early=0, told=""))
+                    round_state(lambda s: s.update(month=t["month"], waves={}, held="", ok=False, okay=None, early=0, told=""))
                     continue
                 who = self.members()
                 act = self.step(st, who, now)
@@ -433,7 +461,7 @@ def round_now(cfg):
     """(round, state, times, state of this month, status)"""
     rd, st, now = Round(cfg), round_state(), time.time()
     t = rd.current(st, now)
-    fresh = st if st["month"] == t["month"] else {**st, "waves": {}, "held": "", "ok": False}
+    fresh = st if st["month"] == t["month"] else {**st, "waves": {}, "held": "", "ok": False, "okay": None}
     busy = any(x.get("state") == "busy" for x in fresh["waves"].values())
     rest = paused(cfg)
     state = ("off" if not rd.r["on"] else "paused" if st["paused"] or rest and not rest[1] and not busy else "busy" if busy else "held" if fresh["held"]
@@ -477,12 +505,12 @@ def round_view(runs=None):
             if not (w == "test" and now < t["begin"]):
                 at = finish
         waves.append(item)
-    return {"set": rd.r, "state": state, "why": fresh["held"], "ok": fresh["ok"], "month": t["month"], "title": round_title(t),
+    return {"set": rd.r, "state": state, "why": fresh["held"], "ok": fresh["ok"], "okay": fresh["okay"] and {k: fresh["okay"][k] for k in ("by", "at", "via")}, "month": t["month"], "title": round_title(t),
             "begin": t["begin"], "end": t["end"], "test": t["test"], "test_end": t["test_end"], "moved": t["month"] in st["moved"],
             "waves": waves, "home": home, "last": st["last"], "rest": rest_view(cfg), "skipped": [m for m in st["skip"] if m >= time.strftime("%Y-%m")],
             "always": [k for k, on in (("snapshot", cfg["snapshot"]), ("backup", cfg["backup_first"]), ("auto_rollback", cfg["auto_rollback"]), ("extras", set(EXTRAS) <= set(cfg["extras"])), ("apps", APPS in cfg["extras"]),
                                        ("reboot", cfg["reboot"] == "if-needed")) if on],
-            "defaults": ROUND, "mail": bool(cfg["notify"]), "after": rd.times(month_after(t["month"]), st)["begin"]}
+            **({"rehearse": rehearsal_view(rd, rows, who)} if rd.r["rehearse"] else {}), "defaults": ROUND, "mail": bool(cfg["notify"]), "after": rd.times(month_after(t["month"]), st)["begin"]}
 
 
 def round_units():
@@ -495,6 +523,11 @@ def round_sync(cfg=None):
     svc, tim = round_units()
     cfg = cfg or load_config()
     r = {**ROUND, **cfg["round"]}
+    rehearse_sync(r)
+    first = round_state()["copies"]
+    if bool(first) != (r["on"] and r["rehearse"]):       # also when somebody switched it on through the API or in the file
+        first = "" if first else rehearsals_from(Round(cfg), time.time())
+        round_state(lambda s: s.update(copies=first))
     if not r["on"] or home_node():
         if tim.exists() or svc.exists():
             subprocess.run(["systemctl", "disable", "--quiet", "--now", tim.name], stderr=subprocess.DEVNULL)
@@ -521,7 +554,39 @@ def round_kick():
 ROUND_ACTS = ("ok", "go", "again", "test", "pause", "resume", "skip", "unskip", "move")
 
 
-def round_act(act, date=None):
+def round_approve(month, seen, by):
+    """Somebody who looked from a distance approves this result of the test group. It starts nothing: the round goes on at its own time."""
+    rd, now = Round(), time.time()
+    if not rd.r["on"]:
+        raise Usage("de patchronde staat uit, zet hem eerst aan")
+    if home_node():
+        raise Usage(f"de patchronde loopt vanaf node {home_node()}, doe het daar")
+
+    def change(s):
+        t = rd.current(s, now)
+        if month != t["month"]:
+            raise Usage("de patchronde is van een andere maand")
+        if s["month"] != month:
+            s.update(month=month, waves={}, held="", ok=False, okay=None, early=0, told="")
+        if not rd.asks(s, t, now):
+            raise Usage("de patchronde vraagt nu niet om akkoord")
+        if rd.test(s, t, now) != seen:
+            raise Usage("de uitslag van de testgroep is intussen anders, kijk eerst opnieuw")
+        round_okay(s, by, "business")
+    round_state(change)
+    round_kick()
+    return f"akkoord gegeven voor patchronde {MAANDEN[int(month[5:]) - 1]}"
+
+
+def okay_line(okay):
+    """Who approved, for on the screen."""
+    if not okay:
+        return ""
+    when = f"{day_name(okay['at'])} {hhmm(okay['at'])}"
+    return f"Akkoord via het centraal overzicht van {okay['by']}, {when}\n" if okay["via"] == "business" else f"Akkoord van {okay['by']}, {when}\n"
+
+
+def round_act(act, date=None, by="CLI"):
     """A choice by someone: approve, go ahead anyway, again, test group now, pause, resume, skip, another weekend."""
     rd, now = Round(), time.time()
     if not rd.r["on"]:
@@ -532,7 +597,7 @@ def round_act(act, date=None):
     t = rd.current(st, now)
     same = st["month"] == t["month"]
     busy = same and any(x.get("state") == "busy" for x in st["waves"].values())
-    new = dict(month=t["month"], waves={}, held="", ok=False, early=0, told="")
+    new = dict(month=t["month"], waves={}, held="", ok=False, okay=None, early=0, told="")
     said = f"patchronde {MAANDEN[int(t['month'][5:]) - 1]}"
     if busy and act in ("again", "test", "skip", "move"):
         raise Usage("er loopt nu een golf, wacht die af of stop hem eerst")
@@ -569,7 +634,7 @@ def round_act(act, date=None):
     elif act == "ok":
         def change(s):
             s.update({} if same else new)
-            s["ok"] = True
+            round_okay(s, by)
         done = f"akkoord gegeven voor {said}"
     elif act == "test":
         if now >= t["begin"] - 600:
@@ -592,7 +657,9 @@ def round_act(act, date=None):
                         s["early"] = now
                 elif act == "go" and x.get("state") == "bad" and x.get("left"):       # going on: also for whoever did not get a turn
                     x.update(state=None, only=x["left"])
-            s.update(held="", told="", ok=s["ok"] or act == "go")
+            s.update(held="", told="")
+            if act == "go":
+                round_okay(s, by)
         done = f"{said}: " + ("opnieuw proberen" if act == "again" else "toch doorgaan")
     round_state(change)
     if act not in ("pause", "skip", "move") or act == "move" and time.strftime("%Y-%m-%d") in (date, time.strftime("%Y-%m-%d", time.localtime(sat + 86400))):
@@ -602,27 +669,16 @@ def round_act(act, date=None):
 
 def round_set(values):
     """Writes settings of the round in the file of the cluster."""
-    path = config_files()[0]
-    try:
-        old = path.read_text()
-    except FileNotFoundError:
-        old = T("# Instellingen van nightshift. Ook aan te passen in de webinterface.\n")
-    data = one_test_days(toml(old))
-    now, days = data.get("round") or {}, values.pop("test_days", data.get("test_days"))
-    was = {**ROUND, **now}["on"]
-    new = toml_edit(old, {"round": {k: v for k, v in {**now, **values}.items() if v != ROUND[k] or k in now}, **({} if days is None else {"test_days": days})})
-    cfg = load_config({path: new})
-    if path.exists():
-        write_atomic(path.with_name(path.name + ".vorige"), old)
-    write_atomic(path, new)
-    round_changed(was, cfg)
+    days = {k: v for k, v in values.items() if k == "test_days"}
+    before, _ = settings_write(lambda now: {"round": {**(now.get("round") or {}), **{k: v for k, v in values.items() if k not in days}}, **days})
+    round_changed(before.get("round") or {})
 
 
 def round_changed(was, cfg=None):
-    """After a change: update the timer and remember since when the round is on."""
+    """After a change (was: the settings of the round before it): update the timer and remember since when the round is on."""
     cfg = cfg or load_config()
-    on = {**ROUND, **cfg["round"]}["on"]
-    if on and not was:
+    was, now = {**ROUND, **was}, {**ROUND, **cfg["round"]}
+    if now["on"] and not was["on"]:
         round_state(lambda s: s.update(since=time.time(), paused=False))
     round_sync(cfg)
 
@@ -637,12 +693,14 @@ def cmd_round(argv):
         p = parser("round")
         p.add_argument("--week", type=int)
         p.add_argument("--after", type=int)
-        for k in ("from", "to", "test-to", "mail"):
+        for k in ("from", "to", "test-to", "mail", "rehearse-from", "rehearse-until"):
             p.add_argument(f"--{k}", dest=k.replace("-", "_"))
         p.add_argument("--test-days", type=int)
-        for k in ("hosts", "approve", "snapshot", "backup", "reboot", "auto-rollback", "extras", "apps", "ahead"):
+        for k in ("hosts", "approve", "snapshot", "backup", "reboot", "auto-rollback", "extras", "apps", "ahead", "rehearse"):
             p.add_argument(f"--{k}", dest=k.replace("-", "_"), choices=("on", "off"))
         a = vars(p.parse_args(argv[1:]))
+        if a["rehearse"] == "on":
+            raise Usage("vanzelf proberen voor elke ronde hoort bij Nightshift Business en zet je daar aan. Met de hand kan altijd: nightshift rehearse ID")
         if home_node():
             raise Usage(f"node {home_node()} houdt dit cluster bij, stel de patchronde daar in")
         values = {k: v == "on" if isinstance(ROUND.get(k), bool) else v for k, v in a.items() if v is not None}
@@ -667,7 +725,7 @@ def cmd_round(argv):
     say = {"paused": "gepauzeerd", "busy": "bezig", "held": f"staat stil: {v['why']}", "approve": "wacht op akkoord", "wait": "gepland"}[v["state"]]
     if now := paused(load_config()):
         print(rest_line(now), end="\n\n")
-    print(f"{paint(T(v['title']), 'bold', on)}, {day_name(v['begin'])} {hhmm(v['begin'])} tot {day_name(v['end'])} {hhmm(v['end'])}\nStand: {say}\n")
+    print(f"{paint(T(v['title']), 'bold', on)}, {day_name(v['begin'])} {hhmm(v['begin'])} tot {day_name(v['end'])} {hhmm(v['end'])}\nStand: {say}\n{okay_line(v['okay'])}")
     look = {"ok": ("✔", "green", "klaar"), "late": ("!", "yellow", "niet alles op tijd"), "bad": ("✘", "red", "ging mis"), "busy": ("▸", "blue", "bezig"),
             "none": ("–", "dim", "geen machines"), "wait": ("·", "dim", "gepland")}
     for w in v["waves"]:
@@ -680,6 +738,9 @@ def cmd_round(argv):
         elif w["begin"] and w["end"]:
             text += f", {hhmm(w['begin'])} tot {hhmm(w['end'])}"
         print(Said(f"  {paint(mark, col, on)} {T(w['name']):<15}{w['n']:>4}  {T(text)}"))
+    if v.get("rehearse"):
+        n = {k: sum(x["s"] in k for x in v["rehearse"]["rows"]) for k in (("good",), ("bad", "unknown"), ("wait",), ("never", "go"))}
+        print(Said(f"\n  {T('Op een kopie geprobeerd')}: " + ", ".join(f"{c} {T(t)}" for c, t in zip(n.values(), ("goed", "wacht op jou", "nog niet", "gaat zonder mee")) if c) + f"\n  {T('Alles daarover')}: nightshift rehearse"))
     if not next(w["n"] for w in v["waves"] if w["id"] == "test"):
         print("\nEr is nog geen testgroep. Zet in Proxmox de tag canary op een paar machines die kapot mogen.")
     if v["state"] == "held":

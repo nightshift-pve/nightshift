@@ -48,17 +48,10 @@ def rest_line(now):
 def rest_set(pause, until="", why=""):
     """Pauses the whole cluster now, or resumes. Returns what to write in the log."""
     load_config()           # a file that is not right is not ours to change
-    today, path = time.strftime("%Y-%m-%d"), config_files()[0]
-    try:
-        old = path.read_text()
-    except FileNotFoundError:
-        old = T("# Instellingen van nightshift. Ook aan te passen in de webinterface.\n")
+    today = time.strftime("%Y-%m-%d")
     with contextlib.suppress(OSError):
         if "pause" in toml(config_files()[1].read_text()):       # takes precedence here, so the button would do nothing
             raise Usage(f"deze node heeft een eigen rustperiode in {config_files()[1]}, haal die daar eerst weg")
-    have = [r for r in rests(toml(old).get("pause", "")) if not r[1] or r[1] >= day_after(today, -REST_KEEP)]
-    now = [r for r in have if r[0] <= today and (not r[1] or r[1] >= today)]
-    keep = [r for r in have if r not in now]
     if pause:
         why = re.sub(r"[\x00-\x1f\x7f\s;]+", " ", why).strip()[:200]
         if until:
@@ -68,16 +61,19 @@ def rest_set(pause, until="", why=""):
                 good = False
             if not good:
                 raise Usage("kies een datum vanaf vandaag, bijvoorbeeld 2027-01-02")
-        keep.append((min([today, *(r[0] for r in now)]), until, why))
-    elif not now:
-        raise Usage("het cluster is niet gepauzeerd")
-    else:           # what is over stays known for a while: a round that fell in it moves to the first weekend after it
-        keep += [(a, day_after(today, -1), why_) for a, _, why_ in now if a < today]
-    new = toml_edit(old, {"pause": rest_text(sorted(keep)[-REST_MOST:]) or None})
-    load_config({path: new})
-    if path.exists():
-        write_atomic(path.with_name(path.name + ".vorige"), old)
-    write_atomic(path, new)
+
+    def change(data):
+        have = [r for r in rests(data.get("pause", "")) if not r[1] or r[1] >= day_after(today, -REST_KEEP)]
+        now = [r for r in have if r[0] <= today and (not r[1] or r[1] >= today)]
+        keep = [r for r in have if r not in now]
+        if pause:
+            keep.append((min([today, *(r[0] for r in now)]), until, why))
+        elif not now:
+            raise Usage("het cluster is niet gepauzeerd")
+        else:           # what is over stays known for a while: a round that fell in it moves to the first weekend after it
+            keep += [(a, day_after(today, -1), why_) for a, _, why_ in now if a < today]
+        return {"pause": rest_text(sorted(keep)[-REST_MOST:]) or None}
+    settings_write(change)
     if not pause and not home_node() and Round().r["on"]:
         round_kick()
     return f"cluster gepauzeerd {rest_until(until)}" + (f": {why}" if why else "") if pause else "cluster hervat"

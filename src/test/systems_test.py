@@ -70,6 +70,18 @@ def own(r,*a,**prog):      # programs of its own in front, and no ss: a real Fre
     return subprocess.run(["dash",H+"/../agent.sh",*a],env=dict(os.environ,PVU_ROOT=r,PVU_PATH=b+":"+ECHT,PVU_SETTLE="0"),capture_output=True,text=True).stdout
 r=m("bsd","pols"); o=own(r,"pulse",sockstat="printf 'USER COMMAND PID FD PROTO LOCAL FOREIGN\\nroot nginx 1 5 tcp4 *:443 *:*\\nroot sshd 1 5 tcp4 *:22 *:*\\n'\n",netstat="echo 'tcp4 0 0 192.168.1.5.22 192.168.1.9.51515 ESTABLISHED'\n")
 t("freebsd: for a pair, the ports that listen",sorted(x for x in o.splitlines() if x.startswith("port="))==["port=22","port=443"],{"log":o})
+r=m("dnf","pols"+"d"); o=own(r,"pulse",ss="printf 'State R S Local\\nLISTEN 0 1 0.0.0.0:80 *:*\\n'\n",systemctl="""case "$*" in
+*state=failed*) echo 'nftables.service loaded failed failed Firewall'; echo 'nightshift-doors.service loaded failed failed x' ;;
+*state=running*) for x in nginx anacron colord mine app systemd-journald; do echo "$x.service loaded active running x"; done ;;
+*state=activating*) echo 'slow.service loaded activating auto-restart x' ;;
+*state=inactive*) for x in snapd never ill shut plain; do echo "$x.service loaded inactive dead x"; done ;;
+is-active*) case $* in *shut.socket) exit 3 ;; *) exit 0 ;; esac ;;
+"show -p Id -p Result"*) for x in "snapd 5 success snapd.socket" "never 0 success never.socket" "ill 5 exit-code ill.socket" "shut 5 success shut.socket" "plain 5 success plain.timer"; do set -- $x; printf 'Id=%s.service\nResult=%s\nExecMainExitTimestampMonotonic=%s\nTriggeredBy=other.path %s\n\n' "$1" "$3" "$2" "$4"; done ;;
+show*) case " $* " in *" -- nginx.service anacron.service "*" slow.service nftables.service "*) ;; *) exit 1 ;; esac
+printf 'Id=nginx.service\\nType=notify\\nNRestarts=0\\nUnitFileState=enabled\\n\\nType=simple\\nTriggeredBy=anacron.timer\\nId=anacron.service\\nUnitFileState=enabled\\n\\nId=colord.service\\nType=dbus\\nUnitFileState=static\\n\\nId=mine.service\\nUnitFileState=disabled\\n\\nId=app.service\\nNRestarts=7\\nUnitFileState=enabled\\nTriggeredBy=app.socket\\n\\nId=nftables.service\\nType=oneshot\\nUnitFileState=enabled\\n' ;;
+esac
+""")
+t("what runs, what is broken or still starting, and what is not meant to run all the time",sorted(o.split("\n")[:-1])==sorted(["port=80",*(f"unit={x}.service" for x in("nginx","anacron","colord","mine","app")),"failed=nftables.service","busy=slow.service","job=anacron.service","job=colord.service","hand=mine.service","rest=snapd.service","again=7 app.service","pulse=1"]) and not any(x.endswith(".pulse") for _,_,f in os.walk(r) for x in f),{"log":o})
 for n,(now,kind,new,want) in enumerate((("6.12.0-101.el9uek.x86_64","kernel-uek-core","6.12.0-101.el9uek.x86_64",False),("6.12.0-101.el9uek.x86_64","kernel-uek-core","6.12.0-102.el9uek.x86_64",True),("5.14.0-570.el9.aarch64+64k","kernel-64k-core","5.14.0-570.el9.aarch64",False))):
     r=m("dnf",f"soort{n}"); os.makedirs(r+"/lib/modules")
     o=own(r,"prereboot","role=vm",uname=f'case $1 in -r) echo {now} ;; -m) echo x86_64 ;; *) echo Linux ;; esac\n',rpm=f'case "$*" in *vmlinuz*) echo {kind}; exit 0 ;; *{kind}*) echo "100 {new}"; exit 0 ;; *kernel-core*) echo "200 5.14.0-600.el9.x86_64"; exit 0 ;; esac\nexec {H}/rpbin/dnf/rpm "$@"\n')

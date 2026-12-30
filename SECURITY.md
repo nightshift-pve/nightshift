@@ -25,6 +25,18 @@ $ openssl pkey -pubin -in release.pub -outform DER | sha256sum
 
 An administrator who is signed in as `root@pam` can still upload a file without a signature, such as one you built yourself.
 
+## Machines without internet
+
+With `gateway` on, a machine gets its updates through its own host. For as long as the update takes there is one way out, to the package sources of that machine: only the names it had at the first update after turning this on, only ports 80 and 443, and only public addresses, unless you name a source in your own network. What to know:
+
+- HTTPS stays closed, so only the name is looked at. A machine can put anything in what it sends to such a server.
+- During the update everybody inside the machine can use that way out, not only the package manager.
+- A VM has a temporary network card for that time, on a network of its own with nothing else on it.
+
+Turn it on only for a machine that may talk to its package sources.
+
+A cluster that reaches nothing but Nightshift Business can fetch its updates there (`nightshift connect --through on`, off by default). The gateway stays the same, only its way out is another: it gets a ticket for one update, never the token of the cluster. HTTPS stays closed to the other side, and packages and versions of Nightshift are checked here as always. While a host itself is updated, every program on that host can use its way out, to the names of that update. Everything about it is in [link.md](docs/link.md).
+
 ## Machines outside Proxmox
 
 `nightshift external setup NAME` makes an account `nightshift` there that comes in with the SSH key of your nodes. It may start one program as root, [`door.sh`](src/door.sh), and that only accepts looking, updating, repairing and restarting. No shell, no other commands, no tunnels, no removing of software. A new version of that program has to carry the signature of a release, so somebody who takes over a Proxmox node does not get root on those machines through Nightshift.

@@ -62,6 +62,10 @@ SETTINGS = {
     "look_for_new": "elke dag kijken naar een nieuwe versie",
     "look_for_attacked": "aangevallen lekken via CISA en Debian/Ubuntu",
     "round": "de maandelijkse patchronde",
+    "rehearse_age": "backup voor een proef op een kopie: hoe oud",
+    "rehearse_sources": "eigen bronnen daarvoor: apt.lan:3142",
+    "gateway": "updates via de host, per machine",
+    "gateway_sources": "eigen bronnen daarvoor: apt.lan:3142",
     "checkmk": "namen en grenzen voor Checkmk",
     "machines": "afwijkingen per machine",
 }
@@ -130,6 +134,10 @@ DEFAULTS = {
     "wait_users": True,           # do not restart while someone is working
     "wait_users_max": "2h",       # after that the restart is left for another time
     "round": {},                  # patch round, see ROUND
+    "rehearse_age": "7d",         # a rehearsal on a copy starts from the newest backup, no older than this. See rehearse.py
+    "rehearse_sources": [],       # sources in the own network that a copy may reach, as name:port. Every name that is not public has to be here
+    "gateway": False,             # per machine only: a machine without internet gets its updates through its host, see doors.py
+    "gateway_sources": [],        # sources in the own network those machines may reach, as name:port
     "checkmk": {},                # see CMK
     "machines": {},               # "120" = {"fix_packages": False, ...}, see OWN
 }

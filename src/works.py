@@ -102,7 +102,7 @@ class Works:
             return {}
         words = [base64.b64encode("\n".join(items).encode()).decode()] if t.win else items
         r = t.agent("works", *words, timeout=60 + 15 * len(items))
-        said = [x.strip()[2:12] for x in r.out.splitlines() if x.startswith("w=")]
+        said = [printable(x.strip()[2:12]) for x in r.out.splitlines() if x.startswith("w=")]
         if len(said) != len(items):
             self.log(job, f"de machine zegt niet wat er werkt: {r.error}")
             return {}
@@ -141,7 +141,7 @@ class Works:
     @staticmethod
     def works_limit(t):
         """How long something may take to come up. A firewall installs its second half while it starts."""
-        return 1200 if t.fw else 600 if t.win or t.ha else 300
+        return (1200 if t.fw else 600 if t.win or t.ha else 300) * t.pace
 
     def works_before(self, job):
         """What works now has to work afterwards too. What does not, is only reported: the update is not to blame for that."""

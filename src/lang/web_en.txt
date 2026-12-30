@@ -1301,6 +1301,60 @@ Aangevallen lekken aanwijzen|Point out flaws under attack
 vraagt elke dag bij CISA welke lekken aanvallers gebruiken, en bij Debian of Ubuntu welke versie ze dicht. Over je cluster gaat niets mee|asks CISA every day which flaws attackers use, and Debian or Ubuntu which version closes them. Nothing about your cluster goes along
 Moet werken na een update|Must work after an update
 Nu aangevallen|Attacked now
+Centraal overzicht|Central overview
+centraal overzicht|central overview
+Geen contact|No contact
+geen contact|no contact
+Dit cluster is losgekoppeld van het centraal overzicht.|This cluster was disconnected from the central overview.
+Het centraal overzicht krijgt nu niets van dit cluster.|The central overview gets nothing from this cluster right now.
+Meer clusters op één scherm|More clusters on one screen
+Bekijk meer clusters op één scherm.|See more clusters on one screen.
+Alleen meekijken|View only
+Ook bijwerken?|Also update?
+Daar is dit cluster losgekoppeld. Verbreek het hier ook.|This cluster was disconnected over there. Disconnect it here too.
+Loopt via node ${}, kijk daar.|Runs from node ${}, look there.
+Al een tijd niets gehoord.|Nothing heard for a while.
+Controleren, bijwerken, stoppen, de patchronde goedkeuren en eerst op een kopie proberen aan- of uitzetten. Nooit hosts, andere instellingen, terugzetten of uitzetten.|Checking, updating, stopping, approving the patch round and switching trying on a copy first on or off. Never hosts, other settings, restoring or powering off.
+Akkoord van|Approved by
+Ook controleren, bijwerken, stoppen, de patchronde goedkeuren en eerst op een kopie proberen aan- of uitzetten.|Checking, updating, stopping, approving the patch round and switching trying on a copy first on or off too.
+Er verandert niets op dit cluster.|Nothing changes on this cluster.
+Verbinding|Connection
+Gekoppeld met|Connected to
+Laatste contact|Last contact
+Andere node|Other node
+Nog niet|Not yet
+Verbreken|Disconnect
+Verbreken?|Disconnect?
+Verbroken|Disconnected
+Er gaat dan niets meer heen.|Nothing will be sent any more.
+Wat het mag|What it may do
+Alleen root@pam kan dit aanpassen.|Only root@pam can change this.
+Koppelen|Connect
+Koppelen?|Connect?
+Gekoppeld|Connected
+Koppelcode|Pairing code
+Niet gekoppeld|Not connected
+De koppelcode maak je daar. Hij werkt één keer.|You create the pairing code over there. It works once.
+Wat er heen gaat|What is sent
+Wel|Sent
+De stand van machines en hosts, de laatste runs en wat er gepland staat. Ook hoe de patchronde ervoor staat en of het cluster gepauzeerd is, met de reden. Per run ook welke beveiligingsupdates zijn geplaatst en sinds wanneer die wachtten. En de uitslag van het proberen op een kopie. Haal je updates daar op, dan ook welke machine welke bronnen nodig heeft.|The state of machines and hosts, the latest runs and what is scheduled. Also how the patch round is going and whether the cluster is paused, with the reason. Per run also which security updates were installed and since when they were waiting. And the results of trying on a copy. If you fetch updates there, also which machine needs which sources.
+Wachtwoorden, sleutels, accounts, instellingen en logboeken.|Passwords, keys, accounts, settings and logs.
+Dit cluster belt zelf|This cluster does the calling
+Er hoeft geen poort open.|No port has to be open.
+Naar ${}. ${}|To ${}. ${}
+Vandaar mag dit cluster ook worden bijgewerkt.|From there this cluster may be updated too.
+Vandaar is alleen meekijken mogelijk.|From there it is only possible to view.
+Mag nu ook bijwerken|May now update too
+Mag nu alleen meekijken|May now only view
+Wie daar mag bijwerken, kan het dan ook op dit cluster.|Whoever may update over there can then do so on this cluster too.
+Toestaan|Allow
+Opnieuw koppelen kan alleen met een nieuwe code.|Connecting again needs a new code.
+Daar is het niet aangekomen. Haal dit cluster daar zelf ook weg.|It did not get through. Remove this cluster over there yourself too.
+Ander adres|Another address
+Voor dezelfde server. Een naam hoeft niet, een IP-adres is genoeg.|For the same server. No name is needed, an IP address is enough.
+Adres gewijzigd|Address changed
+Wijzigen|Change
+Vul een adres in|Enter an address
 Het hele cluster pauzeren|Pause the whole cluster
 Er begint dan niets meer vanzelf: geen schema's, geen patchronde en geen herstart van hosts. Controles gaan door, en zelf bijwerken kan gewoon. Wat nu bezig is, wordt afgemaakt.|Nothing starts by itself any more: no schedules, no patch round and no restart of hosts. Checks go on, and you can still update yourself. What is busy now is finished.
 Zonder datum duurt het tot je zelf hervat.|Without a date it lasts until you resume.
@@ -1342,6 +1396,46 @@ het eerste weekend daarna, geteld vanaf de tweede dinsdag|the first weekend from
 Het cluster is hervat|The cluster is resumed
 Kies 1 tot en met 21 dagen|Choose 1 to 21 days
 Kies 1 tot en met 28 dagen|Choose 1 to 28 days
+Niet te beoordelen|Cannot be judged
+Nog niet geprobeerd|Not tried yet
+Kan niet op een kopie|Not possible on a copy
+Gaat zonder proef mee|Goes along untried
+Goed|Good
+geprobeerd|tried
+Er was niets bij te werken|There was nothing to update
+Zonder proef bijwerken|Update untried
+Eerst op een kopie|On a copy first
+Kopie|Copy
+staat er nog|is still there
+Nog niemand ingedeeld.|Nobody assigned yet.
+Eerst op een kopie proberen|Try on a copy first
+Dit is voor de volgende patchronde. Voor deze waren de nachten al bezig.|This is for the next patch round. For this one the nights had already begun.
+in de nachten ervoor, op een kopie uit de backup die nergens bij kan. Wat misgaat wacht op jouw keuze|in the nights before, on a copy from the backup that cannot reach anything. What goes wrong waits for your choice
+Proberen vanaf|Try from
+elke nacht tot alles is geprobeerd|every night until everything has been tried
+wat dan bezig is wordt afgemaakt|what is running then is finished
+Proberen tot|Try until
+Op een kopie|On a copy
+Laatste proef|Last trial
+De proef begint|The trial begins
+De proef stopt, de kopie wordt opgeruimd|The trial stops, the copy is cleaned up
+Zonder proef bijwerken?|Update untried?
+Deze machine gaat gewoon mee, ook al is de proef niet goed gegaan. De snapshot of backup van vlak ervoor blijft je vangnet.|This machine simply goes along, although the trial did not go well. The snapshot or backup from right before stays your safety net.
+Gaat mee zonder proef|Goes along untried
+Zonder internet|Without internet
+Updates via de host|Updates through the host
+Er is dan alleen tijdens het bijwerken een weg naar buiten, en alleen naar de pakketbronnen van deze machine. Docker en apps gaan zo niet mee.|Then there is a way out only while updating, and only to the package sources of this machine. Docker and apps do not go along this way.
 Ceph valt stil|Ceph stands still
 Toch herstarten|Restart anyway
 Er blijft geen host over.|No host is left.
+Updates daar ophalen|Fetch updates there
+Updates daar ophalen?|Fetch updates there?
+Voor je hosts en voor machines zonder internet.|For your hosts and for machines without internet.
+Staat daar nog niet aan voor dit cluster.|Not switched on there yet for this cluster.
+Nog niet bekend of dat daar kan.|Not known yet whether that is possible there.
+Voor een cluster dat verder nergens bij kan.|For a cluster that reaches nothing else.
+Kan niet via een proxy met een openbaar certificaat.|Not possible through a proxy with a public certificate.
+Updates worden daar opgehaald|Updates are fetched there
+Updates gaan niet meer via daar|Updates no longer go through there
+Zet het daar ook aan. Elke bron gaat pas open als daar iemand akkoord gaf. Tot dan slaat Nightshift de updates van je hosts over.|Switch it on there too. A source only opens after somebody agreed to it there. Until then Nightshift skips the updates of your hosts.
+Updates daar ophalen staat uit, dat zet je apart aan.|Fetching updates there is off, you switch that on separately.

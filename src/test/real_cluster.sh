@@ -120,7 +120,8 @@ start() { n 1 "(for i in \$(seq 40); do nightshift run $1 --plain >/root/halfway
 N list
 o=$(N check all --plain); echo "$o" | tail -n 25; has "$o" 'web01.*[0-9]+ updates?|web01.*up to date'; t "it finds and checks the machines" $?
 
-left() { n "$1" "pct exec $2 -- sh -c 'apt-get update -q >/dev/null; apt-get -s full-upgrade | grep -c ^Inst'"; }
+# how many updates wait; asked again when the count itself did not make it, for so small a container sometimes runs out of memory
+left() { local k o; for k in 1 2 3; do o=$(n "$1" "pct exec $2 -- sh -c 'apt-get update -q >/dev/null && apt-get -s full-upgrade >/run/left && grep -c ^Inst /run/left'"); [ -n "$o" ] && break; sleep 5; done; echo "$o"; }
 where() { n 1 'pvesh get /cluster/resources --type vm --output-format json' | python3 -c 'import json,sys; print(sorted((x["vmid"],x["node"],x["status"]) for x in json.load(sys.stdin)))'; }
 halfway() { # node, container: until its update is really installing packages
   n "$1" "pct exec $2 -- sh -c 'for i in \$(seq 150); do pgrep -f \"[d]pkg .*--(unpack|configure)\" >/dev/null && exit 0; sleep 1; done; exit 1'" && return 0

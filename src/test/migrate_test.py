@@ -73,6 +73,11 @@ def upload():
         v.begin(); v.uit(); subprocess.run([H+"/ibin/systemctl","start","pve-update-do.service","pve-update-gate.service","pve-update-web.service"],env=dict(v.eo,PVU_LOG=v.eo["PVU_LOG"])); time.sleep(1)
         # in reality the task inherits nothing; here it gets the folder of the new version
         nieuw=open(PU).read().replace('LOGDIR = Path(os.environ.get("PVU_LOG", "/var/log/nightshift"))','LOGDIR = Path(os.environ["PVU_LOG"]).with_name("nightshift")').replace('RUNDIR = Path(os.environ.get("PVU_RUN", "/run/nightshift"))','RUNDIR = Path(os.environ["PVU_RUN"]).with_name("nightshift")')
+        if len(json.dumps(nieuw))>1500000:        # more than 5.17.0 takes there. It was never published, and `nightshift install` always works: the old one just has to stay whole
+            old=open(v.b+"pve-update").read()
+            try: a=do(op="upload",user="root@pam",file=nieuw)
+            except (OSError,ValueError): a={"code":0}
+            time.sleep(1); s.t("too large for the old web interface: it stays as it was",a["code"]!=200 and open(v.b+"pve-update").read()==old and v.up()); return
         a=do(op="upload",user="root@pam",file=nieuw); s.out=str(a)
         for _ in range(300):
             if os.path.exists(v.b+"pve-update") and len(open(v.b+"pve-update").read())<200 and v.up(): break

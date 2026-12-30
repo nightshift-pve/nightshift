@@ -757,6 +757,8 @@ def roll_begin(names, vast="uit", terug=True, by="CLI", ceph=False):
     old = read_roll()
     if old and not old.get("end"):
         raise Usage("de hosts worden al herstart")
+    if name := rehearsal_busy():
+        raise Usage(f"er loopt een proef op een kopie van {name}, wacht die af of stop hem eerst: nightshift rehearse --stop")
     if by_itself(by) and paused(cl.cfg):
         raise Usage("het cluster is gepauzeerd, hervat dat eerst")
     odd = [n for n in names if n not in cl.nodes]

@@ -583,14 +583,19 @@ class Stay(urllib.request.HTTPRedirectHandler):
         raise Fail(f"{urllib.parse.urlsplit(req.full_url).hostname} verwijst door naar {urllib.parse.urlsplit(newurl).scheme}://{urllib.parse.urlsplit(newurl).hostname}, vul dat adres in")
 
 
-def opener(url, hop=Stay):
-    """With the proxy from Proxmox (Datacenter, Options), except for addresses in the own network."""
-    host, proxy = urllib.parse.urlsplit(url).hostname or "", center("http_proxy")
+def around(host):
+    """The proxy from Proxmox (Datacenter, Options), "" for an address in the own network, and None if none is set there."""
+    proxy = center("http_proxy")
     try:
         inside = not ipaddress.ip_address(host).is_global
     except ValueError:
         inside = "." not in host or host.endswith((".local", ".lan", ".internal", ".home.arpa"))
-    return urllib.request.build_opener(hop, urllib.request.HTTPSHandler(context=trust()), urllib.request.ProxyHandler({"http": proxy, "https": proxy} if proxy and not inside else None if not proxy else {}))
+    return None if not proxy else "" if inside else proxy
+
+
+def opener(url, hop=Stay):
+    proxy = getattr(OWN_WAY, "proxy", None) or around(urllib.parse.urlsplit(url).hostname or "")
+    return urllib.request.build_opener(hop, urllib.request.HTTPSHandler(context=trust()), urllib.request.ProxyHandler({"http": proxy, "https": proxy} if proxy else None if proxy is None else {}))
 
 
 def web_send(url, data, head):

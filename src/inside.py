@@ -28,7 +28,7 @@ class Inside:
                 out["remove"] = [x for x in out.get("remove", []) if not any(soft_away(soft_id(y), [soft_id(x)]) for y in level["ensure"])]
             if "remove" in level and "ensure" not in level:
                 out["ensure"] = [x for x in out.get("ensure", []) if not soft_away(soft_id(x), [soft_id(y) for y in level["remove"]])]
-        return out
+        return {**out, "extras": []} if out.get("gateway") else out       # through the host only what comes from the sources of the packages, see doors.py
 
     def software(self, job, need):
         """[(id, name, chosen by hand, system)] of what is on the machine now; also saves it for the overview."""
@@ -49,7 +49,7 @@ class Inside:
         # Libraries and parts of the system mean nothing to anyone
         dull = re.compile(r"^(lib|fonts-|python3?-|perl-|linux-|gcc-|cpp-)|-(dev|common|data|locales|doc|openrc)$")
         keep = sorted({(i, n, o) for i, n, o, s in out if o or not (s or dull.search(i))})
-        if t.kind == "host":        # those are not in the software list: nothing is removed there
+        if t.kind == "host" or t.copy:      # those are not in the software list: nothing is removed on a host, and a copy exists nowhere else
             return out
         with self.os_lock:
             known = {g.key for g in self.cluster.guests}        # machines that are gone no longer count
@@ -115,7 +115,7 @@ class Inside:
             self.works_before(job)
         for left in (2, 1, 0):
             try:
-                d = self.agent_follow(job, mode)
+                d = through_host(self, job, mode) if wants_door(self, job, mode) else self.agent_follow(job, mode)
                 break
             except Fail as e:        # Windows may restart once more, minutes after the first time: what ran there is gone then, and is simply done again
                 res = self.reboot(job, itself=True) if left and job.t.win and job.boot and not (job.gone or job.adrift) else False
@@ -149,7 +149,7 @@ class Inside:
             ready, done = ([[*(printable(y)[:120] for y in x[2:].split("|")[:3]), x.endswith("|1")]
                             for x in lines if x.startswith(k) and x.count("|") == 3] if k in lines else None for k in ("r=", "d="))
             rel = next((x[4:] for x in lines if re.fullmatch(r"rel=(debian|ubuntu):[a-z]{3,20}", x)), None)
-            if rel and ready:
+            if rel and (ready or done):
                 extra = {"rel": rel, "src": dict(x[2:].split("|") for x in lines if re.fullmatch(r"s=[a-z0-9][a-z0-9+.-]*\|[a-z0-9][a-z0-9+.-]*", x))}
                 release_seen(rel)
         f = self.packs_file(job)
@@ -166,13 +166,17 @@ class Inside:
                 x[1], x[3] = was[x[0]][1], x[3] or was[x[0]][3]
             was[x[0]] = x
         done = [x for x in was.values() if x[1] != x[2]]
+        try:
+            extra["sec"] = wait_note(t.key, self.dir.name, ready, done, extra.get("src") or {})
+        except (OSError, ValueError, LookupError, TypeError, AttributeError) as e:       # no quorum: only the report of a central overview misses it
+            self.log(job, f"niet onthouden sinds wanneer updates wachten: {e}")
         f.parent.mkdir(exist_ok=True, mode=0o700)
         write_atomic(f, json.dumps({"at": time.time(), "ready": ready, "done": done, **extra}, separators=(",", ":"), ensure_ascii=False))
 
     def win_packs(self, job):
         """Windows lists every update in the log, with the KB number in the title."""
         found, done = {}, {}
-        for line in (self.dir / f"{job.t.key}.log").read_text(errors="replace").splitlines():
+        for line in (self.dir / f"{job.d['key']}.log").read_text(errors="replace").splitlines():
             m = re.match(r"\S+ \S+ (?:\[[\d:]+\] )?(beschikbaar|installeren|mislukt \([^)]*\)|niet meer nodig): (.+)", line)
             if not m:
                 continue
@@ -243,7 +247,7 @@ class Inside:
                 f"off={','.join(v for k, v in OFFS.items() if not cfg.get(k, True))}",
                 *(f"{v}=1" for k, v in ONS.items() if cfg.get(k) and (k != "security_only" or t.kind != "host")
                   and (k != "remove_leftovers" or mode != "remove")),
-                *self.soft_args(job, mode, cfg)]
+                *([f"proxy={job.proxy}"] if job.proxy else []), *self.soft_args(job, mode, cfg)]
         if APPS in cfg["extras"] and not t.win and cfg["hold"]:
             args.append(f"appoff={','.join(cfg['hold'])}".replace("*", "%"))       # the restricted account lets no star through
         if mode == "apps":
@@ -277,16 +281,16 @@ class Inside:
             r = t.agent("poll", str(off))
             d, warns = self.parse(r.out)
             if unsure and r.rc == 0 and d.get("id") != mine:       # it is there, but nothing has started: this is still the result of an earlier job
-                if time.time() - begin < (300 if t.win else 30) * min(POLL, 1):      # Windows was already too busy to answer within two minutes
+                if time.time() - begin < (300 if t.win else 30) * t.pace * min(POLL, 1):      # Windows was already too busy to answer within two minutes
                     continue
                 raise Late(f"agent start niet: {first.error}")
             if r.rc != 0 or "log" not in d:
                 # Normal when the guest agent or the network is being updated right now
                 lost = lost or time.time()
                 self.follow(job)
-                if time.time() - lost > (1800 if t.win else 600):
+                if time.time() - lost > (quiet := (1800 if t.win else 600) * t.pace):
                     job.adrift = True
-                    raise Fail(f"{30 if t.win else 10} minuten geen contact, de update loopt mogelijk nog: {r.error}")
+                    raise Fail(f"{quiet // 60} minuten geen contact, de update loopt mogelijk nog: {r.error}")
                 continue
             lost = None
             chunk = base64.b64decode(d["log"])
@@ -311,7 +315,7 @@ class Inside:
                     d["msg"] += ". Heb je een WSUS-server, gebruik dan --windows-source wsus"
                 return d
             unsure = False
-            if d.get("state") in ("dead", "none") or (d.get("state") == "start" and time.time() - begin > (300 if t.win else 90)):
+            if d.get("state") in ("dead", "none") or (d.get("state") == "start" and time.time() - begin > (300 if t.win else 90) * t.pace):
                 raise Fail("te weinig geheugen, daardoor afgebroken: geef de machine wat meer en probeer het opnieuw" if d.get("oom")
                            else "de agent is onverwacht gestopt, zie het log")
 

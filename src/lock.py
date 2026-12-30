@@ -17,11 +17,12 @@ def born_here(pid):
 
 class ClusterLock:
     """One run at a time in the whole cluster (mkdir in /etc/pve is atomic across the cluster)."""
+    place, program = LOCK, OURS        # and how its process can be recognised
 
-    @staticmethod
-    def owner():
+    @classmethod
+    def owner(cls):
         try:
-            return json.loads((LOCK / "owner").read_text())
+            return json.loads((cls.place / "owner").read_text())
         except (OSError, ValueError):
             return None
 
@@ -30,7 +31,7 @@ class ClusterLock:
         own = cls.owner()
         if not own:
             try:
-                return {"node": "?", "run": "?"} if time.time() - LOCK.stat().st_mtime < 30 else None
+                return {"node": "?", "run": "?"} if time.time() - cls.place.stat().st_mtime < 30 else None
             except OSError:
                 return None
         node = cluster.nodes.get(own["node"])
@@ -40,7 +41,7 @@ class ClusterLock:
         r = node.run(["cat", *(f"/proc/{own['pid']}/{x}" for x in ("cmdline", "stat")), BOOT_ID]) if Path("/proc/self").exists() or not node.local \
             else node.run(["ps", "-o", "command=", "-p", str(own["pid"])])
         if r.rc == 0:
-            return own if re.search(OURS, r.out) and (not own.get("born") or born(r.out) in ("", own["born"])) else None
+            return own if re.search(cls.program, r.out) and (not own.get("born") or born(r.out) in ("", own["born"])) else None
         return own if r.rc in (124, 255) else None
 
     @classmethod
@@ -50,16 +51,13 @@ class ClusterLock:
         cleared = False
         for _ in range(3):
             try:
-                LOCK.mkdir()
+                cls.place.mkdir()
                 break
             except FileExistsError:
                 old = cls.owner()
                 own = cls.busy(cluster)
                 if own:
-                    node = cluster.nodes.get(own["node"])
-                    raise Busy(f"er loopt al een run ({own['run']}) op node {own['node']}; " + (
-                        "die node is offline. Lock vrijgeven kan met: nightshift stop --force" if node and not node.online
-                        else "kijk daar mee met: nightshift watch"))
+                    raise cls.taken(own, cluster.nodes.get(own["node"]))
                 if cls.owner() == old:      # otherwise another node was just quicker to clean up
                     cls.release()
                     cleared = True
@@ -75,8 +73,14 @@ class ClusterLock:
                 raise Busy("een andere node begon net iets eerder, probeer het zo nog eens")
 
     @staticmethod
-    def assign(cluster, pid, run):
-        (LOCK / "owner").write_text(json.dumps({"node": cluster.local.name, "pid": pid, "run": run, "born": born_here(pid)}))
+    def taken(own, node):
+        return Busy(f"er loopt al een run ({own['run']}) op node {own['node']}; " + (
+            "die node is offline. Lock vrijgeven kan met: nightshift stop --force" if node and not node.online
+            else "kijk daar mee met: nightshift watch"))
+
+    @classmethod
+    def assign(cls, cluster, pid, run, **more):
+        (cls.place / "owner").write_text(json.dumps({"node": cluster.local.name, "pid": pid, "run": run, "born": born_here(pid), **more}))
 
     @classmethod
     def release(cls, run=None):
@@ -85,8 +89,8 @@ class ClusterLock:
             return
         for _ in range(10):
             try:
-                (LOCK / "owner").unlink(missing_ok=True)
-                LOCK.rmdir()
+                (cls.place / "owner").unlink(missing_ok=True)
+                cls.place.rmdir()
                 return
             except FileNotFoundError:
                 return

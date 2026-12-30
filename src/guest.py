@@ -13,6 +13,10 @@ class GuestWork:
             raise Skip("cluster heeft geen quorum")
         if self.mode != "check" and by_itself(self.plan.get("by")) and (since := held().get(g.key)):
             raise Skip(f"teruggezet op {when(since)}, wacht tot je hem vrijgeeft")
+        if self.mode != "check" and (odd := self.cfg.get("odd", {}).get(g.key)):
+            raise Skip(f"onbekende instelling voor deze machine: {', '.join(odd)}")
+        if self.mode == "run" and (month := self.plan.get("round") or self.plan.get("late")) and rehearsal_counts(month, self.cfg):
+            rehearsal_gate(self, job)
         end = time.time() + duration(self.cfg["lock_wait"])
         # Looking only is fine during a backup
         while g.conf.get("lock") and not (self.mode == "check" and g.conf["lock"] == "backup"):
@@ -73,10 +77,12 @@ class GuestWork:
                 raise Skip(f"{info.get('pretty-name') or osid} kan hiermee niet naar een nieuwe hoofdversie, dat kan met Debian 11 en 12 en met Ubuntu 22.04")
             if osid == "mswindows":
                 g.win = True
+                no_door(self, g, "Windows")
                 self.recognise(g, "windows")
                 self.windows(job)
                 return
             if osid in ("haos", "hassos"):
+                no_door(self, g, "Home Assistant")
                 self.recognise(g, "linux")
                 g.ha = HomeAssistant(self, job)
                 g.ha.run()
@@ -108,6 +114,9 @@ class GuestWork:
         if d.get("family") not in FAMILIES:
             raise Skip(f"{d.get('pretty') or d.get('os') or 'dit systeem'} wordt nog niet ondersteund")
 
+        if d["family"] in ("firewall", "bsd"):
+            no_door(self, g, d.get("pretty") or "dit systeem")
+
         if self.mode == "upgrade":
             self.upgrade(job, d)
             return
@@ -123,6 +132,8 @@ class GuestWork:
             self.works_before(job)
             self.finish_check(job, self.agent_run(job, "check"))
             return
+        if self.mode == "run" and job.tested is not None:
+            only_tested(self, job)
         if self.mode == "run" and (self.wants_net(g) or self.wants_backup(g) or g.kind == "ext" and ext_old(*self.ext_backup(job))):
             # First see whether there is anything to do: saves a needless snapshot or backup
             c = self.agent_run(job, "check")
@@ -137,6 +148,8 @@ class GuestWork:
             with job.lock:
                 job.d["warnings"][:] = job.early
         snap = self.safety(job)
+        if self.mode == "run" and job.tested is not None:       # a backup can take hours, and by now more may be ready
+            only_tested(self, job)
         if self.cfg["auto_rollback"] and not snap:
             self.warn(job, "vanzelf terugdraaien kan hier niet, er is geen snapshot")
         self.undo_if_bad(job, snap, self.update(job))
@@ -258,9 +271,9 @@ class GuestWork:
 
     def firewall_done(self, job):
         """pfSense installs the second half while it starts: only good once it says itself that nothing is left."""
-        end = time.time() + (1200 if POLL >= 1 else 3)
+        end = time.time() + (1200 * job.t.pace if POLL >= 1 else 3)
         self.set(job, phase="nacontrole")
-        job.patience = 1500
+        job.patience = 1200 * job.t.pace + 300
         while True:
             try:
                 d = self.agent_run(job, "check")

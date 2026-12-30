@@ -3,10 +3,10 @@ class Reach:
 
     @staticmethod
     def wait_ready(g, limit):
-        end = time.time() + limit
+        end = time.time() + limit * g.pace
         while True:
             if g.kind == "vm" and not (g.ssh and g.os != "windows"):
-                r = g.node.run(["qm", "guest", "cmd", g.key, "ping"], timeout=15)
+                r = g.node.run(["qm", "guest", "cmd", g.key, "ping"], timeout=15 * g.pace)
             else:
                 r = g.exec(["sh", "-c", "exit 0"], timeout=15)
             if r.rc == 0:
@@ -66,7 +66,7 @@ class Reach:
             elif booted:
                 self.set(job, phase="weer uitzetten")
                 # Windows finishes updates while shutting down
-                wait = 3600 if g.win else 180
+                wait = (3600 if g.win else 180) * g.pace
                 job.patience = wait + 60
                 self.follow(job)
                 r = g.node.run([g.tool, "shutdown", g.key, "--timeout", str(wait)], timeout=wait + 60)

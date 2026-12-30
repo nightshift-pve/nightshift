@@ -35,9 +35,9 @@ def deb_key(version):
 
 
 def closes(src, old, new, fixes):
-    """Does going from old to new close one of these flaws? Kernels are counted per series: 6.1 has its own fix, next to that of 6.12."""
+    """The first versions with a fix that are in going from old to new. Kernels are counted per series: 6.1 has its own fix, next to that of 6.12."""
     series = lambda v: v.split(".")[:2]
-    return any(deb_key(old) < deb_key(f) <= deb_key(new) for f in fixes if src != "linux" or series(f) == series(old))
+    return [f for f in fixes if (src != "linux" or series(f) == series(old)) and deb_key(old) < deb_key(f) <= deb_key(new)]
 
 
 # -- the lists
@@ -83,16 +83,16 @@ class Unpacked(io.RawIOBase):
 
 
 def used_flaws():
-    """The numbers of the flaws attackers use, according to CISA."""
+    """{number of a flaw attackers use: the day CISA put it on the list}"""
     d = json.loads(feed(KEV))
-    out = {x["cveID"] for x in d["vulnerabilities"]}
+    out = {x["cveID"]: x["dateAdded"] if re.fullmatch(r"\d{4}-\d\d-\d\d", str(x.get("dateAdded"))) else "" for x in d["vulnerabilities"]}
     if not out or len(d["vulnerabilities"]) != d.get("count", len(d["vulnerabilities"])):
         raise ValueError("not complete")
     return out
 
 
 def debian_fixes(raw, used, release):
-    """{source package: [first version of this release with the fix]}. The list has three parts with an empty line in between: flaws, packages and names.
+    """{source package: {first version of this release with the fix: [flaws]}}. The list has three parts with an empty line in between: flaws, packages and names.
     A row is: package, number of the flaw, flags, version in unstable, all versions with the fix, of every release together."""
     own, flaws, out = re.compile(rf"[+~]deb{DEBIAN[release]}u\d"), [], {}
     lines = (x.decode("utf-8", "replace").rstrip("\n") for x in io.BufferedReader(Unpacked(raw, zlib.decompressobj())))
@@ -118,21 +118,22 @@ def debian_fixes(raw, used, release):
         else:
             first = [v for v in fixed if own.search(v)]
             first = [min([*first, *([unstable] if re.match(r"\d", unstable) else [])], key=deb_key)] if first else []
-        out.setdefault(name, set()).update(first)
+        for v in first:
+            out.setdefault(name, {}).setdefault(v, set()).add(flaws[int(i)])
     if not flaws or not sum(1 for _ in lines):       # to the end, because only there it shows that nothing is missing
         raise ValueError("not the format of Debian")
-    return {k: sorted(v) for k, v in out.items()}
+    return {k: {v: sorted(x[v]) for v in sorted(x)} for k, x in out.items()}
 
 
 def ubuntu_fixes(raw, used, release):       # the list is of one release already
-    """{package: [first version with the fix]}. The list has notices with their flaws and tests; a test points to a version and to a list of packages.
+    """{package: {first version with the fix: [flaws]}}. The list has notices with their flaws and tests; a test points to a version and to a list of packages.
     Kernels have another kind of test there and are left out."""
     tests, wants, rows, names, floor = {}, {}, [], {}, {}
     end = lambda s: (s or "").rpartition(":")[2]
     for _, x in xml.etree.ElementTree.iterparse(io.BufferedReader(Unpacked(raw, bz2.BZ2Decompressor()))):
         kind = x.tag.rpartition("}")[2]
         if kind == "definition":
-            hit = {y.get("ref_id") for y in x.iter() if y.tag.endswith("}reference")} & used
+            hit = {y.get("ref_id") for y in x.iter() if y.tag.endswith("}reference")} & set(used)
             for y in x.iter() if hit else ():
                 if y.tag.endswith("}criterion"):
                     wants.setdefault(end(y.get("test_ref")), set()).update(hit)
@@ -154,9 +155,9 @@ def ubuntu_fixes(raw, used, release):       # the list is of one release already
         for key in ((cve, n) for cve in hit for n in names.get(tests.get(o), ()) if floor.get(s)):
             first[key] = min(first.get(key, floor[s]), floor[s], key=deb_key)
     out = {}
-    for (_, n), v in first.items():
-        out.setdefault(n, set()).add(v)
-    return {k: sorted(v) for k, v in out.items()}
+    for (cve, n), v in first.items():
+        out.setdefault(n, {}).setdefault(v, set()).add(cve)
+    return {k: {v: sorted(x[v]) for v in sorted(x)} for k, x in out.items()}
 
 
 def look_attacked():
@@ -165,13 +166,17 @@ def look_attacked():
     was = read_json(ATTACKED, {}).get("lists")
     lists = {k: v for k, v in was.items() if k in L} if isinstance(was, dict) else {}
     odd = (Fail, OSError, http.client.HTTPException, ValueError, LookupError, TypeError, AttributeError, zlib.error, EOFError, xml.etree.ElementTree.ParseError)
-    with contextlib.suppress(*odd):
+    begun = not way_conf()
+    where = [KEV, *{FIXED[x.partition(":")[0]].format("x") for x in L}]
+    with contextlib.suppress(*odd), own_way(where, "lists"):
+        begun = True
         used = used_flaws()
         for rel in L:
             system, _, name = rel.partition(":")
             with contextlib.suppress(*odd):
-                lists[rel] = {"at": now, "fix": {"debian": debian_fixes, "ubuntu": ubuntu_fixes}[system](feed(FIXED[system].format(name)), used, name)}
-    write_atomic(ATTACKED, json.dumps({"at": now, "asked": L, "lists": lists}, separators=(",", ":")))
+                fix = {"debian": debian_fixes, "ubuntu": ubuntu_fixes}[system](feed(FIXED[system].format(name)), used, name)
+                lists[rel] = {"at": now, "fix": fix, "since": {c: used[c] for x in fix.values() for L in x.values() for c in L if used[c]}}
+    write_atomic(ATTACKED, json.dumps({"at": now if begun else now - 82800, "asked": L, "lists": lists}, separators=(",", ":")))
 
 
 def attacked_loop():
@@ -188,7 +193,7 @@ def attacked_loop():
 
 # -- the mark
 def fixes_now():
-    """{release: {package: [versions]}}, only from lists that are fresh enough."""
+    """{release: {package: {version: [flaws]}}}, or [versions] from before the flaws were kept. Only from lists that are fresh enough."""
     if not calm_config()["look_for_attacked"]:
         return {}
     d = read_json(ATTACKED, {}).get("lists")
@@ -196,6 +201,12 @@ def fixes_now():
         return {k: v["fix"] for k, v in d.items() if abs(time.time() - v["at"]) < ATTACK_OLD and v["fix"]}
     except (AttributeError, KeyError, TypeError):
         return {}
+
+
+def closed(rel, src, name, old, new, fixes):
+    """The numbers of the attacked flaws that this update closes, as far as the list has them."""
+    fix = (fixes.get(rel) or {}).get(src if (rel or "").startswith("debian:") else name)
+    return sorted({c for v in closes(src, old, new, fix) for c in fix[v]}) if src and old and new and isinstance(fix, dict) else []
 
 
 ATTACK_SEEN = {}

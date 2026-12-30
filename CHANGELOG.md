@@ -1,5 +1,22 @@
 # Changes
 
+## 5.43.0
+
+- `nightshift connect` links this cluster to a central overview of several clusters. Off until you connect it. The cluster calls out by itself, and only watching is allowed unless you choose otherwise
+- The central overview also shows how the patch round is going and whether the cluster is paused. If it may update, it can approve the round after the test group. If the result changes after that, the approval lapses and it asks again. The round shows who approved, also if that was done on the cluster itself
+- `nightshift rehearse ID` tries the updates of a machine on a copy first. Its newest backup is restored next to it, in a closed network, updated, restarted and compared with itself from before. By hand, one machine at a time, as often as you like. For containers with Debian, Ubuntu, Rocky and Alpine, and VMs with Debian and Ubuntu; for another system it says that it cannot do that yet. By itself in the nights before every patch round is part of Nightshift Business, and is switched on there
+- `nightshift gateway ID on` updates a machine without internet through its host. The way out is only open while updating, and only to the package sources of that machine
+- A cluster that reaches nothing but Nightshift Business can fetch its updates through it: the packages of the hosts, those of machines with `gateway`, the lists of attacked flaws and a new version of Nightshift. Off until you switch it on, on both sides (`nightshift connect --through on`), and only from names somebody agreed to over there
+- **Update every node before you use the three above.** A node with 5.42 or older that finds a setting it does not know starts nothing. So a new setting is now only saved when every node that has Nightshift knows it, and otherwise you hear which node is behind or does not answer
+- From this version on a node skips a setting in the shared file that it does not know, and says so, instead of stopping. A machine with a rule it does not know is left alone. A typing error, and anything wrong in the file of the node itself, still stops everything
+- What you switch off, or set to its default, now leaves the shared file. How to go back a version is in [recovery](docs/recovery.md#going-back-to-an-older-version)
+- Two people, or two nodes, changing settings at the same moment no longer lose each other's change. That goes for the link with the central overview too
+- `nightshift uninstall --purge` keeps the settings of the cluster while another node still has Nightshift, and says whether the central overview heard that this cluster is gone
+- A new version of Nightshift is not placed while hosts are being restarted, a machine is tried on a copy or a way out is open
+- If the project ever gets another name or owner at GitHub, Nightshift keeps finding its new versions there. Only within GitHub, and only what has our signature is placed
+- What a machine says about itself, such as the names of its services, goes to the log without control characters
+- Through the API you can no longer change where machines may fetch their packages (`gateway_sources`, `rehearse_sources`)
+
 ## 5.42.0
 
 - What happens if a host goes down: per host which machines move or stay behind and why, whether the quorum and Ceph survive, and what a sudden failure looks like, when nothing moves and only HA starts machines elsewhere. In the panel to restart hosts, with `nightshift hosts down` and in the API. It only looks

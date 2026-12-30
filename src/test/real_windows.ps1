@@ -31,6 +31,26 @@ $answers = @(Invoke-Agent works ([Convert]::ToBase64String([System.Text.Encoding
 "works: $answers"
 if ($answers -notmatch '^w=yes w=yes w=no w=yes w=no w= w=[23]\d\d$') { throw 'what must work is not seen right' }
 
+# One way out for the whole Windows, and back: exactly what was there, also what was not
+$places = 'SOFTWARE\Policies\Microsoft\Windows\CurrentVersion\Internet Settings', 'SOFTWARE\Microsoft\Windows\CurrentVersion\Internet Settings', 'SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization',
+          'SOFTWARE\Microsoft\Windows\CurrentVersion\Internet Settings\Connections', 'SOFTWARE\Wow6432Node\Microsoft\Windows\CurrentVersion\Internet Settings\Connections'
+function Get-Way {
+    foreach ($place in $places) {
+        $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($place)
+        if (-not $key) { "$place is not there"; continue }
+        foreach ($name in ($key.GetValueNames() | Sort-Object)) { "$place $name $($key.GetValueKind($name)) $(@($key.GetValue($name)) -join ',')" }
+        $key.Dispose()
+    }
+}
+$was = @(Get-Way)
+foreach ($round in 1, 2) { if ((Invoke-Agent way set "127.0.0.1:314$round") -ne 'way=1') { throw 'the way out is not set' } }     # twice: the first time counts
+$now = (@(Get-Way) -join "`n") + (netsh.exe winhttp show proxy | Out-String)
+if ($now -notmatch 'ProxyServer String 127\.0\.0\.1:3142' -or $now -notmatch 'ProxySettingsPerUser DWord 0' -or $now -notmatch 'DODownloadMode DWord 99' -or $now -notmatch ':\s+127\.0\.0\.1:3142') { throw "the way out is not set right: $now" }
+if ((Invoke-Agent way back) -ne 'way=1') { throw 'the way out does not go back' }
+$odd = Compare-Object $was @(Get-Way)
+if ($odd) { throw "not everything went back: $($odd | Out-String)" }
+'way out: set, and back exactly as it was'
+
 function Invoke-Round([string]$Mode, [int]$Minutes) {
     $began = Invoke-Agent start $Mode role=vm maxrem=20 autoremove=1 eula=0 source=microsoft
     Write-Information "start ${Mode}: $began" -InformationAction Continue
