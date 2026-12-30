@@ -81,7 +81,7 @@ def main(file, template):
     page = open(template).read()
     name = lambda x: NAMES.get(x, x.capitalize())
     slug = lambda x: name(x).lower().replace(" ", "-")
-    side = "".join(f"<b>{E(g)}</b>" + "".join(f'<a href="#{slug(x)}">{E(name(x))}</a>' for x in L) for g, L in PAGE)
+    side = "".join(f"<div><b>{E(g)}</b>" + "".join(f'<a href="#{slug(x)}">{E(name(x))}</a>' for x in L) + "</div>" for g, L in PAGE)
     text = "".join(f'<section id="{slug(x)}"><h2>{E(name(x))}</h2>' + (f'<p class="sub">{E(have[x][0][0].upper() + have[x][0][1:])}</p>' if have[x][0] else "") + body(have[x][1]) + "</section>"
                    for _, L in PAGE for x in L)
     head, foot = page[:page.index("<main")], page[page.index("</main>"):]
