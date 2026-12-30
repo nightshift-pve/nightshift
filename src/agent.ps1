@@ -9,6 +9,8 @@ if (-not [Environment]::Is64BitProcess -and [Environment]::Is64BitOperatingSyste
     exit $LASTEXITCODE
 }
 $ProgressPreference = 'SilentlyContinue'
+# Windows' own programs first: another one can put a folder in front of the PATH in which ordinary users may write
+$env:Path = "$env:SystemRoot\System32;$env:SystemRoot;$env:Path"
 
 # Program Files, not ProgramData: ordinary users cannot write there
 $BaseDir = Join-Path $env:ProgramFiles 'pve-update'
@@ -250,6 +252,11 @@ function Find-Updates {
     # No drivers (Type) and no optional updates or previews (BrowseOnly)
     $found = $searcher.Search("IsInstalled=0 and IsHidden=0 and Type='Software' and BrowseOnly=0")
     if (@(2, 3) -notcontains [int]$found.ResultCode) { throw "zoeken eindigde met code $($found.ResultCode)" }
+    if ([int]$found.ResultCode -eq 3) {       # succeeded with errors: what is missing is not in the list
+        $code = 'code 3'
+        try { if ($found.Warnings.Count) { $code = '0x{0:X8}' -f $found.Warnings.Item(0).HResult } } catch { Write-Verbose 'geen uitleg' }
+        Add-Warning "zoeken naar updates ging maar half goed ($code), er kunnen er ontbreken"
+    }
     $script:Todo = New-Object System.Collections.ArrayList
     $script:Definitions = New-Object System.Collections.ArrayList
     for ($i = 0; $i -lt $found.Updates.Count; $i++) {
@@ -293,7 +300,9 @@ function Find-Updates {
             [void]$script:Todo.Add($update)
             if ($secure) { $script:SecurityCount++ }
         }
-        Write-Log "beschikbaar: $title"
+        $what = 'beschikbaar'
+        if ($secure) { $what = 'beschikbaar, beveiliging' }       # the title does not say so: 'Cumulative Update'
+        Write-Log "${what}: $title"
     }
 }
 function Test-InstallerBusy {
@@ -741,6 +750,8 @@ function Clear-Tried { if (Test-Path -LiteralPath (Get-TriedFile)) { Remove-Item
 function Test-TriedBefore([string]$What) {
     if (-not (Test-Path -LiteralPath (Get-TriedFile))) { return $false }
     $day, $old = (Read-SharedText (Get-TriedFile)) -split "`n", 2
+    # A day that is still to come: the clock was wrong then, and that would hold for years
+    if ([string]::CompareOrdinal($day, (Format-Time (Get-Date) 'yyyy-MM-dd')) -gt 0) { return $false }
     return $old -eq $What -and [string]::CompareOrdinal($day, (Format-Time (Get-Date).AddDays(-7) 'yyyy-MM-dd')) -gt 0
 }
 # Failed updates: repair what fits the error, try again, and so on until it works or everything has been done
@@ -1275,6 +1286,8 @@ function Start-Agent([string[]]$Rest) {
     $action = New-ScheduledTaskAction -Execute (Join-Path $PSHOME 'powershell.exe') -Argument $command
     $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -Priority 4 -ExecutionTimeLimit (New-TimeSpan -Hours 24)
     $principal = New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -LogonType ServiceAccount -RunLevel Highest
+    # Ordinary users may make tasks too. One of them with this name would stay theirs, and they could stop it halfway: so it goes first
+    Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
     [void](Register-ScheduledTask -TaskName $TaskName -Action $action -Settings $settings -Principal $principal -Force)
     Start-ScheduledTask -TaskName $TaskName
     Write-Raw 'started'

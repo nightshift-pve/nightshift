@@ -2250,3 +2250,12 @@ worden niet meer via het centraal overzicht opgehaald|are no longer fetched thro
 ontkoppeld van het centraal overzicht, updates worden daar niet meer opgehaald|disconnected from the central overview, updates are no longer fetched there
 ontkoppeld van het centraal overzicht, updates worden daar niet meer opgehaald, eerst op een kopie proberen uitgezet|disconnected from the central overview, updates are no longer fetched there, trying on a copy first switched off
 ontkoppeld van het centraal overzicht, updates worden daar niet meer opgehaald, let op: eerst op een kopie proberen staat nog aan bij de patchronde|disconnected from the central overview, updates are no longer fetched there, note: trying on a copy first is still on at the patch round
+het logboek van deze machine is te lang, de rest is niet bewaard|the log of this machine is too long, the rest was not kept
+het antwoord is veel te groot, daarom afgebroken|the answer is far too large, so it was cut off
+heeft een update die niet is geplaatst|has an update that was not installed
+hebben een update die niet is geplaatst|have an update that was not installed
+na de herstart niet te zien of de updates erop staan: {}|after the restart it cannot be seen whether the updates were kept: {}
+na {} keer bijwerken en herstarten staan er nog {} updates klaar|after updating and restarting {} times there are still {} updates ready
+Geplande run is halverwege gestopt|Scheduled run stopped halfway
+De run van {} brak af, bijvoorbeeld doordat deze host uitviel. {} van {} machines zijn niet afgemaakt.|The run of {} broke off, for instance because this host went down. {} of {} machines were not finished.
+Kijk deze na: {}|Check these: {}

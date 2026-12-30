@@ -2111,11 +2111,25 @@ class Doer:
             ClusterLock.release()
         self.dead = own if dead else None
 
+    @staticmethod
+    def cut_off():
+        """When a node goes down during a planned run, there is nobody left who sends the report. Said once, as soon as this node is back."""
+        for st in Runs().all()[:3]:
+            d = LOGDIR / st["run"]
+            quiet = time.time() - (d / "state.json").stat().st_mtime
+            if st["done"] or st.get("by") != "planning" or not 300 * min(1, POLL) < quiet < 2 * 86400 or (d / "gemeld").exists() or running(st):
+                continue
+            (d / "gemeld").touch()
+            busy = [j["name"] for j in st["jobs"] if j["start"] and not j["result"]]
+            open_ = sum(not j["result"] for j in st["jobs"])
+            notify(load_config()["notify"], None, f"De run van {when(st['start'])} brak af, bijvoorbeeld doordat deze host uitviel. {open_} van {len(st['jobs'])} machines zijn niet afgemaakt."
+                   + (f"\nKijk deze na: {', '.join(busy)}" if busy else ""), CUT_OFF)
+
     def follow_loop(self):
         follow, was = Follow(self), {}
         while True:
             time.sleep(60 * min(1, POLL))
-            for step in (self.unlock, follow.step):     # settings or Proxmox cannot be read now: again next minute
+            for step in (self.unlock, self.cut_off, follow.step):     # settings or Proxmox cannot be read now: again next minute
                 try:
                     step()
                     was.pop(step.__name__, None)

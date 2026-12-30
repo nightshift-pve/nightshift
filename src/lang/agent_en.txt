@@ -395,3 +395,5 @@ nieuwe hoofdversie, kijk de app even na: {} van {} naar {}|new major version, ha
 apt wil daarvoor iets verwijderen: {}|apt wants to remove something for that: {}
 te weinig ruimte op de schijf|not enough room on the disk
 te weinig geheugen|not enough memory
+beschikbaar, beveiliging: {}|available, security: {}
+zoeken naar updates ging maar half goed ({}), er kunnen er ontbreken|the search for updates only half succeeded ({}), some may be missing

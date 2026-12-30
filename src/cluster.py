@@ -33,6 +33,40 @@ class Result:
         return printable(last)[:300]
 
 
+OUT_MOST = 64_000_000       # bytes
+
+
+def answer(argv, data, err, timeout, env):
+    """Runs a command and gives its code and output, like subprocess.run. At the other end may be a guest, and one that never stops talking must not
+    fill the memory or the disk of the host: then the code is None."""
+    p = subprocess.Popen(argv, stdin=subprocess.DEVNULL if data is None else subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, env=env)
+
+    def feed():
+        with contextlib.suppress(OSError, ValueError), p.stdin:
+            p.stdin.write(data.encode())
+    if data is not None:
+        threading.Thread(target=feed, daemon=True).start()
+    out, size, end, fd = [], 0, time.monotonic() + timeout, p.stdout.fileno()
+    look = select.poll()            # not select: with many machines at the same time a number can be above 1024
+    look.register(fd, select.POLLIN | select.POLLHUP)
+    try:
+        while (left := end - time.monotonic()) > 0:
+            if look.poll(min(left, 1) * 1000):
+                piece = os.read(fd, 1 << 16)
+                if not piece:
+                    return p.wait(max(.1, end - time.monotonic())), b"".join(out).decode(errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+                out.append(piece)
+                size += len(piece)
+            if size > OUT_MOST or os.fstat(err.fileno()).st_size > OUT_MOST:
+                return None, ""
+        raise subprocess.TimeoutExpired(argv, timeout)
+    finally:
+        if p.poll() is None:
+            p.kill()
+            p.wait()
+        p.stdout.close()
+
+
 class Node:
     def __init__(self, name, ip=None, local=False, online=True):
         self.name, self.ip, self.local, self.online = name, ip, local, online
@@ -73,10 +107,10 @@ class Node:
                     killer.cancel()
                     out, limit = "".join(out[-50:]), 2000
                 else:
-                    kw = {"input": data} if data is not None else {"stdin": subprocess.DEVNULL}
-                    p = subprocess.run(argv, stdout=subprocess.PIPE, stderr=err, timeout=timeout, env=env,
-                                       text=True, errors="replace", **kw)
-                    rc, out, limit = p.returncode, p.stdout, 100000
+                    rc, out = answer(argv, data, err, timeout, env)
+                    if rc is None:
+                        return Result(1, "", "het antwoord is veel te groot, daarom afgebroken")
+                    limit = 100000
                 err.seek(0)
                 return Result(rc, out, err.read(limit))
         except subprocess.TimeoutExpired:
@@ -120,6 +154,7 @@ def iso_choice(g, name, build):
     m = re.search(r"Windows (?:Server )?(20\d\d|1[01]|8(?:\.1)?)(?:.*?\b(R2)\b)?", name)
     year, r2 = (m[1], bool(m[2])) if m else ("", False)
     server, rank = "Server" in name, []
+    build = build if re.fullmatch(r"\d{4,6}", build, re.A) else ""       # the machine says this itself, and below it is part of a pattern
     for s in g.node.api(f"/nodes/{g.node.name}/storage", "--enabled", "1", "--content", "iso"):
         if not s.get("active") or "iso" not in s.get("content", "iso"):
             continue

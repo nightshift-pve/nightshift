@@ -236,7 +236,9 @@ def cmd_run(mode, argv, proof=False):
         with contextlib.suppress(subprocess.TimeoutExpired):
             w.wait(timeout=900)
     if by == "planning" and not (read_state(d) or {}).get("done"):
-        raise Fail(f"de run is halverwege gestopt, kijk in {d}/worker.log")
+        with contextlib.suppress(OSError):
+            (d / "gemeld").touch()          # so cut_off does not say it again
+        raise CutOff(f"de run is halverwege gestopt, kijk in {d}/worker.log")
     return rc
 
 

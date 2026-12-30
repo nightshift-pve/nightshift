@@ -177,13 +177,14 @@ class Inside:
         """Windows lists every update in the log, with the KB number in the title."""
         found, done = {}, {}
         for line in (self.dir / f"{job.d['key']}.log").read_text(errors="replace").splitlines():
-            m = re.match(r"\S+ \S+ (?:\[[\d:]+\] )?(beschikbaar|installeren|mislukt \([^)]*\)|niet meer nodig): (.+)", line)
+            m = re.match(r"\S+ \S+ (?:\[[\d:]+\] )?(beschikbaar(?:, beveiliging)?|installeren|mislukt \([^)]*\)|niet meer nodig): (.+)", line)
             if not m:
                 continue
-            title, kb, ver = m[2].strip(), re.search(r"KB\d{6,8}", m[2]), re.search(r"\(Version ([\d.]+)\)", m[2])
+            title = " ".join(m[2].split())[:400]        # a machine can write anything here: no endless line through the patterns below
+            kb, ver = re.search(r"KB\d{6,8}", title), re.search(r"\(Version ([\d.]+)\)", title)
             name = re.sub(r"\s*(- KB\d+\s*)?\(Version [\d.]+\)|\s*[(-]\s*KB\d+\)?", "", title).strip()
-            row = [printable(name)[:160], "", ver[1] if ver else kb[0] if kb else "", bool(re.search(r"(?i)security update|beveiligings", name))]
-            if m[1] == "beschikbaar":
+            row = [printable(name)[:160], "", ver[1] if ver else kb[0] if kb else "", m[1].endswith("beveiliging") or found.get(title, [False])[-1] or bool(re.search(r"(?i)security update|beveiligings", name))]
+            if m[1].startswith("beschikbaar"):
                 found[title] = row
             elif m[1] == "installeren":
                 done[title] = row
@@ -298,7 +299,11 @@ class Inside:
             if chunk or d.get("beat") != job.beat:
                 job.seen, job.beat = time.monotonic(), d.get("beat")
             if chunk:
-                self.log(job, chunk.decode(errors="replace"))
+                job.said += len(chunk)
+                if job.said <= LOG_MOST:
+                    self.log(job, chunk.decode(errors="replace"))
+                elif job.said - len(chunk) <= LOG_MOST:
+                    self.log(job, "het logboek van deze machine is te lang, de rest is niet bewaard")
             for w in warns:
                 self.warn(job, w)
             if "phase" in d:

@@ -354,12 +354,14 @@ class GuestWork:
             if restarted:
                 with job.lock:      # the restart solved this
                     job.d["warnings"] = [w for w in job.d["warnings"] if "moet eerst herstarten" not in w]
-            if self.mode not in ("run", "repair") or not restarted or res not in ("ok", "uptodate") or rounds >= 4:
+            if self.mode not in ("run", "repair") or not restarted or res not in ("ok", "uptodate"):
                 break
             # After a restart Windows often only then offers the next updates
             c = self.agent_run(job, "check")
             if c.get("health") == "bad":
                 res, msg = "unhealthy", c["msg"]
+            if c.get("result") == "failed":     # the restart went well, but whether Windows kept the updates is not known now
+                self.warn(job, f"na de herstart niet te zien of de updates erop staan: {c.get('msg')}")
             if c.get("result") != "ok" or not int(c.get("inst", 0)):
                 break
             undone = job.placed & set(c.get("todoids", "").split())
@@ -367,6 +369,9 @@ class GuestWork:
                 res, msg = "unhealthy", "Windows draait een update bij de herstart weer terug"
                 self.warn(job, f"{len(undone)} update(s) door Windows teruggedraaid bij de herstart, zie Windows Update op de machine")
                 self.set(job, updated=max(0, job.d["updated"] - len(undone)))
+                break
+            if rounds >= 4:
+                self.warn(job, f"na {rounds} keer bijwerken en herstarten staan er nog {c['inst']} updates klaar")
                 break
             res = None
         if self.mode == "run" and res in ("ok", "uptodate"):

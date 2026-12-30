@@ -10,6 +10,9 @@ def series(t):
     return {f"{first[:m.start()]}#{m[2]}{dot}{domain}"}
 
 
+LOG_MOST, WARN_MOST = 8_000_000, 200        # bytes of log and warnings of one machine in one run. It decides itself what it sends, and this disk belongs to the host
+
+
 class Job:
     def __init__(self, target):
         self.t = target
@@ -39,6 +42,7 @@ class Job:
         self.proxy = ""             # the way out of a copy, see rehearse.py, or of a machine without internet, see doors.py
         self.by_host = False        # that last one was used
         self.way = None             # the way out through the central overview, see through.py
+        self.said = 0               # how many bytes of log the machine has sent
         self.tested = None          # {package: version} that went well on a copy: then only those
         self.d = {"key": target.key, "name": target.name, "node": target.node.name, "kind": target.kind,
                   "phase": "wacht", "pct": None, "result": None, "msg": "", "net": "", "btime": None, "backup": None, "warnings": [],
@@ -121,7 +125,7 @@ class Worker(Inside, SafetyNet, Works, Apps, Reach, Restart, GuestWork, Pairs):
 
     def warn(self, job, text):
         with job.lock:
-            if text in job.d["warnings"]:
+            if text in job.d["warnings"] or len(job.d["warnings"]) >= WARN_MOST:
                 return
             job.d["warnings"].append(text)
         self.log(job, f"LET OP: {text}")
@@ -438,7 +442,8 @@ class Worker(Inside, SafetyNet, Works, Apps, Reach, Restart, GuestWork, Pairs):
                 write_atomic(self.dir / "state.json", json.dumps(st))
             except OSError as e:        # the message still has to go out
                 self.log(None, f"status bewaren mislukt: {e}")
-        bad = str(st["stop"] or "").startswith("interne fout") or any(j["result"] in ("failed", "unhealthy", "rolledback") or self.mode != "check" and (stuck(j) or blind(j)) for j in st["jobs"])
+        late = str(st["stop"] or "").startswith("eindtijd") and any(j["result"] == "skipped" and j["msg"].startswith("run gestopt") for j in st["jobs"])
+        bad = late or str(st["stop"] or "").startswith("interne fout") or any(j["result"] in ("failed", "unhealthy", "rolledback") or self.mode != "check" and (stuck(j) or blind(j)) for j in st["jobs"])
         if not self.plan.get("round") and {"run": self.mode in ("run", "reboot", "remove", "upgrade"), "problems": bad, "all": True}[self.cfg.get("notify_when", "run")]:
             try:
                 notify(self.cfg["notify"], st)
@@ -451,6 +456,9 @@ def prune_logs(keep, current=None):
         with contextlib.suppress(OSError):      # another clean-up may be going on
             if d.is_dir() and d != current and time.time() - d.stat().st_mtime > keep:
                 shutil.rmtree(d, ignore_errors=True)
+
+
+CUT_OFF = "Geplande run is halverwege gestopt"
 
 
 def notify(dest, st, text=None, head="Geplande run is niet begonnen"):
