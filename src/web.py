@@ -2971,6 +2971,9 @@ class Web(http.server.BaseHTTPRequestHandler):
                 origin and origin != f"{self.server.scheme}://{host}"):
             self.refuse(421, "deze vraag komt van een andere site")
             return False
+        if any(len(self.headers.get_all(x, ())) > 1 for x in ("Host", "Origin", "Content-Length", "Transfer-Encoding", "Authorization")):
+            self.refuse(400, "onleesbare vraag")        # a proxy in front of this may have looked at the other one
+            return False
         return True
 
     def refuse(self, code, text, rest=0):

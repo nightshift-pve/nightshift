@@ -3,7 +3,9 @@ def duration(text, name=""):
     m = re.fullmatch(r"\s*(\d+)\s*([smhdw]?)\s*", str(text))
     if not m:
         raise Usage(f"{name and name + ': '}ongeldige tijdsduur '{text}', gebruik bijvoorbeeld 30m, 24h of 7d")
-    return int(m[1]) * {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}[m[2]]
+    if len(m[1]) > 9 or (sec := int(m[1]) * {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}[m[2]]) > 3650 * 86400:
+        raise Usage(f"{name and name + ': '}te lange tijdsduur '{text}', hoogstens 3650d")
+    return sec
 
 
 def when(ts):

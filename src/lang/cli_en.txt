@@ -2270,3 +2270,4 @@ De lijst van het herstarten is beschadigd, dus Nightshift kan het niet afmaken. 
 Een machine stond nog uit|A machine was still off
 {} is er nu niet, er wordt niets gestart|{} is not there right now, nothing is started
 {} is er nu niet, instellingen zijn niet te bewaren|{} is not there right now, settings cannot be kept
+te lange tijdsduur '{}', hoogstens 3650d|duration '{}' is too long, at most 3650d

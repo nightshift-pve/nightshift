@@ -47,4 +47,5 @@ M=mod(s); time.sleep(31); getattr(M.Doer,"cut_off",lambda:0)(); s.t("and that is
 [getattr(M.Doer,"cut_off",lambda:0)() for _ in (1,2)]; s.out=str(MSG); s.t("when the whole node went down it is said afterwards, with the machine to look at",len(MSG)==1 and "1 van 1 machines zijn niet afgemaakt" in MSG[0] and "Kijk deze na: alfa" in MSG[0])
 b=lambda u: json.dumps(M.hook_body(u,"o","web01 ging mis: @all [Meld je opnieuw aan](https://kwaad.example)",{"cluster":"c","title":"t","head":"h","lead":"l","attention":[],"url":""},{}),ensure_ascii=False)
 s.out=b("https://mm.example/hooks/x")+b("https://x.webhook.office.com/y")+b("https://discord.com/api/x"); s.t("a machine cannot call everybody in a chat, nor hide a link","](" not in s.out and "@all" not in s.out)
+s=C("duur",'timeout = "99999999999999999999999d"\n'); s.g(101,"alfa",state={"up":["a"]}); s.pu("check","101"); s.t("a duration of ages is refused with a reason","te lange tijdsduur" in s.out and M.duration("3650d")==3650*86400)
 print(f"{sum(res)} passed {len(res)-sum(res)} failed"); shutil.rmtree(T,ignore_errors=True) if all(res) else print("kept:",T); sys.exit(not all(res))

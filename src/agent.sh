@@ -816,7 +816,8 @@ restore_dpkg_status() {
     if dpkg-query --admindir="$W/adm" -W >/dev/null 2>&1; then
       cp -p "$s/status" "$D/dpkg-status.kapot.$stamp" 2>/dev/null
       changed
-      cat "$c" >"$s/status"
+      # next to it first: on a full disk half a file would be worse than a broken one
+      cp "$c" "$s/status.nightshift" && chmod 644 "$s/status.nightshift" && mv -f "$s/status.nightshift" "$s/status" || { rm -f "$s/status.nightshift"; return 1; }
       warn "dpkg-database was beschadigd en is hersteld uit $c"
       return 0
     fi
