@@ -6,7 +6,7 @@ HELP_EN = {
   reboot TARGET...         restart, only where needed
   repair TARGET...         fix broken packages, repos or Windows Update
   remove WHAT TARGET...    remove software
-  upgrade MACHINE...       Debian to the next major version
+  upgrade MACHINE...       Debian or Ubuntu to the next major version
   agent TARGET...          install and turn on the guest agent in VMs
   hosts                    restart Proxmox hosts one by one
   power on|off TARGET...   turn on (and check for updates), turn off, or restart
@@ -21,6 +21,7 @@ HELP_EN = {
   rollback ID              back to the snapshot
   cleanup                  remove old own snapshots and logs
   timer                    set up a run on fixed days
+  pause, resume            pause the whole cluster, and go on again
   round                    patch round: one weekend a month, in waves
   config                   active settings
   external                 machines outside Proxmox: backup and access
@@ -61,7 +62,7 @@ HELP_EN = {
   --backup-max-age TIME    how old that backup may be [default: 24h]
  What is included (first three: not with repair)
   --extras LIST            docker,snap,flatpak or all, and apps [default: none]
-                           and apps, see: nightshift help apps
+                           about apps: nightshift help apps
   --security-only          security updates only; hosts and --extras wait
   --remove LIST            remove this software [default: none]
   --windows-source SOURCE  where Windows updates come from:
@@ -71,11 +72,11 @@ HELP_EN = {
   --on LIST  --off LIST    switches for this time, see: nightshift config
   --reboot                 restart afterwards where needed, hosts never
  Progress
-  --parallel N             this many at once per node [default: 2, check 8]
+  --parallel N             this many at once per node [default: 2, check 8, upgrade 1]
   --max-failures N         stop after this many failures [default: 3 or 5%]
   --rest-now               run: do not wait for the test group (tag canary)
   --until HH:MM            nothing new starts after this
-  --preview                only show how long it takes and what restarts
+  --preview                run: only show how long it takes and what restarts
   --plain                  lines of text instead of the live screen
  Order
   --sort COLUMN            id, name, node, type, status, reboot, backup or
@@ -135,6 +136,9 @@ HELP_EN = {
   hosts restart            all hosts that need it
   hosts restart pve1 ...   these hosts, even when not needed
   hosts stop               finish the host in progress, then stop
+  hosts down [NODE...]     what happens if a host restarts or fails: which
+                           machines move or go off, and if quorum and Ceph stay
+  hosts ready [NODE...]    ready for Proxmox 9? Only looks (pve8to9 --full)
  Per host
   1  machines off          VMs without interruption, containers with a short
                            restart; what cannot move is turned off meanwhile
@@ -147,8 +151,10 @@ HELP_EN = {
  Options
   --skip-fixed             skip a host if something cannot move
   --leave                  do not move machines back afterwards
+  --ceph-stop              even if Ceph stops storage because of it
 """,
     "overig": """OPTIONS OF OTHER COMMANDS
+  software --all           also what nobody installed by hand
   list --not TARGET...     leave out guests
   list --sort COLUMN       also by os, reachable or tags
   report --full            all details and explanation of the last run
@@ -169,10 +175,16 @@ HELP_EN = {
   timer 06:00 run TARGET...  every day at 06:00, with all options of run
   timer 06:00 DAYS run TARGET...
                            only then: mon,thu or 1,15,last (of the month) or
-                           2-tue (second Tuesday) or last-sun
+                           2-tue (second Tuesday) or last-sun; 2-tue+3 is
+                           3 days after Microsoft's update day
   timer                    all schedules, also those from the web interface
   timer off                remove all schedules
   - if a run is already active, a schedule waits until it is done
+  pause [DATE]             nothing starts by itself any more, through that date
+                           or until resume: no schedules, patch round or
+                           restart of hosts. Checks go on, and so can you
+    --why TEXT             the reason, shown with it
+  resume                   go on again
 """,
     "ronde": """PATCH ROUND (update everything in one weekend each month)
   round                    what happens when, and how it stands now
@@ -187,6 +199,8 @@ HELP_EN = {
   - if something fails in the test group, the rest waits until you choose
  Options for on and set
   --week N                 1 to 4, or 5 = last weekend [default: 3]
+  --after N                or: the first weekend at least N days after
+                           Microsoft's update day (second Tuesday)
   --from HH:MM             start on Saturday [default: 22:00]
   --to HH:MM               nothing new after this [default: 12:00]
   --test-days N            test group this many days earlier [default: 2]
@@ -263,7 +277,7 @@ HELP_EN = {
   - pick them with: vps, ext:vps or external; they also belong to all and linux
  A backup first
   - Nightshift cannot make one there, so it only updates after you say there
-    is one: nightshift external confirm vps
+    is one: nightshift external confirm vps (--undo: not after all)
   - that counts for 7 days, change it with: external_backup = "14d", or "off"
   - or let your own backup script do this when it is done:
       touch /var/lib/nightshift-backup
@@ -279,6 +293,7 @@ HELP_EN = {
 """,
     "hoofdversie": """NEW MAJOR VERSION (upgrade MACHINE...)
   Debian 11 to 12, and 12 to 13
+  Ubuntu Server 22.04 to 24.04
   - only by hand, and you name every machine yourself
  How it goes
   1  first calculate whether it fits, without changing anything
@@ -286,12 +301,16 @@ HELP_EN = {
   3  update within the old version, then move the repos, then the upgrade
   4  restart and check: services, ports and network
   - if something goes wrong, the snapshot comes back automatically
-  - repos of others move along if they have the new version
+  - repos of others move along if they have the new version. If not, they stay
+    as they are on Debian and are turned off on Ubuntu; you read which ones
   - your own settings stay, the new defaults are put next to them
   - the snapshot stays: nightshift rollback ID
  What stops it
   held packages, a broken apt, too little room, or a Proxmox that cannot start
-  the new Debian in a container yet
+  the new version in a container yet
+  - on Ubuntu also: a desktop, RabbitMQ, or ufw next to iptables-persistent
+ Options
+  --not  --parallel  --max-failures  --until  --plain  --sort  --reverse
 """,
     "docker": """DOCKER (--extras docker)
   - check always shows which containers have a newer version
@@ -335,6 +354,18 @@ HELP_EN = {
   - each takes 15 minutes at most
   - if 'before' fails, the machine is not updated
   - 'after' always runs once 'before' had its turn
+ What must work (must_work), per machine
+    [machines.120]
+    must_work = ["https://10.0.0.5/login", "tcp:5432", "service:nginx"]
+  - a web address must return a code below 400, its own certificate is fine.
+    Asked from the host. If that cannot reach it, then in the machine itself,
+    just like an address with localhost. Redirects are not followed
+  - tcp:PORT listens on the machine itself, service:NAME runs
+  - if it no longer works after an update or restart, the machine needs
+    attention. With --auto-rollback it goes back to the snapshot
+  - it gets 5 minutes to come up, Windows 10
+  - what did not work beforehand either is only reported
+  - the address can appear in the report, so do not put a key in it
 """,
     "mail": """MAIL AND NOTIFICATIONS
   mail to ADDRESS[,ADDRESS]  who gets the report
@@ -380,6 +411,9 @@ HELP_EN = {
   - encrypted, with the certificate of Proxmox itself
   - only reachable from your own network (private addresses)
   - sign in with your Proxmox account, with 2FA if it is enabled there
+  - if Proxmox has a realm with OpenID (Entra, Authentik, Keycloak), it is
+    there as a button. At your provider, also allow the address of
+    Nightshift: https://node:8008
   - rights come from Proxmox, for people who have them on the entire cluster:
     Administrator manages, PVEVMAdmin operates, PVEAuditor views
   - or add someone to one of these groups in Proxmox:
@@ -431,10 +465,12 @@ CHECKMK (through piggyback)
   api remove NAME          revoke
   api test NAME            test message to the report address
   api docs                 all addresses; also at /api/v1/openapi.json
+  - for a dashboard: summary gives a few numbers (Home Assistant), metrics
+    gives them per machine (Prometheus). view is enough
   - creating keys and placing a new version is never possible via the API
   - a key may never do more than whoever created it or took it over
   - what a key does is in the log under its name
-  - in a rest period the API only checks
+  - while the cluster is paused, the API only checks
 """,
     "voorbeelden": """EXAMPLES
  Look first
@@ -488,4 +524,3 @@ CHECKMK (through piggyback)
   {log}
 """,
 }
-TOPICS_EN = {"round": "ronde"}

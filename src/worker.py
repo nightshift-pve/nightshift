@@ -18,6 +18,7 @@ class Job:
         self.idle = False           # waits until nobody is working there: does not hold a slot
         self.gone = False           # given up: the machine hangs, the result is already fixed
         self.fresh = False          # restarted in this run
+        self.boot = ""              # which start of the machine that was
         self.adrift = False         # an update may still be running in the guest
         self.medium = None          # CD drive that temporarily holds a Windows ISO: (name, what was in it)
         self.touched = False        # something has already changed: do not start all over again
@@ -29,9 +30,10 @@ class Job:
         self.beat = None            # CPU time of Windows Update: shows that it is still going, even without a log
         self.group = {t for t in target.tags if t.startswith("group-")} | series(target)
         self.extra_args = []
-        self.waited, self.ill = False, None       # one of a pair: let the other go first; was something wrong here already?
+        self.waited, self.behind, self.ill = False, None, None       # one of a pair: let the other go first; was something wrong here already?
         self.early = []             # said before it began: stays when the look beforehand is wiped
         self.saved = 0              # last backup of a machine outside Proxmox, according to the machine itself
+        self.works = None           # what must work and did before anything changed: {thing: where that was asked}
         self.d = {"key": target.key, "name": target.name, "node": target.node.name, "kind": target.kind,
                   "phase": "wacht", "pct": None, "result": None, "msg": "", "net": "", "btime": None, "backup": None, "warnings": [],
                   "updated": 0, "autoremoved": 0, "removed": [], "upremoved": [], "agents": [], "docker": None,
@@ -53,6 +55,9 @@ def clock_after(clock_, since):
 @@NET@@
 
 
+@@WORKS@@
+
+
 @@APPS@@
 
 
@@ -68,7 +73,7 @@ def clock_after(clock_, since):
 @@PAIRS@@
 
 
-class Worker(Inside, SafetyNet, Apps, Reach, Restart, GuestWork, Pairs):
+class Worker(Inside, SafetyNet, Works, Apps, Reach, Restart, GuestWork, Pairs):
     """Background process that carries out the run. The screen only reads state.json."""
 
     def __init__(self, rundir):
@@ -299,7 +304,7 @@ class Worker(Inside, SafetyNet, Apps, Reach, Restart, GuestWork, Pairs):
 
         def judge(job):
             bad = [j for j in self.jobs if j.d["result"] in ("failed", "unhealthy", "rolledback")]
-            if self.mode in ("run", "reboot", "remove", "upgrade") and job in bad:
+            if (self.mode in ("run", "reboot", "remove", "upgrade") or self.mode != "check" and self.cfg.get("max_exact")) and job in bad:
                 if canary:
                     self.stop_reason = self.stop_reason or f"canary {job.t.name} ging mis"
                 elif job.t.kind == "host":
@@ -312,8 +317,10 @@ class Worker(Inside, SafetyNet, Apps, Reach, Restart, GuestWork, Pairs):
             with self.cond:
                 if not job.gone:
                     active.remove(job)
-                    if again:       # at the back, unless the order matters
-                        waiting.insert(0 if parallel == 0 else len(waiting), job)
+                    if again:       # at the back, unless the order matters: then right after the other of the pair, or first again when it did not answer
+                        pair = next((i + 1 for i, j in enumerate(waiting) if j is job.behind), 0)
+                        waiting.insert(pair if parallel == 0 else len(waiting), job)
+                        job.behind = None
                     else:
                         judge(job)
                 self.cond.notify_all()
@@ -415,7 +422,7 @@ class Worker(Inside, SafetyNet, Apps, Reach, Restart, GuestWork, Pairs):
                 write_atomic(self.dir / "state.json", json.dumps(st))
             except OSError as e:        # the message still has to go out
                 self.log(None, f"status bewaren mislukt: {e}")
-        bad = str(st["stop"] or "").startswith("interne fout") or any(j["result"] in ("failed", "unhealthy", "rolledback") or self.mode != "check" and stuck(j) for j in st["jobs"])
+        bad = str(st["stop"] or "").startswith("interne fout") or any(j["result"] in ("failed", "unhealthy", "rolledback") or self.mode != "check" and (stuck(j) or blind(j)) for j in st["jobs"])
         if not self.plan.get("round") and {"run": self.mode in ("run", "reboot", "remove", "upgrade"), "problems": bad, "all": True}[self.cfg.get("notify_when", "run")]:
             try:
                 notify(self.cfg["notify"], st)

@@ -62,5 +62,17 @@ r=m("pf","pf4",basis="2.8.1"); d=go(r,"remove","drop=htop:htop"); t("pfsense: ne
 r=m("dnf","kernel",up=["htop"],wissel=1); d=go(r,"update"); t("dnf: an old kernel that makes way for a new one is no removal",d["result"]=="ok" and S(r)["up"]==[] and not W(d,"belangrijke pakketten"),d)
 r=m("bsd","basisdoof",up=["htop"],offline_basis=1); d=go(r,"check"); t("freebsd: says that it cannot see the system itself",d["result"]=="ok" and d["inst"]=="1" and W(d,"kan niet zien"),d)
 for k in("opn","pf"): r=m(k,"sec-"+k,up=["unbound"] if k=="opn" else [],basis="26.1.3" if k=="opn" else "2.8.1"); d=go(r,"update","sec=1"); t(f"{k}: security only: nothing happens, and it says so",S(r)["basis"] and "reboot" not in d and d["result"] in("uptodate","ok") and W(d,"beveilig"),d)
+def own(r,*a,**prog):      # programs of its own in front, and no ss: a real FreeBSD has none
+    k=H+"/rpbin/"+KIND[r.rsplit("/",1)[1]]; b=r+"/own"; os.makedirs(b)
+    for x in os.listdir(k):
+        if x!="ss" and x not in prog: os.symlink(k+"/"+x,b+"/"+x)
+    for x,z in prog.items(): open(b+"/"+x,"w").write("#!/bin/sh\n"+z); os.chmod(b+"/"+x,0o755)
+    return subprocess.run(["dash",H+"/../agent.sh",*a],env=dict(os.environ,PVU_ROOT=r,PVU_PATH=b+":"+ECHT,PVU_SETTLE="0"),capture_output=True,text=True).stdout
+r=m("bsd","pols"); o=own(r,"pulse",sockstat="printf 'USER COMMAND PID FD PROTO LOCAL FOREIGN\\nroot nginx 1 5 tcp4 *:443 *:*\\nroot sshd 1 5 tcp4 *:22 *:*\\n'\n",netstat="echo 'tcp4 0 0 192.168.1.5.22 192.168.1.9.51515 ESTABLISHED'\n")
+t("freebsd: for a pair, the ports that listen",sorted(x for x in o.splitlines() if x.startswith("port="))==["port=22","port=443"],{"log":o})
+for n,(now,kind,new,want) in enumerate((("6.12.0-101.el9uek.x86_64","kernel-uek-core","6.12.0-101.el9uek.x86_64",False),("6.12.0-101.el9uek.x86_64","kernel-uek-core","6.12.0-102.el9uek.x86_64",True),("5.14.0-570.el9.aarch64+64k","kernel-64k-core","5.14.0-570.el9.aarch64",False))):
+    r=m("dnf",f"soort{n}"); os.makedirs(r+"/lib/modules")
+    o=own(r,"prereboot","role=vm",uname=f'case $1 in -r) echo {now} ;; -m) echo x86_64 ;; *) echo Linux ;; esac\n',rpm=f'case "$*" in *vmlinuz*) echo {kind}; exit 0 ;; *{kind}*) echo "100 {new}"; exit 0 ;; *kernel-core*) echo "200 5.14.0-600.el9.x86_64"; exit 0 ;; esac\nexec {H}/rpbin/dnf/rpm "$@"\n')
+    t(f"dnf: runs {now}, newest of its own kind is {new}: restart {'needed' if want else 'not needed'}",("reboot=1" in o)==want and "ready=1" in o,{"log":o})
 shutil.rmtree(T,ignore_errors=True)
 print(f"{ok} passed {bad} failed"); sys.exit(bad>0)

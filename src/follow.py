@@ -62,7 +62,7 @@ class Follow:
     """The steps of the background service. Everything goes through ordinary runs, with the same lock and the same log."""
     def __init__(self, doer):
         self.doer, self.runs = doer, Runs()
-        self.off, self.last, self.ping, self.unit = {}, {}, {}, None
+        self.off, self.last, self.ping, self.unit, self.rest = {}, {}, {}, None, False
 
     def step(self):
         if home_node() or lock_held(cluster_node()) or self.unit and self.doer.state(self.unit)[0]:
@@ -76,6 +76,9 @@ class Follow:
             return
         self.stopped(rows, live)
         cfg = load_config()                     # last, so that what was just turned off really is off
+        was, self.rest = self.rest, bool(paused(cfg))
+        if was and not self.rest and Round(cfg).r["on"]:        # also when someone resumed on another node
+            round_kick()
         if self.ahead(cfg):
             return
         if cfg["follow_up"] and (todo := self.wanted(rows, live, cfg)):
@@ -250,12 +253,12 @@ def obstacles(rows, rd, free, late, now):
              "no": ("wordt nu overgeslagen", "worden nu overgeslagen", True, ""), "late": ("past niet in het venster", "passen niet in het venster", True, "Begin eerder, eindig later of zet Tegelijk bijwerken hoger."),
              "own": ("wacht op jouw backup", "wachten op jouw backup", True, "Buiten Proxmox werkt Nightshift pas bij als jij een recente backup bevestigt."),
              "backup": ("heeft geen recente backup", "hebben geen recente backup", False, "Ze worden wel bijgewerkt."), "held": ("wacht tot jij hem vrijgeeft", "wachten tot jij ze vrijgeeft", False, "Teruggezet, daarom slaat de planning ze over."),
-             "off": ("staat uit", "staan uit", False, "Wat uit staat wordt overgeslagen.")}
+             "off": ("staat nu uit", "staan uit", False, "Wat uit staat wordt overgeslagen.")}
     need = []
     for kind, (one, many, bad, more) in heads.items():
         if L := out.get(kind):
-            text = L[0][1] if len(L) == 1 and L[0][1] and kind not in ("off", "agent") else "; ".join(f"{n}: {x}" for n, x in L[:6]) if kind == "room" else more
-            need.append({"name": named([n for n, _ in L]), "head": one if len(L) == 1 else many, "bad": bad, "text": text[:400], "n": len(L)})
+            text = L[0][1] if len(L) == 1 and L[0][1] and kind not in ("off", "agent") else "; ".join(f"{n}: {T(x)}" for n, x in L[:6]) if kind == "room" else more
+            need.append({"name": named([n for n, _ in L]), "head": one if len(L) == 1 else many, "bad": bad, "text": text[:400], "n": len(L), "who": {n for n, _ in L}})
     return need
 
 
@@ -268,6 +271,7 @@ def ahead_mail(kind):
     rows = [r for r in machines(Runs().all())[2] if r["key"] in keys]
     late = {n for w in waves for n in (w["plan"] or {}).get("late", [])}
     need = obstacles(rows, rd, rooms(keys), late, now)
+    red = {n for bad, who in [(a["bad"], a.pop("who")) for a in need] if bad for n in who}      # what the text calls trouble is red in the picture too
     hard, t = [a for a in need if a["bad"]], rd.current(st, now)
     begin, going = t["test"] if kind == "test" else t["begin"], [w["plan"] for w in waves if w["plan"] and w["plan"]["n"]]
     n, ends = sum(p["n"] for p in going), max((p["end"] for p in going), default=0)
@@ -281,14 +285,14 @@ def ahead_mail(kind):
         lead = "De testgroep is klaar. Zonder akkoord begint de rest niet." if stuck_ == "akkoord" else f"{stuck_}. Er wordt niets meer bijgewerkt tot jij kiest: opnieuw of toch door."
     inv = inventory()[1]
     nodes = {g["name"]: [] for g in inv if g["kind"] == "host"}
-    look = {r["key"]: {"bad": "bad", "up": "ok", "ok": "same", "re": "same"}.get(r["s"], "skip") for r in rows}
+    look = {r["key"]: "bad" if r["name"] in red else {"bad": "bad", "up": "ok", "ok": "same", "re": "same"}.get(r["s"], "skip") for r in rows}
     for g in inv:
         if g["kind"] != "host":
             nodes.setdefault(g["node"], []).append(look.get(g["key"], "skip"))
     return {"cluster": cluster_name(), "title": round_title(t), "when": "de testgroep" if kind == "test" else f"weekend van {day_name(t['begin']).split(' ', 1)[1]}", "head": head, "lead": lead, "nodes": list(nodes.values()),
             "stats": [(n, "machine" if n == 1 else "machines", "gold"), (count_up, "update" if count_up == 1 else "updates", ""), (hosts, "wacht op herstart" if hosts == 1 else "wachten op herstart", ""),
                       (lost, "vraagt aandacht" if lost == 1 else "vragen aandacht", "bad") if hard else (0, "problemen", "ok")],
-            "steps": None, "why": "", "attention": need, "changes": [], "notes": [], "next": None, "url": web_url(), "bad": len(hard) + bool(stuck_), "held": ""}
+            "steps": None, "why": "", "attention": need, "changes": [], "notes": [], "next": None, "url": web_url(), "bad": len(hard) + bool(stuck_), "held": "", "lit": "Fel verlicht heeft updates, rood vraagt aandacht."}
 
 
 def cmd_ahead(argv):

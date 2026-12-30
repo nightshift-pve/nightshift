@@ -111,11 +111,22 @@ class Inside:
 
     def agent_run(self, job, mode):
         """Starts the agent and follows it to the end. Returns the final result."""
-        try:
-            d = self.agent_follow(job, mode)
-        finally:
-            if job.medium:
-                self.eject(job)
+        if mode not in ("check", "uplook") and job.works is None:      # right before the first real change
+            self.works_before(job)
+        for left in (2, 1, 0):
+            try:
+                d = self.agent_follow(job, mode)
+                break
+            except Fail as e:        # Windows may restart once more, minutes after the first time: what ran there is gone then, and is simply done again
+                res = self.reboot(job, itself=True) if left and job.t.win and job.boot and not (job.gone or job.adrift) else False
+                if res is False:
+                    job.adrift = job.adrift or isinstance(e, Late)      # it may still begin: then the machine stays on
+                    raise
+                if res:
+                    return {"result": "unhealthy", "health": "bad", "msg": "problemen na de herstart"}
+            finally:
+                if job.medium:
+                    self.eject(job)
         try:
             self.packs(job)
         except (Fail, Skip, OSError, ValueError) as e:      # only for the overview: the result itself stays as it is
@@ -127,7 +138,7 @@ class Inside:
 
     def packs(self, job):
         """Saves per machine what is ready and what has changed: [name, old version, new version, security]."""
-        t = job.t
+        t, extra = job.t, {}
         if t.win:
             ready, done = self.win_packs(job)
         else:
@@ -137,6 +148,10 @@ class Inside:
                 raise Fail(r.error or "onvolledig")
             ready, done = ([[*(printable(y)[:120] for y in x[2:].split("|")[:3]), x.endswith("|1")]
                             for x in lines if x.startswith(k) and x.count("|") == 3] if k in lines else None for k in ("r=", "d="))
+            rel = next((x[4:] for x in lines if re.fullmatch(r"rel=(debian|ubuntu):[a-z]{3,20}", x)), None)
+            if rel and ready:
+                extra = {"rel": rel, "src": dict(x[2:].split("|") for x in lines if re.fullmatch(r"s=[a-z0-9][a-z0-9+.-]*\|[a-z0-9][a-z0-9+.-]*", x))}
+                release_seen(rel)
         f = self.packs_file(job)
         try:        # after a restart updating sometimes continues: then the oldest old version counts
             old = json.loads(f.read_text())
@@ -145,19 +160,20 @@ class Inside:
             old, was = {}, {}
         if ready is None and done:      # the apps, after the packages: what was ready stays, without what has been done now
             ready = [x for x in old.get("ready") or [] if x[0] not in {y[0] for y in done}]
+            extra = {k: old[k] for k in ("rel", "src") if k in old}
         for x in done or []:
             if x[0] in was:
                 x[1], x[3] = was[x[0]][1], x[3] or was[x[0]][3]
             was[x[0]] = x
         done = [x for x in was.values() if x[1] != x[2]]
         f.parent.mkdir(exist_ok=True, mode=0o700)
-        write_atomic(f, json.dumps({"at": time.time(), "ready": ready, "done": done}, separators=(",", ":"), ensure_ascii=False))
+        write_atomic(f, json.dumps({"at": time.time(), "ready": ready, "done": done, **extra}, separators=(",", ":"), ensure_ascii=False))
 
     def win_packs(self, job):
         """Windows lists every update in the log, with the KB number in the title."""
         found, done = {}, {}
         for line in (self.dir / f"{job.t.key}.log").read_text(errors="replace").splitlines():
-            m = re.match(r"\S+ \S+ (?:\[[\d:]+\] )?(beschikbaar|installeren|mislukt \([^)]*\)): (.+)", line)
+            m = re.match(r"\S+ \S+ (?:\[[\d:]+\] )?(beschikbaar|installeren|mislukt \([^)]*\)|niet meer nodig): (.+)", line)
             if not m:
                 continue
             title, kb, ver = m[2].strip(), re.search(r"KB\d{6,8}", m[2]), re.search(r"\(Version ([\d.]+)\)", m[2])
@@ -169,6 +185,8 @@ class Inside:
                 done[title] = row
             else:
                 done.pop(title, None)
+                if m[1] == "niet meer nodig":
+                    found.pop(title, None)
         return [x for t, x in found.items() if t not in done], list(done.values())
 
     def eject(self, job):
@@ -227,7 +245,7 @@ class Inside:
                   and (k != "remove_leftovers" or mode != "remove")),
                 *self.soft_args(job, mode, cfg)]
         if APPS in cfg["extras"] and not t.win and cfg["hold"]:
-            args.append(f"appoff={','.join(cfg['hold'])}")
+            args.append(f"appoff={','.join(cfg['hold'])}".replace("*", "%"))       # the restricted account lets no star through
         if mode == "apps":
             args += job.extra_args
         if mode in ("update", "apps") and t.kind != "host" and not t.win and (cfg.get("before") or cfg.get("after")):
@@ -259,9 +277,9 @@ class Inside:
             r = t.agent("poll", str(off))
             d, warns = self.parse(r.out)
             if unsure and r.rc == 0 and d.get("id") != mine:       # it is there, but nothing has started: this is still the result of an earlier job
-                if time.time() - begin < 30 * min(POLL, 1):
+                if time.time() - begin < (300 if t.win else 30) * min(POLL, 1):      # Windows was already too busy to answer within two minutes
                     continue
-                raise Fail(f"agent start niet: {first.error}")
+                raise Late(f"agent start niet: {first.error}")
             if r.rc != 0 or "log" not in d:
                 # Normal when the guest agent or the network is being updated right now
                 lost = lost or time.time()

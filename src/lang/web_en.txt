@@ -25,6 +25,9 @@ Proxmox-hosts|Proxmox hosts
 Geen verbinding met de node|No connection to the node
 er ging iets mis|something went wrong
 Niet gelukt|Did not work
+Ja|Yes
+Er verandert niets|Nothing changes
+Het adres moet met https:// beginnen|The address has to start with https://
 Let op|Note
 Je bent afgemeld|You are signed out
 Wat je nog niet had opgeslagen, is niet bewaard.|Changes you had not saved are lost.
@@ -75,7 +78,6 @@ nog niet gecontroleerd|not checked yet
 Niets te doen|Nothing to do
 Alles is bij|Everything is up to date
 Planning uit|Schedule off
-Planning aan, nu rustperiode|Schedule on, quiet period now
 Planning aan|Schedule on
 Planning aan,|Schedule on,
 Een controle kijkt bij alle machines en hosts en verandert daar niets aan. Dat duurt meestal een paar minuten.|A check looks at all machines and hosts and changes nothing. It usually takes a few minutes.
@@ -341,7 +343,6 @@ Opslaan|Save
 deze node|this node
 Hierna|Up next
 Rustperiode|Quiet period
-Nu rust|Quiet now
 Ingesteld|Set
 Vaste regels|Fixed rules
 Vandaag|Today
@@ -635,7 +636,7 @@ Hosts worden niet herstart, dat start je daarna zelf|Hosts are not restarted, yo
 is gestart|started
 wordt geplaatst|is being installed
 Dit duurt een paar seconden.|This takes a few seconds.
-Ververs de pagina, of kijk op de node met: update web|Refresh the page, or look on the node with: update web
+Ververs de pagina, of kijk op de node met: nightshift web|Refresh the page, or look on the node with: nightshift web
 Gemaakt met de CLI:|Made with the CLI:
 Hoe laat|What time
 wat bezig is, wordt afgemaakt|what is running will be finished
@@ -647,7 +648,7 @@ Golf|Wave
 Nu doen|Do it now
 Herstart aan het eind|Restart at the end
 tot|to
-Zet je dit aan, dan wordt elke maand in één weekend alles bijgewerkt. Eerst een testgroep, dan pas de rest. Hiernaast zie je hoe het eerstvolgende weekend zou lopen.|Turn this on and everything is updated in one weekend each month. First a test group, only then the rest. The next weekend is shown here as an example.
+Zet je dit aan, dan wordt elke maand in één weekend alles bijgewerkt. Eerst een testgroep, dan pas de rest. Hier zie je alvast hoe het eerstvolgende weekend zou lopen.|Turn this on and everything is updated in one weekend each month. First a test group, only then the rest. The next weekend is shown here as an example.
 testgroep, vanaf|test group, from
 De patchronde loopt vanaf|The patch round runs from
 . Instellen en starten doe je daar.|. Set it up and start it there.
@@ -660,8 +661,6 @@ Toch doorgaan|Continue anyway
 De testgroep is klaar|The test group is done
 Geef je akkoord, dan gaat de rest|Once you approve, the rest continues
 Akkoord|Approve
-Het is nu rustperiode|It is a quiet period now
-De patchronde wacht tot die voorbij is. Je stelt de rustperiode in bij Planning.|The patch round waits until it is over. You set the quiet period under Schedule.
 Er is nog geen testgroep|There is no test group yet
 Alles gaat dan in één keer. Kies een paar machines die even stuk mogen zijn.|Everything then goes in one go. Choose a few machines that may be broken for a while.
 Van|From
@@ -672,7 +671,7 @@ Voorstel op naam|Suggest by name
 Niets gevonden|Nothing found
 Wat er vanzelf gebeurt, vanaf|What happens by itself, from
 Er staat de komende week niets gepland.|Nothing is planned for the coming week.
-Schema's doen dan alleen controles, bijvoorbeeld in een vakantie. Zelf starten kan altijd.|Schedules then only run checks, for example during a holiday. You can always start things yourself.
+Een pauze die vooraf vaststaat, bijvoorbeeld in een vakantie. Zelf starten kan altijd.|A pause that is known beforehand, for example during a holiday. You can always start things yourself.
 Tot en met|Up to and including
 Nog geen. Je stelt ze in bij een machine, onder Details.|None yet. You set them on a machine, under Details.
 Komende week|Coming week
@@ -873,8 +872,6 @@ machine verhuist|machine moves
 machines verhuizen|machines move
 container start|container starts
 containers starten|containers start
-zonder onderbreking|without interruption
-opnieuw op de andere host, meestal minder dan een minuut weg|again on the other host, usually down for less than a minute
 Deze pagina is bij|This page is unavailable for a few minutes during
 een paar minuten weg en gaat daarna vanzelf verder|, then it continues by itself
 Kies een host.|Choose a host.
@@ -1151,6 +1148,9 @@ Backup en bijwerken|Back up and update
 Verdwenen repositories uitzetten|Disable repositories that are gone
 pas als zeker is dat die niet meer bestaat, met een kopie. Die van de distributie zelf nooit|only once it is certain they no longer exist, with a copy. Never those of the distribution itself
 Niet wachten op de testgroep|Do not wait for the test group
+machine wacht|machine waits
+machines wachten|machines wait
+de testgroep gaat eerst|the test group goes first
 mee, als daar alles goed ging|, if everything went well there
 of na 5% van de machines, als dat meer is. Daarna begint er niets nieuws|or after 5% of the machines, if that is more. Nothing new starts after that
 die bestaat niet meer en houdt apt tegen|it no longer exists and blocks apt
@@ -1224,7 +1224,12 @@ Van wie|Owner
 Zelf overnemen|Take over
 Sleutel overnemen?|Take over key?
 Sleutel overgenomen|Key taken over
-Naar nieuwe Debian|To a newer Debian
+Naar nieuwe hoofdversie|To a new major version
+Klaar voor Proxmox 9|Ready for Proxmox 9
+Klaar voor Proxmox 9?|Ready for Proxmox 9?
+Proxmox loopt zijn eigen lijst na en verandert niets. Dat kan een paar minuten duren.|Proxmox goes through its own checklist and changes nothing. That can take a few minutes.
+De upgrade zelf doe je met de hand, host voor host.|You do the upgrade itself by hand, host by host.
+Handleiding van Proxmox|Guide of Proxmox
 Buiten Proxmox|Outside Proxmox
 Buiten Proxmox, via SSH,|Outside Proxmox, over SSH,
 Via SSH, zonder vangnet|Over SSH, without a safety net
@@ -1285,3 +1290,58 @@ Machines hebben een weg terug|Machines have a way back
 hosts niet|hosts do not
 Overal een weg terug|A way back everywhere
 verse backup of snapshot|recent backup or snapshot
+Aanmelden met|Sign in with
+Geen goed adres om aan te melden|Not a proper address to sign in
+Aanmelden is afgebroken bij de aanmelddienst|The provider stopped the sign-in
+Dit aanmelden is niet hier begonnen, meld je opnieuw aan|This sign-in did not begin here, sign in again
+Lek wordt nu aangevallen|Flaw being attacked now
+wordt nu aangevallen|being attacked now
+Er staat een update klaar tegen een lek dat aanvallers nu gebruiken.|An update is ready for a flaw that attackers are using now.
+Aangevallen lekken aanwijzen|Point out flaws under attack
+vraagt elke dag bij CISA welke lekken aanvallers gebruiken, en bij Debian of Ubuntu welke versie ze dicht. Over je cluster gaat niets mee|asks CISA every day which flaws attackers use, and Debian or Ubuntu which version closes them. Nothing about your cluster goes along
+Moet werken na een update|Must work after an update
+Nu aangevallen|Attacked now
+Het hele cluster pauzeren|Pause the whole cluster
+Er begint dan niets meer vanzelf: geen schema's, geen patchronde en geen herstart van hosts. Controles gaan door, en zelf bijwerken kan gewoon. Wat nu bezig is, wordt afgemaakt.|Nothing starts by itself any more: no schedules, no patch round and no restart of hosts. Checks go on, and you can still update yourself. What is busy now is finished.
+Zonder datum duurt het tot je zelf hervat.|Without a date it lasts until you resume.
+mag leeg blijven|may stay empty
+Reden|Reason
+Alles pauzeren|Pause everything
+Als deze host uitvalt|If this host goes down
+Als een host uitvalt|If a host goes down
+Het cluster is gepauzeerd|The cluster is paused
+. Wat je hier zelf start, gaat gewoon door.|. What you start here yourself goes ahead.
+Het cluster houdt quorum|The cluster keeps its quorum
+Het cluster verliest zijn quorum: er kan niets meer starten of veranderen|The cluster loses its quorum: nothing can start or change any more
+, en hosts met HA-machines starten zelf opnieuw op|, and hosts with HA machines restart themselves
+Start weer mee met de host|Starts again with the host
+Zet je daarna zelf weer aan|You turn on again yourself afterwards
+Er draait hier geen enkele machine|No machine is running here
+Geplande herstart|Planned restart
+Plotselinge uitval|Sudden failure
+Je kijkt alleen, er verandert niets|You are only looking, nothing changes
+Bij uitval verhuist er niets: alleen HA start machines op een andere host|When a host fails nothing moves: only HA starts machines on another host
+Elke host is apart bekeken, niet allemaal tegelijk|Each host is looked at on its own, not all at once
+zonder onderbreking:|without interruption:
+opnieuw op de andere host, meestal minder dan een minuut weg:|again on the other host, usually down for less than a minute:
+de updatedag van Microsoft|Microsoft's update day
+Na Microsoft|After Microsoft
+Dagen na de updatedag van Microsoft|Days after Microsoft's update day
+dat is de tweede dinsdag van de maand|that is the second Tuesday of the month
+Het schema loopt|The schedule runs
+na deze dag.|after this day.
+tot en met|through
+tot je hervat|until you resume
+Er is geen datum zolang het cluster gepauzeerd is.|There is no date as long as the cluster is paused.
+. De patchronde wacht tot dat voorbij is.|. The patch round waits until that is over.
+Wacht tot het cluster is hervat|Waits until the cluster is resumed
+Na de updatedag van Microsoft|After Microsoft's update day
+na de updatedag van Microsoft|after Microsoft's update day
+Minstens zoveel dagen erna|At least so many days after it
+het eerste weekend daarna, geteld vanaf de tweede dinsdag|the first weekend from then on, counted from the second Tuesday
+Het cluster is hervat|The cluster is resumed
+Kies 1 tot en met 21 dagen|Choose 1 to 21 days
+Kies 1 tot en met 28 dagen|Choose 1 to 28 days
+Ceph valt stil|Ceph stands still
+Toch herstarten|Restart anyway
+Er blijft geen host over.|No host is left.

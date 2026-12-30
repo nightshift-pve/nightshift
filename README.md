@@ -28,7 +28,9 @@ nightshift check all            # look only, changes nothing
 nightshift run linux            # update every Linux guest
 nightshift run all --snapshot   # every guest, with a snapshot first
 nightshift run all --extras apps   # and the apps in them
-nightshift upgrade 103          # Debian 12 to 13, with a way back
+nightshift upgrade 103          # Debian 12 to 13, or Ubuntu 22.04 to 24.04, with a way back
+nightshift hosts ready          # can these hosts go to Proxmox 9? changes nothing
+nightshift hosts down           # what happens if a host goes down? changes nothing
 nightshift watch                # follow along; closing it does not stop the run
 ```
 
@@ -53,18 +55,19 @@ It looks once a day whether a new version was released and tells you in the menu
 <table>
 <tr><td><b>Whole cluster</b></td><td>Finds every guest on every node by itself. Nothing to list, nothing to install in advance.</td></tr>
 <tr><td><b>Linux and BSD</b></td><td>Debian, Ubuntu, Alpine, Fedora, Red Hat, Rocky, AlmaLinux, CentOS Stream, Arch and FreeBSD, in containers and VMs. Optionally Docker, Snap and Flatpak.</td></tr>
-<tr><td><b>Apps</b></td><td>Everything you installed with <a href="https://github.com/community-scripts/ProxmoxVE">community-scripts</a>, with its own updater. Also Pi-hole, AdGuard Home, ioBroker, OctoPrint, Pterodactyl and UniFi. Always behind a snapshot or backup, and put back if the app does not return.</td></tr>
-<tr><td><b>Next Debian</b></td><td>From 11 to 12 and from 12 to 13, one machine at a time. Calculated first, a snapshot before, a check after, and back by itself if it goes wrong.</td></tr>
+<tr><td><b>Apps</b></td><td>Everything you installed with <a href="https://github.com/community-scripts/ProxmoxVE">community-scripts</a>, with its own updater. Also Pi-hole, AdGuard Home, ioBroker, OctoPrint, Pterodactyl and UniFi. Always behind a snapshot or backup. With a snapshot it is put back if the app does not return.</td></tr>
+<tr><td><b>Next Debian or Ubuntu</b></td><td>Debian 11 to 12 and 12 to 13, Ubuntu Server 22.04 to 24.04, one machine at a time. Calculated first, a snapshot before, a check after, and back to the snapshot if it goes wrong.</td></tr>
 <tr><td><b>Windows</b></td><td>Straight from Microsoft or through your WSUS server. Reads the error code when an update fails and repairs step by step.</td></tr>
 <tr><td><b>Home Assistant OS</b></td><td>Core, OS and add-ons, from the same screen.</td></tr>
-<tr><td><b>Proxmox hosts</b></td><td>Updates them, and restarts them one by one after moving the guests away: VMs keep running, containers are usually away for less than a minute. Checks quorum, storage and Ceph in between.</td></tr>
+<tr><td><b>Proxmox hosts</b></td><td>Updates them, and restarts them one by one after moving the guests away: VMs keep running, containers are usually away for less than a minute. Checks quorum, storage and Ceph in between. Shows beforehand what happens if a host goes down. Runs Proxmox's own checklist for the step from 8 to 9 and says what to do.</td></tr>
 <tr><td><b>Firewalls</b></td><td>Checks pfSense and OPNsense. Updates them only if you allow it, and never without a snapshot or backup.</td></tr>
 <tr><td><b>Outside Proxmox</b></td><td>A VPS or a Raspberry Pi joins in over SSH, with an account that can only do updates. It waits until you confirmed a backup.</td></tr>
-<tr><td><b>Schedules</b></td><td>Every week, on the second Tuesday or on the last day of the month. Powered-off machines can be turned on for a moment and off again.</td></tr>
-<tr><td><b>Safety net</b></td><td>Snapshot or backup first if you want it, rollback when services or ports do not come back.</td></tr>
+<tr><td><b>Schedules</b></td><td>Every week, on the last day of the month or a few days after Microsoft's update day. One button pauses the whole cluster. Powered-off machines can be turned on for a moment and off again.</td></tr>
+<tr><td><b>Safety net</b></td><td>Snapshot or backup first if you want it, rollback when services or ports do not come back, or when what you named yourself no longer works: a web address, a port or a service.</td></tr>
 <tr><td><b>Patch round</b></td><td>One weekend a month, in waves: test group first, then the rest, then what matters most, then the hosts.</td></tr>
 <tr><td><b>Reports</b></td><td>A clear mail afterwards, or ntfy, Teams, Slack, Discord, Mattermost and webhooks.</td></tr>
-<tr><td><b>Fits in</b></td><td>Checkmk through piggyback, and an API with a key per program.</td></tr>
+<tr><td><b>Being attacked now</b></td><td>Marks a waiting update that closes a flaw attackers use right now, on Debian and Ubuntu. Once a day it asks CISA, and Debian or Ubuntu; nothing about your cluster goes along.</td></tr>
+<tr><td><b>Fits in</b></td><td>Checkmk through piggyback, numbers for Prometheus and Home Assistant, and an API with a key per program.</td></tr>
 </table>
 
 ## Careful by design
@@ -73,7 +76,7 @@ It looks once a day whether a new version was released and tells you in the menu
 - **A run finishes on its own.** Close the terminal, lose the connection, update the guest agent itself: the work continues.
 - **Hangs do not block.** A silent machine is reported and the next one starts.
 - **It stops when it should.** After a few failures nothing new is started.
-- **The web interface is only reachable from your own network**, over HTTPS, with Proxmox accounts, rights and 2FA. The part that listens cannot change anything itself.
+- **The web interface is only reachable from your own network**, over HTTPS, with Proxmox accounts, rights, 2FA and OpenID. The part that listens cannot change anything itself.
 
 ## Requirements
 
@@ -91,9 +94,11 @@ Nightshift is an independent project and is not affiliated with or endorsed by P
 
 ## Free and open source
 
-Everything here is free, at home and at work, and stays that way. A separate edition for businesses may come later.
+Everything here is free, for any number of machines and at work too. No account. It never tells anyone about your cluster unless you ask it to.
 
-Does it save you an evening? You can [sponsor Nightshift](https://github.com/sponsors/nightshift-pve). It is a contribution, not a purchase, and nothing is promised for it. You need a GitHub account, and GitHub charges in US dollars.
+Looking after several clusters or customers? [Nightshift Business](https://nightshift-pve.app/business.html) is coming soon. This edition stays free.
+
+Does it save you an evening? You can [sponsor the open source version](https://github.com/sponsors/nightshift-pve), once and with any amount. It is a contribution, not a purchase, and nothing is promised for it. You need a GitHub account, and GitHub charges in US dollars.
 
 ## Licence
 

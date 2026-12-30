@@ -44,7 +44,7 @@ opdracht na een update (Linux)|command after an update (Linux)
 microsoft, of wsus als je die gebruikt|microsoft, or wsus if you use that
 Windows-updates met extra licentie accepteren|accept Windows updates with an extra licence
 run, problems (ook na check), of all|run, problems (also after check), or all
-rust: planning doet dan alleen controles|quiet: the schedule then only runs checks
+pauze: er begint dan niets vanzelf|pause: nothing starts by itself then
 SSH-adres voor Linux-VM's zonder guest agent|SSH address for Linux VMs without guest agent
 niet herstarten zolang er iemand werkt|do not restart while someone is working
 zo lang wachten, dan een volgende keer|wait this long, then leave it for next time
@@ -184,7 +184,6 @@ controle voor de herstart mislukt, niet herstart: {}|check before the restart fa
 herstart is niet nodig|no restart needed
 herstart, maar niet alles draait weer, zie LET OP|restarted, but not everything is running again, see NOTE
 herstart en gecontroleerd in {}|restarted and checked in {}
-niet te zien of er iemand is aangemeld, dat houdt de herstart niet tegen|cannot see whether someone is signed in, that does not hold back the restart
 wacht met herstarten, er werkt nog iemand|waiting to restart, someone is still working
 herstart nodig, er werken nog {} mensen|restart needed, {} people are still working
 herstart nodig, er werkt nog iemand|restart needed, someone is still working
@@ -671,8 +670,11 @@ alles van pve-update, het oude commando werkt nog|everything from pve-update, th
 Let op|Note
 node {} houdt dit cluster bij, installeer Nightshift ook daar|node {} looks after this cluster, install Nightshift there too
 er loopt nog een run, wacht die af of stop hem eerst: nightshift stop|a run is still active, wait for it or stop it first: nightshift stop
+webinterface|web interface
+instellingen|settings
 was er niet|was not there
-Bewaard (weg met: uninstall --purge)|Kept (remove with: uninstall --purge)
+weg|removed
+Bewaard, verwijder ze zelf als je ze niet meer nodig hebt|Kept, delete them yourself if you no longer need them
 Blijft staan: kopieën van je eigen repo's en /etc, in {}|Stays: copies of your own repos and /etc, in {}
 Dit vraagt aandacht|This needs attention
 Eén ding vraagt aandacht|One thing needs attention
@@ -681,7 +683,6 @@ In deze volgorde gepatcht|Patched in this order
 Wat er is bijgewerkt|What was updated
 Wat gebruikers merkten|What users noticed
 heeft je nodig na de update|needs you after the update
-is niet goed bijgewerkt|was not updated properly
 is teruggezet|was restored
 en meer|and more
 niet aan de beurt gekomen|never got their turn
@@ -800,11 +801,14 @@ klaar|done
 nodig|needed
 geen|none
 snapshot|snapshot
+Herstart|Restart
 herstart|restarted
 mislukt|failed
 {} mislukt|{} failed
 overgeslagen|skipped
-controleren|check it
+controleren|checking
+nakijken|check it
+nakijken: {}|check it: {}
 teruggedraaid|rolled back
 verwijderd|removed
 {} verwijderd|{} removed
@@ -1149,7 +1153,7 @@ hard uit en weer aan gezet:|forced off and on again:
 opslag {} voor backups bestaat niet, kies uit: {}|storage {} for backups does not exist, choose from: {}
 versturen, zie: help mail|sending, see: help mail
   Naar:     {}|  To:       {}
-  Via:      |  Through:  
+  Via:      |  Via:      
   Afzender: {}|  Sender:   {}
   Laatste:  {}, {}|  Last:     {}, {}
 , wachtwoord ontbreekt|, password missing
@@ -1453,6 +1457,8 @@ deze machine is in Proxmox beveiligd (protection), er is niets teruggezet. Zet d
 deze run is afgebroken en loopt niet meer. Opruimen kan met: nightshift stop --force|this run was cut off and is no longer active. Clean up with: nightshift stop --force
 afgebroken bij '{}'|cut off during '{}'
 run is afgebroken|run was cut off
+geen antwoord op de vraag om te herstarten: {}|no answer to the request to restart: {}
+Windows is uit zichzelf nog een keer herstart|Windows restarted once more by itself
 de herstart is niet begonnen, nog een keer vragen|the restart has not started, asking once more
 notify: in een adres mag geen spatie staan|notify: an address cannot contain a space
 de instellingen kloppen niet, beheer kan zien wat er mis is|the settings are not valid, an administrator can see what is wrong
@@ -1493,9 +1499,9 @@ kon tijdelijk niet meer geven: {}|could not give more for a while: {}
 geheugen of processors staan nog hoger dan ze waren ({}): {}|memory or processors are still higher than they were ({}): {}
 wacht op de machine|waiting for the machine
 wacht op zijn beurt|waiting for its turn
-{} kan hiermee niet naar een nieuwe hoofdversie, dat kan met Debian 11 en 12|{} cannot go to a new major version with this, Debian 11 and 12 can
+{} kan hiermee niet naar een nieuwe hoofdversie, dat kan met Debian 11 en 12 en met Ubuntu 22.04|{} cannot go to a new major version with this, Debian 11 and 12 and Ubuntu 22.04 can
 alleen mogelijk met een snapshot of backup van Proxmox als vangnet|only possible with a snapshot or backup of Proxmox as a safety net
-kan nu niet naar Debian {}: {}|cannot go to Debian {} now: {}
+kan nu niet naar {} {}: {}|cannot go to {} {} now: {}
 App niet bijgewerkt: schijf voor meer dan 80% vol|App not updated: disk more than 80% full
 Updater van de app is niet op te halen|The updater of the app cannot be fetched
 apps zonder vangnet|apps without a safety net
@@ -1519,7 +1525,7 @@ apps niet bijgewerkt, want er is geen vangnet: {}|apps not updated, because ther
 staat uit, en de host heeft nu te weinig vrij geheugen om hem even aan te zetten|powered off, and the host now has too little free memory to turn it on for a moment
 {} werkt zichzelf bij via de eigen interface, of zet de instelling firewalls aan|{} updates itself through its own interface, or turn on the setting firewalls
 niet aangeraakt, want dit is een firewall|not touched, because this is a firewall
-Proxmox op {} kan een container met Debian {} nog niet starten, werk eerst de host bij|Proxmox on {} cannot start a container with Debian {} yet, update the host first
+Proxmox op {} kan een container met {} {} nog niet starten, werk eerst de host bij|Proxmox on {} cannot start a container with {} {} yet, update the host first
 teruggezet, alles draait weer als ervoor: {}|put back, everything runs as before again: {}
 terugzetten kan hier niet vanzelf, wel met: nightshift rollback {} --from-backup|going back does not happen by itself here, but it can with: nightshift rollback {} --from-backup
 na de herstart is de firewall nog niet klaar: {}|after the restart the firewall is not done yet: {}
@@ -1540,11 +1546,12 @@ derde|third
 vierde|fourth
 laatste|last
 {} {} van de maand|{} {} of the month
+dag {} van de maand en de laatste dag|day {} and the last day of the month
 dag {} van de maand|day {} of the month
 en de laatste dag|and the last day
 de laatste dag van de maand|the last day of the month
 Ingesteld: {} om {} 'nightshift {}' vanaf deze node.|Set: {} at {} 'nightshift {}' from this node.
-gebruik: nightshift timer 06:00 run all, of met dagen ertussen: mon,thu of 1,15,last of 2-tue|use: nightshift timer 06:00 run all, or with days in between: mon,thu or 1,15,last or 2-tue
+gebruik: nightshift timer 06:00 run all, of met dagen ertussen: mon,thu of 1,15,last of 2-tue of 2-tue+3|use: nightshift timer 06:00 run all, or with days in between: mon,thu or 1,15,last or 2-tue or 2-tue+3
 een nieuwe hoofdversie kan alleen bij machines van Proxmox die je zelf kiest|a new major version is only possible for machines of Proxmox that you choose yourself
 ook apps van community-scripts en andere|also apps from community-scripts and others
 in plaats van days: dagen van de maand, 1 tot en met 31 of last|instead of days: days of the month, 1 to 31 or last
@@ -1639,3 +1646,216 @@ Bijgewerkt, maar niet alles draait zoals ervoor|Updated, but not everything runs
 Er is niets veranderd|Nothing was changed
 Een deel van de updates kan al geïnstalleerd zijn|Some of the updates may already be installed
 Kijk in het logboek wat er misging en probeer het opnieuw|See in the log what went wrong and try again
+gepland|planned
+gepauzeerd|paused
+patchronde {}|patch round {}
+patchronde gepauzeerd|patch round paused
+patchronde hervat|patch round resumed
+goedgekeurd: patchronde {}|approved: patch round {}
+{}, klaar rond {}|{}, finished around {}
+pakketconflict|package conflict
+{} ontbreekt|{} is missing
+{} ongebruikt|{} unused
+{} niet geinstalleerd|{} not installed
+{} niet bijgewerkt|{} not updated
+{} zelf bijwerken|update {} yourself
+{} {} beschikbaar|{} {} available
+{} wacht een week|{} waits a week
+{}: schijf te vol|{}: disk too full
+{}: geen updater|{}: no updater
+apt gerepareerd|apt repaired
+apk gerepareerd|apk repaired
+staat uit, te weinig geheugen|powered off, too little memory
+backup gemaakt|backup made
+beveiliging|security
+geen, zo ingesteld|none, set that way
+{} schema's|{} schedules
+de run is niet gestart, zie {}|the run did not start, see {}
+hangt|stuck
+onvolledig|incomplete
+interne fout|internal error
+{}x geprobeerd|tried {}x
+kies er één: --from-backup, --to of --release|choose one: --from-backup, --to or --release
+{}onbekende extra '{}', kies uit: {}|{}unknown extra '{}', choose from: {}
+Wacht op de testgroep: {}|Waiting for the test group: {}
+van Debian {} naar {}, {} pakketten|from Debian {} to {}, {} packages
+van Ubuntu {} naar {}, {} pakketten|from Ubuntu {} to {}, {} packages
+app teruggezet, {}: {}|app put back, {}: {}
+tijdelijk meer: {}|more for a while: {}
+1 updates beschikbaar|1 update available
+staat nu uit|is powered off
+heeft je nodig|needs you
+teruggezet, daarom slaat de planning ze over.|restored, so the schedule skips them.
+Fel verlicht heeft updates, rood vraagt aandacht.|Brightly lit means updates are waiting, red needs attention.
+Fel verlicht is herstart, rood vraagt aandacht.|Brightly lit means restarted, red needs attention.
+, overgeslagen|, skipped
+, {} overgeslagen|, {} skipped
+KLAAR VOOR PROXMOX 9|READY FOR PROXMOX 9
+klaar voor Proxmox 9|ready for Proxmox 9
+is offline, niet bekeken|is offline, not looked at
+niet te zien welke Proxmox hier draait: {}|cannot see which Proxmox runs here: {}
+draait al op Proxmox {}, er hoeft niets te gebeuren|already runs Proxmox {}, nothing needs to be done
+draait op Proxmox {}, die moet eerst naar 8|runs Proxmox {}, which has to go to 8 first
+deze Proxmox is te oud voor de controle (pve8to9 ontbreekt). Werk hem eerst bij: nightshift run host:{}|this Proxmox is too old for the check (pve8to9 is missing). Update it first: nightshift run host:{}
+de controle van Proxmox kwam niet tot het eind: {}|the check of Proxmox did not get to the end: {}
+Dit kijkt alleen, er is niets veranderd. De upgrade zelf doe je met de hand, host voor host:|This only looks, nothing was changed. You do the upgrade itself by hand, host by host:
+Zoek dit op in de handleiding van Proxmox|Look this up in the guide of Proxmox
+Werk deze host eerst bij en herstart hem|Update this host first and restart it
+Herstart deze host, dan draait hij op de nieuwste kernel|Restart this host, then it runs the newest kernel
+Zorg eerst dat alle hosts aan staan en het cluster quorum heeft|First make sure that all hosts are on and the cluster has quorum
+Dit houdt niets tegen. Zolang de ene host herstart, kan de andere niets starten of wijzigen|This blocks nothing. While one host restarts, the other cannot start or change anything
+Werk eerst Ceph bij, daarna pas Proxmox|Update Ceph first, and only then Proxmox
+Zet dit vlak voor de upgrade aan: ceph osd set noout|Turn this on just before the upgrade: ceph osd set noout
+Kijk met ceph -s wat er is, en los dat eerst op|See with ceph -s what is wrong, and solve that first
+Maak deze opslag weer bereikbaar, of zet hem uit in Proxmox|Make this storage reachable again, or turn it off in Proxmox
+Proxmox 9 kent GlusterFS niet meer. Verplaats de schijven naar andere opslag en haal deze opslag weg|Proxmox 9 no longer knows GlusterFS. Move the disks to other storage and remove this storage
+Haal die snapshots weg als je ze niet meer nodig hebt|Remove those snapshots if you no longer need them
+Zet deze VM's aan en sluit ze daarna gewoon af|Turn these VMs on and then shut them down normally
+Kies bij deze VM's een nieuwere machineversie, onder Hardware|Choose a newer machine version for these VMs, under Hardware
+Pas die eigen rollen na de upgrade aan, onder Datacenter, Permissions, Roles|Change those roles of your own after the upgrade, under Datacenter, Permissions, Roles
+Het systeem in die container is te oud. Zet daar eerst een nieuwere versie op|The system in that container is too old. Put a newer version on it first
+Haal systemd.unified_cgroup_hierarchy=0 uit de opstartregel van de kernel en herstart|Remove systemd.unified_cgroup_hierarchy=0 from the boot line of the kernel and restart
+Laat alle repo's naar dezelfde versie van Debian wijzen|Point all repos to the same version of Debian
+Niet nodig voor de upgrade, wel beter: apt install chrony|Not needed for the upgrade, but better: apt install chrony
+Laat de klok gelijk lopen: apt install chrony|Keep the clock right: apt install chrony
+Lees eerst de uitleg achter de link, en haal dan het pakket systemd-boot weg|Read the explanation behind the link first, and then remove the package systemd-boot
+Koppel de EFI-partitie op /boot/efi en zet dat in /etc/fstab|Mount the EFI partition on /boot/efi and put that in /etc/fstab
+Doe op deze host: {}|Do this on that host: {}
+Kijk of de maker daarvan al een versie voor Proxmox 9 heeft|See whether its maker already has a version for Proxmox 9
+Zet bij de repo's non-free-firmware aan en installeer het pakket dat hier staat|Turn on non-free-firmware for the repos and install the package named here
+Wijzig iets bij Datacenter, Notifications en sla het op, dan verdwijnen de oude regels vanzelf|Change something at Datacenter, Notifications and save it, then the old lines disappear by themselves
+Open die backuptaak in Proxmox en sla hem opnieuw op|Open that backup job in Proxmox and save it again
+Maak eerst ruimte vrij op de schijf van deze host|Free up space on the disk of this host first
+Verplaats je eigen regels naar een bestand in /etc/sysctl.d|Move your own lines to a file in /etc/sysctl.d
+Zet het juiste adres van deze host in /etc/hosts|Put the right address of this host in /etc/hosts
+Voer de opdracht uit die erbij staat|Run the command that is shown with it
+Zet ze vlak voor de upgrade uit, of verplaats ze naar een andere host|Turn them off just before the upgrade, or move them to another host
+Niets te doen, dat regelt de upgrade zelf|Nothing to do, the upgrade takes care of that
+Herstart deze host|Restart this host
+Vervang de oude instelling maxfiles door prune-backups|Replace the old setting maxfiles by prune-backups
+Zet --clear-needs-check-flag erbij, in /etc/lvm/lvm.conf|Add --clear-needs-check-flag to it, in /etc/lvm/lvm.conf
+Geef elk soort inhoud van die opslag een eigen map|Give every kind of content of that storage a folder of its own
+Sta bij die opslag dat soort inhoud toe, onder Datacenter, Storage|Allow that kind of content on that storage, under Datacenter, Storage
+Zet in die containers lxc.cgroup om naar lxc.cgroup2|Change lxc.cgroup to lxc.cgroup2 in those containers
+Dit pakket is hier niet nodig: apt remove systemd-boot|This package is not needed here: apt remove systemd-boot
+nog niet klaar, eerst doen: {}, nakijken: {}|not ready yet, do first: {}, check: {}
+nog niet klaar, eerst doen: {}|not ready yet, do first: {}
+niets houdt de upgrade tegen, nakijken: {}|nothing blocks the upgrade, check: {}
+deze realm bestaat niet|this realm does not exist
+te vaak begonnen met aanmelden, probeer het over een paar minuten opnieuw|too many sign-ins begun, try again in a few minutes
+Proxmox krijgt geen antwoord van de aanmelddienst van {} (fout {}). Werkt aanmelden bij Proxmox zelf wel?|Proxmox gets no answer from the provider of {} (error {}). Does signing in to Proxmox itself work?
+Proxmox laat dit account niet toe. Bestaat het daar, en staat het aan?|Proxmox does not let this account in. Does it exist there, and is it enabled?
+aangemeld via OpenID|signed in through OpenID
+de stand in een paar getallen, voor een dashboard|how things stand in a few numbers, for a dashboard
+dezelfde stand per machine, voor Prometheus|the same per machine, for Prometheus
+aangevallen lekken via CISA en Debian/Ubuntu|flaws under attack, by CISA and Debian/Ubuntu
+wordt nu aangevallen|being attacked now
+WORDT NU AANGEVALLEN, UPDATE STAAT KLAAR|BEING ATTACKED NOW, UPDATE IS READY
+AANGEVALLEN|ATTACKED NOW
+heeft nog een lek dat nu wordt aangevallen|still has a flaw that is being attacked now
+hebben nog een lek dat nu wordt aangevallen|still have a flaw that is being attacked now
+De update staat klaar: {}|The update is ready: {}
+moet werken na een update, per machine|must work after an update, per machine
+must_work kan alleen per machine, onder [machines.NUMMER]|must_work can only be set per machine, under [machines.NUMBER]
+{}must_work heeft meer dan {} regels|{}must_work has more than {} entries
+{}must_work: '{}' klopt niet, gebruik een webadres zonder wachtwoord, tcp:5432 of service:nginx|{}must_work: '{}' is not right, use a web address without a password, tcp:5432 or service:nginx
+kijken wat er werkt|looking at what works
+webadres {} geeft geen antwoord|web address {} does not answer
+webadres {} geeft {}|web address {} returns {}
+webadres {}|web address {}
+poort {} luistert niet|port {} is not listening
+werkt niet meer: {}|no longer works: {}
+werkt niet: {}|does not work: {}
+werkte vooraf al niet: {}|did not work beforehand either: {}
+niet na te kijken: {}|cannot be checked: {}
+gevraagd in de machine zelf: {}|asked in the machine itself: {}
+de machine zegt niet wat er werkt: {}|the machine does not say what works: {}
+werkt niet meer|no longer works
+werkt niet|does not work
+niet na te kijken|cannot be checked
+Werkt niet meer sinds de update|No longer works since the update
+Hoort te werken, maar doet het niet|Should work, but does not
+Hoort te werken, maar is hier niet na te kijken|Should work, but cannot be checked here
+Kijk in de machine waarom dit niet meer werkt, of ga terug naar de snapshot als die er is|Look in the machine why this no longer works, or go back to the snapshot if there is one
+## pausing the whole cluster
+Het cluster is gepauzeerd tot en met {}|The cluster is paused through {}
+Het cluster is gepauzeerd tot iemand hervat|The cluster is paused until someone resumes
+Dit is met de hand gestart en gaat gewoon door.|This was started by hand and goes ahead.
+Alleen controles gaan door. Zelf bijwerken kan gewoon. Weer aanzetten: nightshift resume|Only checks go on. You can still update yourself. To go on again: nightshift resume
+Hervat: de planning en de patchronde gaan weer door.|Resumed: the schedules and the patch round go on again.
+cluster gepauzeerd tot en met {}|cluster paused through {}
+cluster gepauzeerd tot en met {}: {}|cluster paused through {}: {}
+cluster gepauzeerd tot iemand hervat|cluster paused until someone resumes
+cluster gepauzeerd tot iemand hervat: {}|cluster paused until someone resumes: {}
+cluster hervat|cluster resumed
+het cluster is niet gepauzeerd|the cluster is not paused
+het cluster is gepauzeerd, hervat dat eerst|the cluster is paused, resume it first
+kies een datum vanaf vandaag, bijvoorbeeld 2027-01-02|choose a date from today on, for example 2027-01-02
+deze node heeft een eigen rustperiode in {}, haal die daar eerst weg|this node has a quiet period of its own in {}, remove it there first
+of het cluster gepauzeerd is|whether the cluster is paused
+het hele cluster pauzeren|pause the whole cluster
+het cluster hervatten|resume the cluster
+tot en met deze datum, zonder: tot je hervat|through this date, without: until you resume
+waarom|why
+## so many days after the day Microsoft brings out its updates
+{} dagen na de updatedag van Microsoft|{} days after Microsoft's update day
+1 dag na de updatedag van Microsoft|1 day after Microsoft's update day
+{} dagen na de {}|{} days after the {}
+1 dag na de {}|1 day after the {}
+kies 1 tot en met 28 dagen erna|choose 1 to 28 days after it
+bij weeks: zoveel dagen na die dag, 1 tot en met 28|with weeks: this many days after that day, 1 to 28
+of het eerste weekend zoveel dagen na de updatedag van Microsoft, 0 = niet|or the first weekend this many days after Microsoft's update day, 0 = not
+[round]: after moet 0 tot en met 21 zijn|[round]: after must be 0 to 21
+kies --week of --after, niet allebei|choose --week or --after, not both
+## what happens if a host goes down
+er is geen HA voor ingesteld|HA is not set up for it
+HA mag dit alleen op deze host starten|HA may only start this on this host
+HA houdt dit apart van een machine op de andere hosts|HA keeps this apart from a machine on the other hosts
+HA houdt dit bij een andere machine, en die twee kunnen niet samen weg|HA keeps this with another machine, and the two cannot leave together
+zonder quorum start HA niets|without quorum HA starts nothing
+Ceph geeft niet alles door|Ceph does not tell everything
+Ceph blijft werken|Ceph keeps working
+Ceph verliest de meerderheid van zijn monitors, dan staat alle opslag op Ceph stil|Ceph loses the majority of its monitors, and then all storage on Ceph stands still
+Ceph zet {} stil: er blijven te weinig kopieën over|Ceph stops {}: too few copies are left
+in Ceph kan {} meer kopieën op één host hebben|in Ceph {} may have several copies on one host
+Geplande herstart|Planned restart
+Plotselinge uitval|Sudden failure
+verhuist|moves
+start daar opnieuw op|starts again there
+even uit|off meanwhile
+start elders|starts elsewhere
+blijft uit|stays off
+start weer mee met de host|starts again with the host
+zet je daarna zelf weer aan|you turn it on again yourself
+er draait hier geen enkele machine|no machine is running here
+niet te bekijken|cannot be seen
+blijft, het cluster werkt door|stays, the cluster keeps working
+weg: er kan niets meer starten of veranderen|lost: nothing can start or change any more
+weg: er kan niets meer starten of veranderen, en hosts met HA-machines starten zelf opnieuw op|lost: nothing can start or change any more, and hosts with HA machines restart themselves
+Er is niets veranderd. Bij plotselinge uitval verhuist er niets, alleen HA start machines elders.|Nothing was changed. In a sudden failure nothing moves, only HA starts machines elsewhere.
+Wat er gebeurt als een host uitvalt: nightshift hosts down|What happens if a host goes down: nightshift hosts down
+wat er gebeurt als een host herstart of uitvalt|what happens if a host restarts or fails
+tot en met {}|through {}
+tot iemand hervat|until someone resumes
+Het cluster is gepauzeerd {}|The cluster is paused {}
+de updatedag van Microsoft|Microsoft's update day
+, en hosts met HA-machines starten zelf opnieuw op|, and hosts with HA machines restart themselves
+Reden|Reason
+kan niet alle updates zien|cannot see all updates
+kunnen niet alle updates zien|cannot see all updates
+Wat helpt: minstens drie monitors die allemaal draaien|What helps: at least three monitors that are all running
+Wat helpt: één kopie meer in die pool, bijvoorbeeld size 3 met min_size 2|What helps: one more copy in that pool, for example size 3 with min_size 2
+{} kan nu niet herstarten: {}. {}|{} cannot restart now: {}. {}
+Toch doen, dan staat die opslag even stil: nightshift hosts restart {} --ceph-stop|Do it anyway, that storage then stands still for a while: nightshift hosts restart {} --ceph-stop
+de opslag van deze host is niet te lezen: {}|the storage of this host cannot be read: {}
+niet te zien of er diensten mislukt zijn op deze host|no way to tell whether services failed on this host
+ook als Ceph daardoor opslag stilzet|even if Ceph stops storage because of it
+kijken of er nog iemand werkt|checking whether someone is still working
+herstart nodig, niet te zien of er nog iemand werkt|restart needed, no way to tell whether someone is still working
+Windows moet eerst herstarten, maar niet te zien of er nog iemand werkt|Windows must restart first, but there is no way to tell whether someone is still working
+staat uit, en niet te zien hoeveel geheugen de host nog vrij heeft|powered off, and no way to tell how much memory the host has left
+niet te zien hoe vol thin pool {} is|no way to tell how full thin pool {} is
+gaat misschien nog aan, een volgende run zet hem dan weer uit|may still come on, a next run then turns it off again
+de snapshot is na lang wachten nog niet klaar, daarom niet bijgewerkt|the snapshot is still not ready after a long wait, so not updated
+niet te zien of de snapshot klaar is, daarom niet bijgewerkt|no way to tell whether the snapshot is ready, so not updated
+deze instelling is ondertussen ergens anders veranderd, kijk nog eens en bewaar opnieuw|this setting was changed somewhere else in the meantime, look again and save again

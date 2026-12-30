@@ -1,7 +1,7 @@
 #!/bin/bash
-# Starts a real system in a virtual machine and lets the real agent.sh check, update and check again; with 'upgrade' a Debian goes to its next major version,
+# Starts a real system in a virtual machine and lets the real agent.sh check, update and check again; with 'upgrade' a Debian or Ubuntu goes to its next major version,
 # and with 'app' an older app is updated by the real updater of community-scripts.
-# Usage: real_vm.sh image.qcow2 [upgrade | app] (an official cloud image of FreeBSD or Debian). Needs qemu, ssh and genisoimage; meant for a throwaway computer.
+# Usage: real_vm.sh image.qcow2 [upgrade | app] (an official cloud image of FreeBSD, Debian or Ubuntu). Needs qemu, ssh and genisoimage; meant for a throwaway computer.
 set -u
 image=$1; what=${2:-update}; here=$(cd "$(dirname "$0")" && pwd); work=$(mktemp -d)
 ssh-keygen -q -t ed25519 -N '' -f "$work/key"
@@ -36,15 +36,22 @@ restart() {
   for _ in $(seq 60); do sleep 5; new=$(vm "sh $A bootid"); [ -n "$new" ] && [ "$new" != "$old" ] && break; done
   [ -n "$new" ] && [ "$new" != "$old" ] || { tail -n 40 "$work/console"; echo "FAIL  not back"; exit 1; }
 }
+if [ "$what" != update ]; then       # somebody who is signed in is seen, on a real Debian or Ubuntu
+  [ "$(vm "sh $A users")" = users=0 ] || { echo "FAIL  somebody signed in: $(vm "sh $A users; who -u")"; exit 1; }
+  vm -tt 'sleep 30' >/dev/null 2>&1 </dev/null & sleep 8
+  [ "$(vm "sh $A users")" = users=1 ] || { echo "FAIL  not seen who is signed in: $(vm "sh $A users; who -u; cat /run/systemd/sessions/*")"; exit 1; }
+  echo "ok    somebody signed in is seen"
+fi
 if [ "$what" = upgrade ]; then
+  was=$(vm '. /etc/os-release; echo "$VERSION_ID"'); case $was in 12) want=13 ;; 22.04) want=24.04 ;; *) echo "FAIL  nothing to go to from $was"; exit 1 ;; esac
   vm 'apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q nginx mariadb-server postgresql cron unattended-upgrades; systemctl --failed --no-legend' | tail -n 4
   echo "--- looking first" && run uplook ok
   echo "--- upgrade" && run upgrade ok | tail -n 60
   restart "systemctl reboot"
   sleep 20
-  h=$(vm "sh $A health"); echo "$h"; vm 'cat /etc/debian_version; uname -r; systemctl --failed --no-legend; ss -ltn; ip route; cat /etc/apt/sources.list /etc/apt/sources.list.d/*'
+  h=$(vm "sh $A health"); echo "$h"; vm 'getent hosts deb.debian.org; uname -r; systemctl --failed --no-legend; ss -ltn; ip route; cat /etc/apt/sources.list /etc/apt/sources.list.d/*'
   case $h in *svc=[!\ ]* | *bad*) echo "FAIL  health"; exit 1 ;; esac
-  [ "$(vm 'cut -d. -f1 /etc/debian_version')" = 13 ] || { echo "FAIL  not Debian 13"; exit 1; }
+  [ "$(vm '. /etc/os-release; echo "$VERSION_ID"')" = "$want" ] || { echo "FAIL  not $want"; exit 1; }
   vm 'systemctl is-active nginx mariadb postgresql cron ssh' || { echo "FAIL  a service is down"; exit 1; }
   echo "--- check again" && run check ok
   echo "all good"; exit 0

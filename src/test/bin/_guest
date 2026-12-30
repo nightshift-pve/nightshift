@@ -16,6 +16,7 @@ def ent_active():
                 if re.search(r"^URIs:.*enterprise\.proxmox",p,re.M) and not re.search(r"^Enabled:\s*(no|false)",p,re.M): r.append(f)
         else: r+= [f for l in t.splitlines() if re.match(r"\s*deb .*enterprise\.proxmox",l)]
     return r
+if me=="debconf-set-selections": open(root+"/debconf","a").write(sys.stdin.read()); sys.exit(0)
 if me=="apt-get" and "--print-uris" in a:      # just like the real one: only the list, nothing changes
     [out(f"'http://deb.example/{p}.deb' {p}.deb {s.get('deb',1000)} SHA256:00") for p in s.get("up",[])]; sys.exit(0)
 if me=="dpkg-query":
@@ -30,6 +31,9 @@ if me=="dpkg-query":
     if "ceph-base" in a: 
         if s.get("ceph"): out("ii ")
         sys.exit(0 if s.get("ceph") else 1)
+    if "source:Package" in " ".join(a):      # src: {package: [version, source package, version of the source]}
+        for p in dict.fromkeys([*s.get("pkgs",[]),*s.get("up",[]),"bash"]): v,b,w=s.get("src",{}).get(p) or [s.get("nieuw",{}).get(p,"1.0"),p,s.get("nieuw",{}).get(p,"1.0")]; out(f"ii |{p}|{v}|{b}|{w}")
+        sys.exit(0)
     if "Version" in " ".join(a):
         V={p:"1.0" for p in [*s.get("pkgs",[]),*s.get("up",[]),"bash"]}; V.update(s.get("nieuw",{})); [out(f"ii |{p} {v}") for p,v in V.items()]; sys.exit(0)
     if "Priority" in " ".join(a):
@@ -111,16 +115,16 @@ elif me=="apt-get":
         if nx["to"] in "".join(open(f).read() for f in F_):
             P=[*nx.get("up",[]),"base-files"]
             if "--assume-no" in a: out(f"Need to get {nx.get('mb',100)} MB of archives.\nAfter this operation, 200 MB of additional disk space will be used."); sys.exit(1)
-            if simu: [out(f"Inst {p} [1.0] (2.0 Debian:13/stable [amd64])") for p in P]; [out(f"Remv {p} [1.0]") for p in nx.get("remv",[])]; sys.exit(100 if nx.get("nocalc") else 0)
+            if simu: [out(f"Inst {p} [1.0] (2.0 {nx.get('from','Debian:13/stable')} [amd64])") for p in P]; [out(f"Remv {p} [1.0]") for p in nx.get("remv",[])]; sys.exit(100 if nx.get("nocalc") else 0)
             if c=="upgrade": sys.exit(0)
             if nx.get("fail",0)>0: nx["fail"]-=1; s["half"]=["foo"]; s["stubborn"]=nx.get("stubborn",[]); save(); out("dpkg: error processing package foo (--configure):"); sys.exit(100)
-            t=open(root+"/etc/os-release").read(); open(root+"/etc/os-release","w").write(t.replace("bookworm",nx["to"]).replace("12","13")); s["pkgs"]=[p for p in s.get("pkgs",[]) if p not in nx.get("remv",[])]
+            t=open(root+"/etc/os-release").read(); open(root+"/etc/os-release","w").write(t.replace("bookworm",nx["to"]).replace("12","13") if nx["to"]=="trixie" else t.replace("jammy",nx["to"]).replace("22.04","24.04")); s["pkgs"]=[p for p in s.get("pkgs",[]) if p not in nx.get("remv",[])]
             s["nieuw"]={**s.get("nieuw",{}),**{p:"2.0" for p in P}}; s.update(nx.get("set",{})); s.pop("next"); save(); sys.exit(0)
     if c in("full-upgrade","upgrade") :
         rem=s.get("remv",[]) if c=="full-upgrade" else []
         if simu:
             for p in s.get("up",[]):
-              if p not in s.get("hold",[]): out(f"Inst {p} [1.0] (1.1 Debian:13/stable [amd64])")
+              if p not in s.get("hold",[]): out(f"Inst {p} "+s.get("inst",{}).get(p,"[1.0] (1.1 Debian:13/stable [amd64])"))
             for p in rem: out(f"Remv {p} [1.0]")
             sys.exit(0)
         if s.get("hang"): time.sleep(s["hang"])
@@ -135,6 +139,7 @@ elif me=="apt-get":
         s["nieuw"]={**s.get("nieuw",{}),**{p:"1.1" for p in s.get("up",[]) if p not in s.get("hold",[])}}; s["pkgs"]=[p for p in s.get("pkgs",[]) if p not in s.get("remv",[])]
         s["up"]=[p for p in s.get("up",[]) if p in s.get("hold",[])]; s["remv"]=[]
         if s.get("breaksvc"): s["failed"]=["nginx.service"]; s["ports"]=[x for x in s.get("ports",[]) if x!=443]
+        s.update(s.pop("naupdate",{}))      # what is different once the update is on: a service that stays off for example
         if s.get("newconf"): open(root+"/etc/foo.conf.dpkg-dist","w").write("x")
         save()
     if c=="purge":
@@ -167,7 +172,11 @@ elif me=="systemctl":
     if "list-units" in a and "--state=running" not in a: [out(u+" loaded failed failed x") for u in s.get("failed",[])]
     if "--state=running" in a: [out(u+" loaded active running x") for u in s.get("runs",[])]
     if "start" in a and a[-1] in s.get("stopt",[]): s["runs"]=s.get("runs",[])+[a[-1]]; s["stopt"]=[x for x in s["stopt"] if x!=a[-1]]; save()
-    if "is-active" in a: sys.exit(0)
+    if "is-active" in a:
+        n=s.get("straks",{}).get(a[-1],0)       # takes this many questions to come up
+        if n: s["straks"][a[-1]]=n-1; save()
+        sys.exit(3 if n or a[-1] in s.get("uitval",[]) else 0)
+    if "is-enabled" in a: out("enabled" if a[-1] in s.get("enabled",[]) else "disabled")
     if "try-restart" in a:
         import shutil
         for m in glob.glob(root+"/proc/*/cgroup"):
@@ -178,6 +187,7 @@ elif me=="pvesubscription":
     if s.get("sub")=="stuk": sys.exit(1)
     out("message: x\nstatus: "+s.get("sub","notfound"))
 elif me=="proxmox-backup-manager": out('{\n "message":"x",\n "status": "%s"\n}'%s.get("sub","notfound"))
+elif me=="curl" and "binnen" in s and "%{http_code}" in a: out(s["binnen"].get(a[-1],"000"))        # web addresses as seen from the machine itself
 elif me=="curl" and "web" in s:
     u=a[-1]; w=s["web"]
     if "%{http_code}" in a:

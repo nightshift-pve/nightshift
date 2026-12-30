@@ -6,7 +6,7 @@ HELP = {
   reboot DOEL...           herstarten, alleen waar nodig
   repair DOEL...           kapot pakketbeheer, repo's of Windows Update fixen
   remove WAT DOEL...       software verwijderen
-  upgrade MACHINE...       Debian naar de volgende hoofdversie
+  upgrade MACHINE...       Debian of Ubuntu naar de volgende hoofdversie
   agent DOEL...            guest agent installeren en aanzetten in VM's
   hosts                    Proxmox-hosts één voor één herstarten
   power on|off DOEL...     aanzetten (en controleren), uitzetten, of restart
@@ -21,6 +21,7 @@ HELP = {
   rollback ID              terug naar de snapshot
   cleanup                  oude eigen snapshots en logs verwijderen
   timer                    run op vaste dagen instellen
+  pause, resume            het hele cluster pauzeren, en weer verder
   round                    patchronde: elke maand één weekend, in golven
   config                   actieve instellingen
   external                 machines buiten Proxmox: backup en toegang
@@ -61,7 +62,7 @@ HELP = {
   --backup-max-age TIJD    zo oud mag die backup zijn [standaard: 24h]
  Wat er meegaat (de eerste drie: niet bij repair)
   --extras LIJST           docker,snap,flatpak of all, en apps [standaard: none]
-                           en apps, zie: nightshift help apps
+                           over apps: nightshift help apps
   --security-only          alleen beveiliging; hosts en --extras wachten dan
   --remove LIJST           deze software verwijderen [standaard: none]
   --windows-source BRON    waar Windows-updates vandaan komen:
@@ -71,11 +72,11 @@ HELP = {
   --on LIJST  --off LIJST  schakelaars voor deze keer, zie: nightshift config
   --reboot                 daarna herstarten waar nodig, hosts nooit
  Verloop
-  --parallel N             zoveel tegelijk per node [standaard: 2, check 8]
+  --parallel N             tegelijk per node [standaard: 2, check 8, upgrade 1]
   --max-failures N         stoppen na zoveel mislukkingen [standaard: 3 of 5%]
   --rest-now               run: niet wachten op de testgroep (tag canary)
   --until UU:MM            daarna begint er niets nieuws meer
-  --preview                alleen tonen hoe lang het duurt en wie herstart
+  --preview                run: alleen tonen hoe lang het duurt en wie herstart
   --plain                  tekstregels in plaats van het live scherm
  Volgorde
   --sort KOLOM             id, naam, node, soort, status, reboot, backup of
@@ -135,6 +136,9 @@ HELP = {
   hosts restart            alle hosts waar dat nodig is
   hosts restart pve1 ...   deze hosts, ook als het niet nodig is
   hosts stop               de host die bezig is afmaken, daarna stoppen
+  hosts down [NODE...]     wat er gebeurt als een host herstart of uitvalt: wie
+                           verhuist, wie uitgaat, en of quorum en Ceph blijven
+  hosts ready [NODE...]    klaar voor Proxmox 9? Kijkt alleen (pve8to9 --full)
  Per host
   1  machines eraf         VM's zonder onderbreking, containers met een korte
                            herstart; wat niet weg kan, gaat zolang uit
@@ -147,8 +151,10 @@ HELP = {
  Opties
   --skip-fixed             host overslaan als er iets niet weg kan
   --leave                  machines daarna niet terugzetten
+  --ceph-stop              ook als Ceph daardoor opslag stilzet
 """,
     "overig": """OPTIES VAN ANDERE COMMANDO'S
+  software --all           ook wat niemand zelf heeft geïnstalleerd
   list --not DOEL...       guests weglaten
   list --sort KOLOM        ook op os, bereikbaar of tags
   report --full            alle details en uitleg van de laatste run
@@ -169,10 +175,16 @@ HELP = {
   timer 06:00 run DOEL...  elke dag om 06:00, met alle opties van run
   timer 06:00 DAGEN run DOEL...
                            alleen dan: mon,thu of 1,15,last (van de maand) of
-                           2-tue (tweede dinsdag) of last-sun
+                           2-tue (tweede dinsdag) of last-sun; 2-tue+3 is
+                           3 dagen na de updatedag van Microsoft
   timer                    alle schema's, ook die uit de webinterface
   timer off                alle schema's weg
   - loopt er al een run, dan wacht een schema tot die klaar is
+  pause [DATUM]            niets begint meer vanzelf, tot en met die datum of
+                           tot resume: geen schema's, patchronde of herstart
+                           van hosts. Controles gaan door, zelf starten kan
+    --why TEKST            waarom, dat staat er dan bij
+  resume                   weer verder
 """,
     "ronde": """PATCHRONDE (elke maand één weekend alles bijwerken)
   round                    wat er wanneer gebeurt, en hoe het nu staat
@@ -187,6 +199,8 @@ HELP = {
   - gaat er in de testgroep iets mis, dan blijft de rest staan tot jij kiest
  Opties bij on en set
   --week N                 1 t/m 4, of 5 = laatste weekend [standaard: 3]
+  --after N                of: het eerste weekend minstens N dagen na de
+                           updatedag van Microsoft (tweede dinsdag)
   --from UU:MM             begin op zaterdag [standaard: 22:00]
   --to UU:MM               daarna niets nieuws meer [standaard: 12:00]
   --test-days N            testgroep zoveel dagen eerder [standaard: 2]
@@ -263,7 +277,7 @@ HELP = {
   - kiezen met: vps, ext:vps of external; ze horen ook bij all en linux
  Eerst een backup
   - Nightshift kan er zelf geen maken, daarom werkt hij pas bij als jij
-    zegt dat er een is: nightshift external confirm vps
+    zegt dat er een is: nightshift external confirm vps (--undo: toch niet)
   - dat geldt 7 dagen, instellen met: external_backup = "14d", of "off"
   - of laat je eigen backupscript dit doen als het klaar is:
       touch /var/lib/nightshift-backup
@@ -279,6 +293,7 @@ HELP = {
 """,
     "hoofdversie": """NIEUWE HOOFDVERSIE (upgrade MACHINE...)
   Debian 11 naar 12, en 12 naar 13
+  Ubuntu Server 22.04 naar 24.04
   - alleen met de hand, en je noemt elke machine zelf
  Zo gaat het
   1  eerst uitrekenen of het past, zonder iets te veranderen
@@ -286,12 +301,16 @@ HELP = {
   3  bijwerken binnen de oude versie, dan de repo's om, dan de upgrade
   4  herstarten en nakijken: diensten, poorten en netwerk
   - gaat er iets mis, dan komt de snapshot vanzelf terug
-  - repo's van anderen gaan mee als zij de nieuwe versie hebben
+  - repo's van anderen gaan mee als zij de nieuwe versie hebben. Zo niet, dan
+    blijven ze bij Debian staan en gaan ze bij Ubuntu uit; je leest welke
   - eigen instellingen blijven, de nieuwe standaard komt ernaast te staan
   - de snapshot blijft staan: nightshift rollback ID
  Dit houdt het tegen
   vastgezette pakketten, een kapotte apt, te weinig ruimte, of een Proxmox die
-  de nieuwe Debian nog niet in een container kan starten
+  de nieuwe versie nog niet in een container kan starten
+  - bij Ubuntu ook: een bureaublad, RabbitMQ, of ufw naast iptables-persistent
+ Opties
+  --not  --parallel  --max-failures  --until  --plain  --sort  --reverse
 """,
     "docker": """DOCKER (--extras docker)
   - check laat altijd zien welke containers een nieuwere versie hebben
@@ -335,6 +354,18 @@ HELP = {
   - elk hoogstens 15 minuten
   - gaat 'before' mis, dan wordt de machine niet bijgewerkt
   - 'after' draait altijd als 'before' aan de beurt was
+ Wat moet werken (must_work), per machine
+    [machines.120]
+    must_work = ["https://10.0.0.5/login", "tcp:5432", "service:nginx"]
+  - een webadres moet een code onder 400 geven, een eigen certificaat mag.
+    Gevraagd vanaf de host. Komt die er niet bij, dan in de machine zelf,
+    net als een adres met localhost. Er wordt niet doorgestuurd
+  - tcp:POORT luistert op de machine zelf, service:NAAM draait
+  - werkt het na een update of herstart niet meer, dan is de machine niet in
+    orde. Met --auto-rollback gaat hij terug naar de snapshot
+  - het krijgt 5 minuten om op te komen, Windows 10
+  - wat vooraf al niet werkte, wordt alleen gemeld
+  - het adres kan in het verslag staan, dus zet er geen sleutel in
 """,
     "mail": """MAIL EN MELDINGEN
   mail to ADRES[,ADRES]    wie het verslag krijgt
@@ -380,6 +411,9 @@ HELP = {
   - versleuteld, met het certificaat van Proxmox zelf
   - alleen bereikbaar vanaf het eigen netwerk (privé-adressen)
   - aanmelden met je Proxmox-account, met 2FA als dat daar aanstaat
+  - heeft Proxmox een realm met OpenID (Entra, Authentik, Keycloak), dan
+    staat die er als knop bij. Zet bij je aanbieder ook het adres van
+    Nightshift bij de toegestane adressen: https://node:8008
   - rechten komen uit Proxmox, voor wie ze op het hele cluster heeft:
     Administrator beheert, PVEVMAdmin voert uit, PVEAuditor kijkt
   - of zet iemand in Proxmox in een van deze groepen:
@@ -431,10 +465,12 @@ CHECKMK (via piggyback)
   api remove NAAM          intrekken
   api test NAAM            proefbericht naar het adres voor terugmelden
   api docs                 alle adressen; ook op /api/v1/openapi.json
+  - voor een dashboard: summary geeft de stand in een paar getallen
+    (Home Assistant), metrics per machine (Prometheus). view is genoeg
   - sleutels maken en een nieuwe versie plaatsen kan nooit via de API
   - een sleutel mag nooit meer dan wie hem maakte of overnam
   - wat een sleutel laat doen staat met zijn naam in het logboek
-  - in een rustperiode doet de API alleen controles
+  - is het cluster gepauzeerd, dan doet de API alleen controles
 """,
     "voorbeelden": """VOORBEELDEN
  Eerst kijken
@@ -497,5 +533,5 @@ HELP_FOR = {    # command or topic -> parts of the help
     "remove": ("doel", "verwijderen", "tags", "voorbeelden"), "agent": ("doel", "agent"), "hosts": ("hosts",),
     "power": ("commando's", "doel"), "changes": ("doel",),
     "list": ("doel", "overig"), "software": ("verwijderen",),
-    **dict.fromkeys(("watch", "stop", "report", "rollback", "cleanup", "timer"), ("overig",)),
+    **dict.fromkeys(("watch", "stop", "report", "rollback", "cleanup", "timer", "pause", "resume"), ("overig",)),
     "round": ("ronde",), "ronde": ("ronde",), "mail": ("mail",), "api": ("api",), "notify": ("mail",), **dict.fromkeys(("install", "uninstall", "self-update", "version"), ("installeren",)), "web": ("web",), "checkmk": ("web",), "config": ("config",), "tags": ("tags",), "docker": ("docker",), "windows": ("windows",)}

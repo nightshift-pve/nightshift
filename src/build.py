@@ -12,11 +12,11 @@ sys.path.insert(0, str(HERE / "lang"))
 sys.dont_write_bytecode = True
 import translate  # noqa: E402
 
-OLD_LIMIT = 1_200_000      # this large a new version may be for whoever is still on 5.17 or older
+MOST = 1_500_000     # every published version accepts 3 MB; this only keeps an eye on it
 # In this order they end up in the file. The first ones are what a run is made of, the rest are the parts around it
 PARTS = ("help.py", "lang/help_en.py", "settings.py", "lang.py", "config.py", "software.py", "cluster.py", "lock.py",
-         "worker.py", "haos.py", "inside.py", "net.py", "apps.py", "reach.py", "restart.py", "guest.py", "pairs.py",
-         "report.py", "commands.py", "mail.py", "round.py", "web.py", "follow.py", "api.py", "newer.py", "external.py", "hosts.py")
+         "worker.py", "haos.py", "inside.py", "net.py", "works.py", "apps.py", "reach.py", "restart.py", "guest.py", "pairs.py",
+         "report.py", "commands.py", "mail.py", "rest.py", "round.py", "web.py", "follow.py", "api.py", "newer.py", "attacked.py", "external.py", "hosts.py")
 KEEP = {"lang.py": "\n\n", "web.py": "\n"}      # empty lines that belong after it
 PAGE_WORDS = {'<html lang="nl">': '<html lang="en">', 'aria-label="Schermen"': 'aria-label="Pages"', 'aria-label="Status en opdrachten"': 'aria-label="Status and tasks"'}
 
@@ -77,8 +77,8 @@ def main():
         assert f"@@{mark}@@" in text, mark
         text = text.replace(f"@@{mark}@@", part)
     size = len(text.encode())
-    if size >= OLD_LIMIT:
-        sys.exit(f"{size} bytes: the web interface of 5.10 up to and including 5.17 would no longer accept it as an upload (limit {OLD_LIMIT})")
+    if size >= MOST:
+        sys.exit(f"{size} bytes, more than the {MOST} we allow ourselves")
     out = HERE.parent / "nightshift"
     out.write_text(text)
     out.chmod(0o755)

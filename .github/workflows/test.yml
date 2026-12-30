@@ -104,18 +104,18 @@ jobs:
           bash src/test/real_vm.sh disk.qcow2
 
   upgrade:
-    name: Next Debian from ${{ matrix.image }}
+    name: Next version from ${{ matrix.image }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        image: ['debian:11', 'debian:12']
+        image: ['debian:11', 'debian:12', 'ubuntu:22.04']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: To the next Debian and check again
+      - name: To the next version and check again
         env:
           IMAGE: ${{ matrix.image }}
         run: docker run --rm -v "$PWD/src:/src:ro" "$IMAGE" sh /src/test/real_upgrade.sh

@@ -4,7 +4,7 @@
 # safety = what happens when something goes wrong, away = HA, and a host that does not come back, ceph = hosts with Ceph on them). Needs root, /dev/kvm, qemu, genisoimage, nfs-kernel-server, dnsmasq.
 # Changes the network and the exports of the computer it runs on: only for a throwaway one.
 set -u
-dir=$1; file=$(realpath "$2"); part=${3:-hosts}; bad=0; t0=$SECONDS
+here=$(dirname "$(realpath "$0")"); dir=$1; file=$(realpath "$2"); part=${3:-hosts}; bad=0; t0=$SECONDS
 [ "$(id -u)" = 0 ] && [ -w /dev/kvm ] || { echo "needs root and /dev/kvm"; exit 2; }
 mkdir -p "$dir/share" && cd "$dir" || exit 2
 say() { printf '\n=== %s (%s s)\n' "$1" $((SECONDS - t0)); }
@@ -238,6 +238,10 @@ vm 1 disk1.qcow2 3700; up 1 'pvecm status | grep -q "Quorate: *Yes" && touch /et
 o=$(N run 103 --plain); echo "$o" | tail -n 8; has "$o" 'dns02.*(up to date|updated)'; t "after the power is back the next run just works" $?
 finish
 fi
+
+say "signing in through OpenID"
+n 1 'pveum realm add sso --type openid --issuer-url http://10.9.0.1:9000 --client-id nightshift --client-key test --username-claim preferred_username && pveum user add anna@sso && pveum acl modify / --users anna@sso --roles PVEAuditor && nightshift web'
+python3 "$here/real_openid.py" 9000 https://10.9.0.11:8008; t "signing in through OpenID, by way of Proxmox itself" $?
 
 say "updating everything"
 o=$(N run linux --plain); echo "$o" | tail -n 30

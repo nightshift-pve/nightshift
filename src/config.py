@@ -1,8 +1,8 @@
 # ------------------------------------------------------------------ helpers
-def duration(text):
+def duration(text, name=""):
     m = re.fullmatch(r"\s*(\d+)\s*([smhdw]?)\s*", str(text))
     if not m:
-        raise Usage(f"ongeldige tijdsduur '{text}', gebruik bijvoorbeeld 30m, 24h of 7d")
+        raise Usage(f"{name and name + ': '}ongeldige tijdsduur '{text}', gebruik bijvoorbeeld 30m, 24h of 7d")
     return int(m[1]) * {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}[m[2]]
 
 
@@ -149,7 +149,7 @@ def outside(text):
 
 def check_config(cfg):
     for k in ("backup_max_age", "snapshot_keep", "log_keep", "timeout", "stall", "lock_wait", "wait_users_max"):
-        duration(cfg[k])
+        duration(cfg[k], k)
     for k, least, text in (("stall", 60, "1m"), ("timeout", 300, "5m")):
         if POLL >= 1 and duration(cfg[k]) < least:
             raise Usage(f"{k} moet minstens {text} zijn")
@@ -170,10 +170,10 @@ def check_config(cfg):
             if where and (k not in OWN or type(v) is not type(DEFAULTS[k])):
                 raise Usage(f"{where}'{k}' {'heeft het verkeerde type' if k in OWN else 'kan niet per machine'}")
         if c.get("external_backup", "off") != "off":
-            duration(c["external_backup"])
+            duration(c["external_backup"], where + "external_backup")
         wrong = [str(x) for x in c.get("extras", []) if x not in (*EXTRAS, APPS)]
         if wrong:
-            raise Usage(f"{where}onbekende extra '{wrong[0]}', kies uit: {', '.join((*EXTRAS, APPS))} of all")
+            raise Usage(f"{where}onbekende extra '{wrong[0]}', kies uit: {', '.join((*EXTRAS, APPS))}" + (" of all" if not where and cfg.get("forced") else ""))
         for k in SOFT_LISTS:
             check_names(k, c.get(k, []), where)
         both = {*c.get("remove", [])} & {*c.get("ensure", [])}
@@ -182,6 +182,9 @@ def check_config(cfg):
         for k in ("before", "after"):
             if len(c.get(k, "")) > 4000 or re.search(r"[\x00-\x08\x0b-\x1f\x7f]", c.get(k, "")):
                 raise Usage(f"{where}{k} is te lang of bevat een vreemd teken")
+        if c.get("must_work") and not where:
+            raise Usage("must_work kan alleen per machine, onder [machines.NUMMER]")
+        work_check(c.get("must_work", []), where)
     round_check(cfg["round"])
     if not 0 <= cfg["test_days"] <= 60:
         raise Usage("test_days moet tussen 0 en 60 liggen")
@@ -192,14 +195,10 @@ def check_config(cfg):
             raise Usage(f"{k} moet minstens 1 zijn")
     if cfg["max_removals"] < 0:
         raise Usage("max_removals kan niet onder 0")
-    if cfg["pause"]:
-        a, _, b = cfg["pause"].partition("..")
-        try:
-            good = time.strptime(a, "%Y-%m-%d") <= time.strptime(b, "%Y-%m-%d") and len(cfg["pause"]) == 22
-        except ValueError:
-            good = False
-        if not good:
-            raise Usage("pause moet twee datums zijn, bijvoorbeeld 2026-12-24..2027-01-02")
+    try:
+        rests(cfg["pause"])
+    except ValueError:
+        raise Usage("pause moet twee datums zijn, bijvoorbeeld 2026-12-24..2027-01-02") from None
     if not re.fullmatch(r"([A-Za-z0-9][A-Za-z0-9._-]*)?", cfg["backup_storage"]):
         raise Usage("backup_storage is geen geldige naam van een storage")
     for vm, dest in cfg["ssh"].items():     # must never be read as an ssh option

@@ -34,7 +34,7 @@ def string(i):
     return i+1
 code(0,False)
 fn=set(re.findall(r"^function ([\w-]+)",t,re.M)); own=set(re.findall(r"(?<![\w-])((?:Write|Read|Save|Set|Add|Complete|Test|Get|Find|Reset|Invoke|Repair|Install|Start)-[A-Z]\w+)",t))
-known={"Test-Path","Get-Date","Get-CimInstance","Get-NetTCPConnection","Write-Verbose","Start-Service","Start-Sleep","Start-ScheduledTask","Get-ChildItem","Get-ItemProperty","Start-Process","Get-Item","Get-MpComputerStatus","Get-Process","Get-Service",
+known={"Test-Path","Add-Type","Get-Date","Get-CimInstance","Get-NetTCPConnection","Write-Verbose","Start-Service","Start-Sleep","Start-ScheduledTask","Get-ChildItem","Get-ItemProperty","Start-Process","Get-Item","Get-MpComputerStatus","Get-Process","Get-Service",
        "Get-Volume","Get-WinEvent","Get-WindowsImage","Set-ItemProperty"}
 print("unknown functions:",sorted(own-fn-known)); print("unused:",[f for f in fn if len(re.findall(re.escape(f)+r"\b",t))<2])
 low={}; [low.setdefault(v.lower(),set()).add(v) for v in re.findall(r"\$(?:script:)?(\w+)",t)]

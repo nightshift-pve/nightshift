@@ -127,7 +127,7 @@ def mail_html(m, image="cid:nacht"):
     """m: cluster, title, when, head, lead, nodes, stats, steps, attention, changes, notes, next, url"""
     e = lambda x: html.escape(str(x), quote=True)
     ink, mute, line = "#2b2430", "#746a79", "#ece6ec"
-    cell = lambda body, style="", more="": f'<td style="{FONT};{style}" {more}>{body}</td>'
+    cell = lambda body, style="", more="": f'<td style="{FONT};word-break:break-word;{style}" {more}>{body}</td>'
     space = lambda n, bg="": f'<tr><td height="{n}" {f"bgcolor={chr(34)}{bg}{chr(34)}" if bg else ""} style="height:{n}px;line-height:{n}px;font-size:1px">&nbsp;</td></tr>'
     title = lambda t: f'<tr>{cell(e(t), f"padding:30px 32px 10px;font-size:17px;font-weight:600;letter-spacing:-.01em;color:{ink}")}</tr>'
     tint = {"ok": "#8fd89a", "gold": "#f0cda9", "bad": "#f58d86", "": "#f7f2ef"}
@@ -200,8 +200,8 @@ def mail_html(m, image="cid:nacht"):
             '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#efe9ee" style="background:#efe9ee"><tr><td align="center" style="padding:24px 10px">'
             '<!--[if mso]><table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0"><tr><td><![endif]-->'         # Outlook does not know max-width
             '<table role="presentation" width="600" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="width:100%;max-width:600px;background:#ffffff;border-radius:14px;overflow:hidden">'
-            + "".join(out) + f'</table><p style="{FONT};margin:16px 0 0;font-size:12px;line-height:18px;color:#8a7f8d">' + T("In het plaatje is elk gebouw een host en elk raam een machine.") + "<br>"
-            + T("Fel verlicht is bijgewerkt, rood vraagt aandacht.") + '</p><!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>')
+            + "".join(out) + f'</table><p style="{FONT};margin:16px 0 0;font-size:12px;line-height:18px;color:#8a7f8d">' + (T("In het plaatje is elk gebouw een host en elk raam een machine.") + "<br>"
+                  + T(m.get("lit") or "Fel verlicht is bijgewerkt, rood vraagt aandacht.") if m["nodes"] else "") + '</p><!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>')
 
 
 def count(n, one, many):
@@ -214,13 +214,14 @@ def named(names):
     return Said(also.join([", ".join(names[:-1]), names[-1]] if 1 < len(names) <= 8 else [", ".join(names[:8])]) + (more if len(names) > 8 else ""))
 
 
-def mail_facts(jobs, inv):
-    """What there is to say about the results. jobs: {machine: result}"""
+def mail_facts(jobs, inv, hot=()):
+    """What there is to say about the results. jobs: {machine: result}, hot: from attacked_in"""
     ok = [j for j in jobs.values() if j["result"] == "ok"]
     same = [j for j in jobs.values() if j["result"] == "uptodate"]
     bad = [j for j in jobs.values() if j["result"] in ("failed", "unhealthy", "rolledback")]
     left = [j for j in jobs.values() if j["result"] is None or j["result"] == "skipped" and j["msg"].startswith("run ge")]
     stay = [j for j in jobs.values() if stuck(j)]
+    half = [j for j in jobs.values() if blind(j)]
     down = [j for j in jobs.values() if j.get("down")]
     boot = [j for j in jobs.values() if j["reboot"] and j["kind"] != "host" and j not in bad]
     hosts = [j for j in jobs.values() if j["reboot"] and j["kind"] == "host"]
@@ -229,20 +230,28 @@ def mail_facts(jobs, inv):
     for g in inv:
         if g["kind"] != "host":
             nodes.setdefault(g["node"], []).append(look.get(id(jobs.get(g["key"])), "skip"))
+    full = sum(not blind(j) for j in same)
     head = {"failed": "is niet goed bijgewerkt", "unhealthy": "heeft je nodig na de update", "rolledback": "is teruggezet"}
     need = [{"name": Said(j["name"]), "head": head[j["result"]], "bad": True, "text": "; ".join(dict.fromkeys([j["msg"], *j["warnings"][-1:]]))[:400]} for j in bad]
     why = {}
     for j in stay:
-        why.setdefault(re.split(r"[:(.]", j["msg"])[0] if not j["msg"].startswith("geen vangnet") else j["msg"], []).append(j)
+        why.setdefault("teruggezet, daarom slaat de planning ze over." if j["msg"].startswith("teruggezet op ") else
+                       re.split(r"[:(.]", j["msg"])[0].strip() if not re.match(r"^(geen vangnet|niet aangeraakt)", j["msg"]) else j["msg"], []).append(j)
     for text, js in why.items():
         need.append({"name": named([j["name"] for j in js]), "head": "is overgeslagen" if len(js) == 1 else "zijn overgeslagen", "bad": False,
                      "text": js[0]["msg"][:400] if len(js) == 1 else cap(text)})
+    if half:
+        need.append({"name": named([j["name"] for j in half]), "head": "kan niet alle updates zien" if len(half) == 1 else "kunnen niet alle updates zien", "bad": False,
+                     "text": "; ".join(dict.fromkeys(blind(j) for j in half))[:400]})
     if left:
-        need.append({"name": count(len(left), "machine", "machines"), "head": "niet aan de beurt gekomen", "bad": False, "text": join_names([j["name"] for j in left][:8]) + (" en meer" if len(left) > 8 else "")})
+        need.append({"name": count(len(left), "machine", "machines"), "head": "niet aan de beurt gekomen", "bad": False, "text": named([j["name"] for j in left])})
     for js, text in ((boot, "De updates staan erop, alleen de herstart moet nog."), (hosts, "Nightshift kan de hosts één voor één herstarten: kies op het overzicht Herstart nodig.")):
         if js:
             need.append({"name": named([j["name"] for j in js]), "head": "wacht nog op een herstart" if len(js) == 1 else "wachten nog op een herstart", "bad": False,
                          "text": js[0].get("hold") if len(js) == 1 and js[0].get("hold") else text})
+    if hot:
+        need.insert(0, {"name": named([j["name"] for j, _ in hot]), "head": "heeft nog een lek dat nu wordt aangevallen" if len(hot) == 1 else "hebben nog een lek dat nu wordt aangevallen", "bad": False,
+                        "text": f"De update staat klaar: {named(sorted({x for _, names in hot for x in names}))}"})
     os_of = {g["key"]: g["os"] for g in inv}
     rows = []
     for name, mine, one, many in (("Linux", [j for j in ok if j["kind"] != "host" and os_of.get(j["key"]) != "windows"], "pakket", "pakketten"),
@@ -256,14 +265,15 @@ def mail_facts(jobs, inv):
         rows.append(("Verwijderd", join_names(gone[:6]), count(sum(bool(j.get("removed")) for j in jobs.values()), "machine", "machines")))
     long = max(down, key=lambda j: j["down"], default=None)
     notes = [("Langste onderbreking", f"{long['name']}, herstart", clock(long["down"]))] if long else []
-    return {"ok": ok, "same": same, "bad": bad, "left": left, "stay": stay, "down": down, "need": need, "changes": rows, "notes": notes, "nodes": list(nodes.values()),
-            "stats": [(len(ok), "bijgewerkt", "gold"), (len(same), "waren al bij" if len(same) != 1 else "was al bij", ""), (len(down), "herstart", ""),
+    return {"ok": ok, "same": same, "bad": bad, "left": left, "stay": stay, "half": half, "down": down, "need": need, "changes": rows, "notes": notes, "nodes": list(nodes.values()),
+            "stats": [(len(ok), "bijgewerkt", "gold"), (full, "waren al bij" if full != 1 else "was al bij", ""), (len(down), "herstart", ""),
                       (len(need), "vragen aandacht" if len(need) != 1 else "vraagt aandacht", "bad" if bad else "gold") if need else (0, "problemen", "ok")]}
 
 
 def verdict_line(f, what="machines"):
     """The heading and the sentence below it."""
     n, good = len(f["ok"]) + len(f["same"]) + len(f["bad"]) + len(f["left"]) + len(f["stay"]), len(f["ok"]) + len(f["same"])
+    good -= len(f["half"])
     if not n:
         return "Er was niets te doen", "Geen enkele machine kwam aan de beurt."
     head = ("Alles is bij" if n == 1 else f"Alle {n} {what} zijn bij") if good == n else f"{good} van {n} {what} {'is' if good == 1 else 'zijn'} bij"
@@ -275,13 +285,15 @@ def verdict_line(f, what="machines"):
 def run_mail(st):
     """Message after an ordinary run."""
     inv = inventory()[1]
-    f = mail_facts({j["key"]: j for j in st["jobs"]}, inv)
+    f = mail_facts({j["key"]: j for j in st["jobs"]}, inv, attacked_in(st))
     head, lead = verdict_line(f)
     title = {"run": "Updates", "check": "Controle", "reboot": "Herstarten", "remove": "Software verwijderen", "repair": "Repareren", "agent": "Guest agent", "upgrade": "Nieuwe hoofdversie"}.get(st["mode"], st["mode"])
     n = len(st["jobs"])
     if st["mode"] != "run":
         # count what really happened: whoever could not be reached or needed nothing is not 'restarted' or 'fine'
         bad, mode = len(f["bad"]), st["mode"]
+        for a in f["need"] if mode != "upgrade" else ():       # nothing was updated here
+            a["head"] = {"is niet goed bijgewerkt": "ging mis", "heeft je nodig na de update": "heeft je nodig"}.get(a["head"], a["head"])
         did = len(f["ok"]) + (len(f["same"]) if mode in ("check", "repair") else 0)
         word = {"check": "gecontroleerd", "reboot": "herstart", "remove": "opgeschoond", "repair": "nagelopen"}.get(mode, "klaar")
         head = f"{bad} van {n} machines {'ging' if bad == 1 else 'gingen'} mis" if bad else f"{count(did, 'machine', 'machines')} {word}" if did else "Er was niets te doen"
@@ -297,7 +309,8 @@ def run_mail(st):
         lead = f"De run is eerder gestopt: {st['stop']}."
     notes = [("Tijdstip", f"{day_name(st['start'])}, {hhmm(st['start'])} tot {hhmm(st['end'] or time.time())}", clock((st["end"] or time.time()) - st["start"])), *f["notes"]]
     return {"cluster": cluster_name(), "title": title, "when": st.get("label") or st["title"], "head": head, "lead": lead, "nodes": f["nodes"], "stats": f["stats"],
-            "steps": None, "attention": f["need"], "changes": f["changes"], "notes": notes, "next": None, "url": web_url(), "bad": len(f["bad"]), "run": st["run"]}
+            "steps": None, "attention": f["need"], "changes": f["changes"], "notes": notes, "next": None, "url": web_url(), "bad": len(f["bad"]), "run": st["run"],
+            "lit": {"check": "Fel verlicht heeft updates, rood vraagt aandacht.", "reboot": "Fel verlicht is herstart, rood vraagt aandacht."}.get(st["mode"], "")}
 
 
 def round_mail(rd, st, month, why="", wave=None):
@@ -313,9 +326,10 @@ def round_mail(rd, st, month, why="", wave=None):
         if not mine:
             continue
         bad, left = sum(j["result"] in ("failed", "unhealthy", "rolledback") for j in mine), len(x.get("left", []))
+        out = sum(j["result"] == "skipped" for j in mine) - sum(j["key"] in x.get("left", []) for j in mine)
         n = count(len(mine), *(("host", "hosts") if w == "hosts" else ("machine", "machines")))
         steps.append({"name": WAVES[w], "day": day_name(x["start"], True), "when": f"{hhmm(x['start'])} - {hhmm(x['end'] or now) if x.get('end') else '...'}",
-                      "s": "bad" if bad else said.get(x.get("state"), "ok"), "n": n + (f", {bad} ging{'en' if bad > 1 else ''} mis" if bad else f", {left} niet op tijd" if left else ", alles goed")})
+                      "s": "bad" if bad else said.get(x.get("state"), "ok"), "n": n + (f", {bad} ging{'en' if bad > 1 else ''} mis" if bad else f", {left} niet op tijd" if left else ", overgeslagen" if out == len(mine) else f", {out} overgeslagen" if out > 0 else ", alles goed")})
     order = list(WAVES)
     steps.sort(key=lambda s: order.index(next(k for k, v in WAVES.items() if v == s["name"])))
     ends = [x["end"] for x in st["waves"].values() if x.get("end") and x.get("runs")]
@@ -326,7 +340,7 @@ def round_mail(rd, st, month, why="", wave=None):
         head = "De patchronde wacht op je akkoord" if waits else "De patchronde staat stil"
         lead = "De testgroep is klaar. Zonder akkoord begint de rest niet." if waits else f"{why[0].upper() + why[1:]}. Er wordt niets meer bijgewerkt tot jij kiest: opnieuw of toch door."
     elif wave:
-        name += f", {WAVES[wave].lower() if wave != 'hosts' else 'hosts'}"
+        name += f", {T(WAVES[wave]).lower() if wave != 'hosts' else 'hosts'}"
     after = rd.times(month_after(month), st)
     nxt = None if why or wave else (f"Volgende ronde: weekend van {day_name(after['begin']).split(' ', 1)[1]}",
                                     (f"De testgroep gaat {day_name(after['test'])} al, de rest zaterdag om {hhmm(after['begin'])}." if after["test"] != after["begin"]
@@ -399,7 +413,7 @@ def pve_sections(path):
     except OSError:
         return out
     for line in lines:
-        if m := re.match(r"([a-z]+):\s+(\S+)\s*$", line):
+        if m := re.match(r"([a-z-]+):\s+(\S+)\s*$", line):
             now = {"_kind": m[1], "_name": m[2]}
             out.append(now)
         elif now is not None and line[:1].isspace() and line.strip():
@@ -691,7 +705,7 @@ def send_mail(dest, m, extra=None, test=False):
 
 
 def send_once(dest, m, extra=None):
-    m = T_all(m, ("cluster", "nodes", "url", "run", "bad"))
+    m = T_all(m, ("cluster", "nodes", "url", "run", "bad", "lit"))
     kind, _, addr = dest.partition(":")
     subject, text = f"Nightshift {m['cluster']}: {m['head']}", mail_text(m)
     if kind == "mail":

@@ -61,7 +61,31 @@ def reachable(r):
     return "noupdate" not in r["tags"] and r["t"] != "staat uit" and not r.get("held")
 
 
-def print_forecast(cfg, keys, reboot, until):
+def wait_for_test(cfg, jobs, guests, named):
+    """Which machines a run now would skip because of the test group: the rule of Worker.wave, if the test group goes well."""
+    days, now, fresh, late = cfg.get("test_days", 0), time.time(), 20 * 3600, set()
+    if not days or cfg.get("security_only"):
+        return late
+    try:
+        old = json.loads((LOGDIR / "testgroep.json").read_text())
+    except (OSError, ValueError):
+        old = {}
+    family = lambda t: "windows" if t.os == "windows" else "linux"
+    for fam in ("linux", "windows"):
+        if not any("canary" in g.tags and not g.template and family(g) == fam for g in guests):
+            continue
+        w = (old.get(fam) if isinstance(old, dict) else None) or {}
+        old_open = w.get("open") and now - w["open"] > fresh
+        if any("canary" in t.tags and family(t) == fam for t in jobs):
+            w = {"start": now} if not w or w.get("bad") or old_open else w
+        elif w.get("bad") or old_open:
+            w = {}
+        if not w.get("start") or not w.get("open") and now - w["start"] < days * 86400 - 7200:
+            late |= {t.key for t in jobs if t.kind != "host" and "canary" not in t.tags and family(t) == fam and t.key not in named}
+    return late
+
+
+def print_forecast(cfg, keys, reboot, until, held_up=()):
     runs = Runs().all()
     rows = [r for r in machines(runs)[2] if r["key"] in keys]
     got = forecast([r for r in rows if reachable(r)], history(runs), cfg, time.time(), reboot, until)
@@ -75,6 +99,8 @@ def print_forecast(cfg, keys, reboot, until):
         print(f"\nKlaar rond {hhmm(max(x['end'] for x in went))}")
     if late:
         print(f"Komt waarschijnlijk niet aan de beurt: {join_names(late)}")
+    if held_up:
+        print(f"Wacht op de testgroep: {join_names(held_up)}")
     return 0
 
 
@@ -85,9 +111,9 @@ def hhmm(t):
 # ------------------------------------------------------------------ patch round
 # Update everything in one weekend each month, in waves: first (a few days earlier) the test group, then the regular
 # machines, then the important ones, the hosts last. If a wave goes wrong, the round stops until someone chooses.
-ROUND = {"on": False, "week": 3, "from": "22:00", "to": "12:00", "test_to": "06:00", "hosts": True,
+ROUND = {"on": False, "week": 3, "after": 0, "from": "22:00", "to": "12:00", "test_to": "06:00", "hosts": True,
          "approve": False, "snapshot": False, "backup": False, "reboot": True, "auto_rollback": False, "extras": False, "apps": False, "mail": "end", "ahead": True}
-ROUND_TEXT = {"on": "patchronde aan", "week": "welk weekend: 1 tot en met 4, of 5 = het laatste", "from": "begin, op zaterdag",
+ROUND_TEXT = {"on": "patchronde aan", "week": "welk weekend: 1 tot en met 4, of 5 = het laatste", "after": "of het eerste weekend zoveel dagen na de updatedag van Microsoft, 0 = niet", "from": "begin, op zaterdag",
               "to": "op zondag, daarna begint er niets nieuws",
               "test_to": "tot zo laat mag de testgroep beginnen", "hosts": "ook de Proxmox-hosts, als laatste",
               "approve": "pas verder na de testgroep als iemand akkoord geeft", "snapshot": "eerst een snapshot", "backup": "eerst een nieuwe backup",
@@ -105,6 +131,8 @@ def round_check(d):
     r = {**ROUND, **d}
     if not 1 <= r["week"] <= 5:
         raise Usage("[round]: week moet 1 tot en met 5 zijn")
+    if not 0 <= r["after"] <= 21:
+        raise Usage("[round]: after moet 0 tot en met 21 zijn")
     for k in ("from", "to", "test_to"):
         if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", r[k]):
             raise Usage(f"[round]: geef {k} als 22:00")
@@ -131,6 +159,13 @@ def saturday(month, week):
     first = (5 - calendar.weekday(y, m, 1)) % 7 + 1
     days = list(range(first, calendar.monthrange(y, m)[1] + 1, 7))
     return days[-1] if week == 5 else days[week - 1]
+
+
+def patch_saturday(month, after):
+    """The first Saturday at least so many days after the second Tuesday, the day Microsoft brings out its updates. Counts on past the end of the month."""
+    y, m = map(int, month.split("-"))
+    day = 8 + (1 - calendar.weekday(y, m, 1)) % 7 + after
+    return day + (4 - after) % 7
 
 
 def round_state(change=None):
@@ -161,11 +196,12 @@ class Round:
     def times(self, month, st):
         def at(days, clock_):
             return time.mktime((y, m, d + days, *map(int, clock_.split(":")), 0, 0, 0, -1))
-        y, m, d = map(int, (st["moved"].get(month) or f"{month}-{saturday(month, self.r['week']):02d}").split("-"))
-        a, _, b = self.cfg["pause"].partition("..")
-        while a:                    # if the weekend falls in the rest period, then the first weekend after it
+        day = patch_saturday(month, self.r["after"]) if self.r["after"] else saturday(month, self.r["week"])
+        y, m, d = map(int, (st["moved"].get(month) or f"{month}-{day}").split("-"))
+        rest, today = rests(self.cfg["pause"]), time.strftime("%Y-%m-%d")
+        while rest:                 # if the weekend falls in a rest period, then the first weekend after it
             days = [time.strftime("%Y-%m-%d", time.localtime(at(n, "12:00"))) for n in (0, 1)]
-            if days[1] < a or days[0] > b:
+            if not any(days[1] >= a and days[0] <= (b or max(a, today)) for a, b, _ in rest):
                 break
             d += 7
         r, before = self.r, -self.r["test_days"]
@@ -245,6 +281,8 @@ class Round:
                 if busy:        # the node restarted in between: first find out how it ended, even if the window is over
                     self.judge(*busy, None)
                     continue
+                if paused(self.cfg):        # nothing begins and nothing is closed either, so no message
+                    return 0
                 t = self.current(st, now)
                 if t["month"] != st["month"]:
                     if st["month"] and st["waves"] and st["finished"] != st["month"]:
@@ -252,8 +290,6 @@ class Round:
                     round_state(lambda s: s.update(month=t["month"], waves={}, held="", ok=False, early=0, told=""))
                     continue
                 who = self.members()
-                if paused(self.cfg):
-                    return 0
                 act = self.step(st, who, now)
                 if act[0] == "run":
                     self.wave(act[1], who[act[1]], act[2], st)
@@ -399,7 +435,8 @@ def round_now(cfg):
     t = rd.current(st, now)
     fresh = st if st["month"] == t["month"] else {**st, "waves": {}, "held": "", "ok": False}
     busy = any(x.get("state") == "busy" for x in fresh["waves"].values())
-    state = ("off" if not rd.r["on"] else "paused" if st["paused"] else "busy" if busy else "held" if fresh["held"]
+    rest = paused(cfg)
+    state = ("off" if not rd.r["on"] else "paused" if st["paused"] or rest and not rest[1] and not busy else "busy" if busy else "held" if fresh["held"]
              else "approve" if rd.asks(fresh, t, now) else "wait")
     return rd, st, t, fresh, state
 
@@ -442,7 +479,7 @@ def round_view(runs=None):
         waves.append(item)
     return {"set": rd.r, "state": state, "why": fresh["held"], "ok": fresh["ok"], "month": t["month"], "title": round_title(t),
             "begin": t["begin"], "end": t["end"], "test": t["test"], "test_end": t["test_end"], "moved": t["month"] in st["moved"],
-            "waves": waves, "home": home, "last": st["last"], "rest": paused(cfg), "skipped": [m for m in st["skip"] if m >= time.strftime("%Y-%m")],
+            "waves": waves, "home": home, "last": st["last"], "rest": rest_view(cfg), "skipped": [m for m in st["skip"] if m >= time.strftime("%Y-%m")],
             "always": [k for k, on in (("snapshot", cfg["snapshot"]), ("backup", cfg["backup_first"]), ("auto_rollback", cfg["auto_rollback"]), ("extras", set(EXTRAS) <= set(cfg["extras"])), ("apps", APPS in cfg["extras"]),
                                        ("reboot", cfg["reboot"] == "if-needed")) if on],
             "defaults": ROUND, "mail": bool(cfg["notify"]), "after": rd.times(month_after(t["month"]), st)["begin"]}
@@ -465,9 +502,10 @@ def round_sync(cfg=None):
                 f.unlink(missing_ok=True)
             subprocess.run(["systemctl", "daemon-reload"])
         return
+    when_ = cal_unit(["*-*-* " + r["from"]], cal_gap(range(7), r["from"]))
     want = {svc: "[Unit]\nDescription=nightshift patchronde\nWants=network-online.target\nAfter=network-online.target pve-guests.service\n\n"
                  f"[Service]\nType=oneshot\nTimeoutStartSec=infinity\nKillMode=process\nExecStart={sys.executable} -I {safe_script(public=False)} _round\n",
-            tim: f"[Unit]\nDescription=nightshift patchronde\n\n[Timer]\nOnCalendar=*-*-* {r['from']}\nOnBootSec=5min\n\n[Install]\nWantedBy=timers.target\n"}
+            tim: f"[Unit]\nDescription=nightshift patchronde\n\n[Timer]\n{when_}OnBootSec=5min\n\n[Install]\nWantedBy=timers.target\n"}
     if any(not f.exists() or f.read_text() != t for f, t in want.items()):
         for f, t in want.items():
             f.write_text(t)
@@ -498,6 +536,8 @@ def round_act(act, date=None):
     said = f"patchronde {MAANDEN[int(t['month'][5:]) - 1]}"
     if busy and act in ("again", "test", "skip", "move"):
         raise Usage("er loopt nu een golf, wacht die af of stop hem eerst")
+    if act in ("go", "again", "test") and paused(rd.cfg):
+        raise Usage("het cluster is gepauzeerd, hervat dat eerst")
     if act == "move":
         try:
             sat = time.mktime(time.strptime(date or "", "%Y-%m-%d"))
@@ -550,6 +590,8 @@ def round_act(act, date=None):
                     x.update(state=None, only=[*x.get("bad", []), *x.get("left", [])] or None)
                     if now < t["begin"]:
                         s["early"] = now
+                elif act == "go" and x.get("state") == "bad" and x.get("left"):       # going on: also for whoever did not get a turn
+                    x.update(state=None, only=x["left"])
             s.update(held="", told="", ok=s["ok"] or act == "go")
         done = f"{said}: " + ("opnieuw proberen" if act == "again" else "toch doorgaan")
     round_state(change)
@@ -564,7 +606,7 @@ def round_set(values):
     try:
         old = path.read_text()
     except FileNotFoundError:
-        old = "# Instellingen van nightshift. Ook aan te passen in de webinterface.\n"
+        old = T("# Instellingen van nightshift. Ook aan te passen in de webinterface.\n")
     data = one_test_days(toml(old))
     now, days = data.get("round") or {}, values.pop("test_days", data.get("test_days"))
     was = {**ROUND, **now}["on"]
@@ -594,6 +636,7 @@ def cmd_round(argv):
     if argv and argv[0] in ("on", "off", "set"):
         p = parser("round")
         p.add_argument("--week", type=int)
+        p.add_argument("--after", type=int)
         for k in ("from", "to", "test-to", "mail"):
             p.add_argument(f"--{k}", dest=k.replace("-", "_"))
         p.add_argument("--test-days", type=int)
@@ -603,6 +646,8 @@ def cmd_round(argv):
         if home_node():
             raise Usage(f"node {home_node()} houdt dit cluster bij, stel de patchronde daar in")
         values = {k: v == "on" if isinstance(ROUND.get(k), bool) else v for k, v in a.items() if v is not None}
+        if "week" in values and values.setdefault("after", 0):
+            raise Usage("kies --week of --after, niet allebei")
         round_set({**values, **({} if argv[0] == "set" else {"on": argv[0] == "on"})})
         if argv[0] == "off":
             print("Patchronde staat uit.")
@@ -620,6 +665,8 @@ def cmd_round(argv):
         print("De patchronde staat uit. Aanzetten: nightshift round on")
         return 0
     say = {"paused": "gepauzeerd", "busy": "bezig", "held": f"staat stil: {v['why']}", "approve": "wacht op akkoord", "wait": "gepland"}[v["state"]]
+    if now := paused(load_config()):
+        print(rest_line(now), end="\n\n")
     print(f"{paint(T(v['title']), 'bold', on)}, {day_name(v['begin'])} {hhmm(v['begin'])} tot {day_name(v['end'])} {hhmm(v['end'])}\nStand: {say}\n")
     look = {"ok": ("✔", "green", "klaar"), "late": ("!", "yellow", "niet alles op tijd"), "bad": ("✘", "red", "ging mis"), "busy": ("▸", "blue", "bezig"),
             "none": ("–", "dim", "geen machines"), "wait": ("·", "dim", "gepland")}

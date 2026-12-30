@@ -9,6 +9,8 @@ class GuestWork:
         self.cluster.read_members()
         if not g.node.online:
             raise Skip(f"node {g.node.name} is offline")
+        if self.mode != "check" and not self.cluster.quorate:      # what goes off now, Proxmox does not start again
+            raise Skip("cluster heeft geen quorum")
         if self.mode != "check" and by_itself(self.plan.get("by")) and (since := held().get(g.key)):
             raise Skip(f"teruggezet op {when(since)}, wacht tot je hem vrijgeeft")
         end = time.time() + duration(self.cfg["lock_wait"])
@@ -17,7 +19,7 @@ class GuestWork:
             self.still(job)
             job.seen = time.monotonic()
             self.set(job, phase=f"wacht op {g.conf['lock']}")
-            if time.time() > end or self.stop_reason:
+            if time.time() > end or self.stop_reason or g.conf["lock"] == "suspended":       # hibernated: that stays so until someone wakes it
                 raise Skip(f"vergrendeld door Proxmox ({g.conf['lock']})")
             time.sleep(max(POLL, 1) * 3)
             self.follow(job)
@@ -44,13 +46,16 @@ class GuestWork:
                 raise Skip("staat uit")
             m = re.search(r"^MemAvailable:\s+(\d+)", g.node.run(["sh", "-c", "grep MemAvailable: /proc/meminfo; echo cpus=$(nproc)"]).out, re.M)
             need = int(re.match(r"\d+", g.conf.get("memory", "512"))[0]) if g.kind == "vm" else 256        # a container only takes what it uses
-            if m and int(m[1]) // 1024 - 1024 < need:
+            if not m:
+                raise Skip("staat uit, en niet te zien hoeveel geheugen de host nog vrij heeft")
+            if int(m[1]) // 1024 - 1024 < need:
                 raise Skip("staat uit, en de host heeft nu te weinig vrij geheugen om hem even aan te zetten")
             job.patience = 0
             self.guest_on(job, True)
 
     def guest_running(self, job):
         g = job.t
+        job.works = None
         self.set(job, phase="verkennen")
         if g.kind == "vm" and (g.os == "windows" or not g.ssh):
             r = g.node.run(["qm", "guest", "cmd", g.key, "get-osinfo"], timeout=30)
@@ -64,8 +69,8 @@ class GuestWork:
             self.return_cd(job)
             osid = info.get("id", "")
             self.set(job, sys=short_os(info.get("pretty-name")))
-            if self.mode == "upgrade" and osid not in ("debian", ""):
-                raise Skip(f"{info.get('pretty-name') or osid} kan hiermee niet naar een nieuwe hoofdversie, dat kan met Debian 11 en 12")
+            if self.mode == "upgrade" and osid not in ("debian", "ubuntu", ""):
+                raise Skip(f"{info.get('pretty-name') or osid} kan hiermee niet naar een nieuwe hoofdversie, dat kan met Debian 11 en 12 en met Ubuntu 22.04")
             if osid == "mswindows":
                 g.win = True
                 self.recognise(g, "windows")
@@ -115,6 +120,7 @@ class GuestWork:
             return
         if self.mode == "check":
             self.safety(job, dry=True)
+            self.works_before(job)
             self.finish_check(job, self.agent_run(job, "check"))
             return
         if self.mode == "run" and (self.wants_net(g) or self.wants_backup(g) or g.kind == "ext" and ext_old(*self.ext_backup(job))):
@@ -178,9 +184,12 @@ class GuestWork:
         if (res in ("ok", "uptodate") or only) and not idle and job.d["reboot"] and (must or self.may_reboot(job)):
             if must:
                 return self.reboot(job) or self.firewall_done(job) or res, d.get("msg", ""), True
-            if self.in_use(job):
-                return res if only else "ok", f"{d['msg']}, {job.d['hold']}" if d.get("msg") else job.d["hold"], False
-            return self.reboot(job) or res, d.get("msg", ""), True
+            if not self.in_use(job):        # what must work is looked at after the restart: until then a service may rightly be down
+                return self.reboot(job) or res, d.get("msg", ""), True
+            res = res if only else self.works_after(job) or "ok"
+            return res, f"{d['msg']}, {job.d['hold']}" if d.get("msg") else job.d["hold"], False
+        if res in ("ok", "uptodate") and (job.d.get("changed") or job.fresh):
+            res = self.works_after(job) or res
         return res, d.get("msg", ""), False
 
     def routes(self, g):
@@ -189,21 +198,25 @@ class GuestWork:
         return "default" in r.out if r.rc == 0 and "eof" in r.out else None
 
     def upgrade(self, job, d):
-        """Debian to the next major version. First calculated without touching anything, then behind a snapshot or backup, and only good after a restart."""
+        """Debian or Ubuntu to the next major version. First calculated without touching anything, then behind a snapshot or backup, and only good after a restart."""
         g, ver = job.t, d.get("ver", "")
-        new = DEBIAN_NEXT.get(ver) if d.get("os") == "debian" else None
-        if not new:
-            raise Skip(f"{d.get('pretty') or 'dit systeem'} kan hiermee niet naar een nieuwe hoofdversie, dat kan met Debian 11 en 12")
+        name, old, new = NEXT.get(ver, ("", "", ""))
+        if not new or d.get("os") != name.lower():
+            raise Skip(f"{d.get('pretty') or 'dit systeem'} kan hiermee niet naar een nieuwe hoofdversie, dat kan met Debian 11 en 12 en met Ubuntu 22.04")
         if g.kind not in ("lxc", "vm"):
             raise Skip("alleen mogelijk met een snapshot of backup van Proxmox als vangnet")
         if g.kind == "lxc":     # an older Proxmox refuses to start a container it does not know
-            r = g.node.run(["sh", "-c", "cat /usr/share/perl5/PVE/LXC/Setup/Debian.pm"], timeout=30)
-            m = re.search(r"unsupported debian version.*?<=\s*(\d+)", r.out, re.S)
-            if m and int(m[1]) < new:
-                raise Skip(f"Proxmox op {g.node.name} kan een container met Debian {new} nog niet starten, werk eerst de host bij")
+            r = g.node.run(["sh", "-c", f"cat /usr/share/perl5/PVE/LXC/Setup/{name}.pm"], timeout=30)
+            if name == "Debian":
+                m = re.search(r"unsupported debian version.*?<=\s*(\d+)", r.out, re.S)
+                known = not m or int(m[1]) >= int(new)
+            else:       # a list; the newer ones also start what is not on it
+                known = "unsupported Ubuntu version" not in r.out or f"'{new}'" in r.out
+            if not known:
+                raise Skip(f"Proxmox op {g.node.name} kan een container met {name} {new} nog niet starten, werk eerst de host bij")
         c = self.agent_run(job, "uplook")
         if c.get("result") != "ok":
-            raise Skip(f"kan nu niet naar Debian {new}: {c.get('msg')}")
+            raise Skip(f"kan nu niet naar {name} {new}: {c.get('msg')}")
         with job.lock:
             job.d["warnings"][:] = job.early
         snap, why = self.snapshot(job)
@@ -221,8 +234,8 @@ class GuestWork:
         res, said = d.get("result", "failed"), d.get("msg", "")
         self.set(job, updated=int(d.get("updated", 0)), upremoved=d.get("upremoved", "").split(), changed=d.get("changed") == "1")
         if res == "ok":
-            said = f"van Debian {new - 1} naar {new}, {d.get('updated')} pakketten"
-            self.set(job, sys=f"Debian {new}")
+            said = f"van {name} {old} naar {new}, {d.get('updated')} pakketten"
+            self.set(job, sys=f"{name} {new}")
             try:
                 res = self.reboot(job) or res
                 if way and self.routes(g) is False:
@@ -234,7 +247,7 @@ class GuestWork:
         if res in ("failed", "unhealthy") and snap and job.d["changed"] and not job.gone:
             why = said if res == "failed" else "; ".join(job.d["warnings"][-2:]) or said
             self.app_back(job, snap)
-            self.set(job, result="rolledback", msg=f"teruggezet, alles draait weer als ervoor: {why}", updated=0, reboot=False, sys=f"Debian {new - 1}")
+            self.set(job, result="rolledback", msg=f"teruggezet, alles draait weer als ervoor: {why}", updated=0, reboot=False, sys=f"{name} {old}")
             with contextlib.suppress(OSError, ValueError):
                 f = self.packs_file(job)
                 write_atomic(f, json.dumps({**json.loads(f.read_text()), "done": []}, separators=(",", ":"), ensure_ascii=False))
@@ -289,6 +302,7 @@ class GuestWork:
             return
         if self.mode == "check":
             self.safety(job, dry=True)
+            self.works_before(job)
         c = self.agent_run(job, "check")
         if self.mode == "check":
             self.finish_check(job, c)
@@ -317,7 +331,7 @@ class GuestWork:
         res = None
         if self.mode in ("run", "repair") and job.d["reboot"] and self.may_reboot(job):
             if self.in_use(job):
-                raise Skip("Windows moet eerst herstarten, maar er werkt nog iemand")
+                raise Skip("Windows moet eerst herstarten, maar niet te zien of er nog iemand werkt" if re.match(r"^herstart nodig, niet te zien", job.d["hold"]) else "Windows moet eerst herstarten, maar er werkt nog iemand")
             res = self.reboot(job, first=True)
         msg = "problemen na de herstart"
         rounds = 0
@@ -331,6 +345,8 @@ class GuestWork:
                 break
             # After a restart Windows often only then offers the next updates
             c = self.agent_run(job, "check")
+            if c.get("health") == "bad":
+                res, msg = "unhealthy", c["msg"]
             if c.get("result") != "ok" or not int(c.get("inst", 0)):
                 break
             undone = job.placed & set(c.get("todoids", "").split())

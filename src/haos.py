@@ -161,6 +161,7 @@ class HomeAssistant:
             self.calm(300)
         else:
             w.safety(job, dry=True)
+            w.works_before(job)
             w.set(job, phase="controleren")
         todo, waits, apart = self.look()
         for i in todo:
@@ -178,9 +179,10 @@ class HomeAssistant:
             if held:        # nothing done and something is still ready: then this counts as looking, otherwise it seems completely up to date
                 w.set(job, result="ok", look=True, msg=f"{len(held)} updates beschikbaar, {self.names(held)}", reboot=waits)
             else:
-                w.set(job, result="uptodate", msg="al bijgewerkt", reboot=waits)
+                w.set(job, result="uptodate", msg=w.backup_anyway(job), reboot=waits)
             return
         snap, before = w.safety(job), self.sick()
+        w.works_before(job)
         done, bad = [], []
         for item in todo:
             w.still(job)
@@ -200,6 +202,8 @@ class HomeAssistant:
         for x in sorted((self.sick() or set()) - before) if before is not None else ():     # unknown before: then nothing can be called new
             w.warn(job, f"Home Assistant meldt sinds de update een probleem: {x}")
             res = "unhealthy" if res == "ok" else res
+        if res == "ok" and done:
+            res = w.works_after(job) or res
         if bad:                     # Home Assistant puts the previous version back by itself; if it does not run after that, more is wrong
             d, warns = w.parse(self.health().out)
             for x in warns:

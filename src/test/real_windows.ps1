@@ -18,6 +18,18 @@ if (-not ($probe -match '^family=windows$')) { throw 'probe does not recognise t
 $apps = @((ConvertFrom-Answer (Invoke-Agent software)) -split "`n" | Where-Object { $_ })
 "software: $($apps.Count) programs"
 if (-not $apps.Count) { throw 'no software found' }
+# A 32-bit guest agent starts the 32-bit PowerShell: the answer has to be the same
+$small = Join-Path $env:SystemRoot 'SysWOW64\WindowsPowerShell\v1.0\powershell.exe'
+if (Test-Path $small) {
+    $same = @((ConvertFrom-Answer (& $small -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $agent software)) -split "`n" | Where-Object { $_ })
+    if (Compare-Object $apps $same) { throw "32-bit sees $($same.Count) programs instead of $($apps.Count)" }
+}
+
+# What must work: a service by both of its names, a port, and web addresses
+$items = 'service:EventLog', 'service:Windows Event Log', 'service:Nope', 'tcp:135', 'tcp:1', 'http://127.0.0.1:1/', 'https://github.com/'
+$answers = @(Invoke-Agent works ([Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($items -join "`n")))) -join ' '
+"works: $answers"
+if ($answers -notmatch '^w=yes w=yes w=no w=yes w=no w= w=[23]\d\d$') { throw 'what must work is not seen right' }
 
 function Invoke-Round([string]$Mode, [int]$Minutes) {
     $began = Invoke-Agent start $Mode role=vm maxrem=20 autoremove=1 eula=0 source=microsoft
@@ -56,6 +68,7 @@ if ($Install) {
     $again = Invoke-Round check 10
     $left = (Get-Number $again 'inst') + (Get-Number $again 'defs')
     "left: $left"
-    if ($left -ge $ready) { throw 'the same updates are still waiting' }
+    # Windows keeps offering the platform of Defender for a while after it was installed: only real updates count here
+    if ($left -ge $ready -and (Get-Number $again 'inst')) { throw 'the same updates are still waiting' }
 }
 'all good'
