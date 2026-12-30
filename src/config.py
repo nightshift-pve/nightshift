@@ -36,11 +36,19 @@ def write_atomic(path, text, sure=True):
         raise
 
 
+def there(path):
+    """When the service behind /etc/pve was killed the mount is still there but nobody answers, and up to Python 3.13 exists() then raises."""
+    try:
+        return path.exists()
+    except OSError:
+        return False
+
+
 def config_files():
     out = []
     for base in (ETC_PVE, ETC):
         new, old = base / "nightshift.toml", base / "pve-update.toml"
-        out.append(old if old.exists() and not new.exists() else new)
+        out.append(old if there(old) and not there(new) else new)
     return out
 
 
@@ -117,7 +125,7 @@ def load_config(instead=None):
 
 def pve_there():
     """Is the real /etc/pve there? Otherwise what is written lands in the empty folder underneath: it is gone after the mount, and Proxmox may not mount on it any more."""
-    return (ETC_PVE / ".members").exists()
+    return there(ETC_PVE / ".members")
 
 
 PATIENCE = {"most": 5, "until": 0}      # so many looks a second apart; and when it stayed away nobody waits for it again for ten seconds
@@ -126,18 +134,18 @@ PATIENCE = {"most": 5, "until": 0}      # so many looks a second apart; and when
 def settings_text(which):
     """(file, what is in it), or None when there is no such file. The settings of the cluster are gone for a moment while Proxmox itself is updated;
     without them a run would leave out the pause, the snapshot and every machine that is set apart, so no answer is never read as: no settings."""
-    here, why = ETC_PVE / ".members", ""
+    why = ""
     for n in range(PATIENCE["most"]):
         if n:
             if time.time() < PATIENCE["until"]:
                 break
             time.sleep(min(POLL, 1))
-        was = which or here.exists()
+        was = which or pve_there()
         path = config_files()[which]
         try:
             return path, path.read_bytes()
         except FileNotFoundError:
-            if which or was and here.exists():
+            if which or was and pve_there():
                 return path, None
             why = f"{ETC_PVE} is er nu niet"
         except OSError as e:

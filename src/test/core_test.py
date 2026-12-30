@@ -27,6 +27,8 @@ def c_pause():
     s=cl("wachtronde"); s.g(102,"web"); M=mod(s); nu(s,M); was=open(s.d+"/pve/nightshift.toml").read(); o=Other(s); MSG.clear(); p=go(s,"_round"); w=waits(s,p,4); open(s.d+"/pve/nightshift.toml","w").write(rest+was); o.end(); done(s,p); st=M.round_state(); s.out+=str(st)+str(MSG)
     s.t("paused while a wave waited: nothing is done, and the round is not held either",w and UP(s,102)==["a","b"] and not st["held"] and not MSG)
     open(s.d+"/pve/nightshift.toml","w").write(was); tik(s); st=M.round_state(); s.out+=str(st); s.t("after the pause the round goes on by itself",UP(s,102)==[] and not st["held"])
+    s=op("wachtkeuze",conf="snapshot = true\n"); s.g(101,"a"); o=Other(s); p=go(s,"run","all","--snapshot","--plain",PVU_BY="planning"); w=waits(s,p); open(s.d+"/pve/nightshift.toml","w").write("snapshot = false\n"); o.end(); done(s,p); s.t("what the schedule itself asks for stays, whatever became of the setting",w and UP(s,101)==[] and s.calls("snapshot 101"))
+    s=op("wachtmount"); s.g(101,"a"); o=Other(s); p=go(s,"run","all","--plain",PVU_BY="planning"); w=waits(s,p); os.rename(s.d+"/pve",s.d+"/weg"); os.makedirs(s.d+"/pve"); time.sleep(3); w=w and p.poll() is None; os.rmdir(s.d+"/pve"); os.rename(s.d+"/weg",s.d+"/pve"); o.end(); done(s,p); s.t("/etc/pve was away while it waited: it goes on waiting",w and s.rc==0 and UP(s,101)==[])
 def c_settings():
     """/etc/pve is away for a moment, for instance while Proxmox itself is updated: that is not the same as a cluster without settings."""
     today=time.strftime("%Y-%m-%d"); E=dict(PVU_BY="planning",PVU_POLL="1")
@@ -42,6 +44,17 @@ def c_settings():
     try: M.round_sync(); x=""
     except M.Usage as e: x=str(e)
     s.out=x; s.t("the timer of the round is not taken away",unit.exists() and x)
+    s=op("omgevallenmount",conf='snapshot = true\n'); M=mod(s); M.POLL=.01; P=M.Path; exists,raw,looks=P.exists,P.read_bytes,[]
+    def dead(real):         # the service of /etc/pve was killed: its mount is still there, and up to Python 3.13 exists() raises then
+        def ask(p,*a,**k):
+            if str(p).startswith(s.d+"/pve") and len(looks)<9: looks.append(p); raise OSError(107,"Transport endpoint is not connected")
+            return real(p,*a,**k)
+        return ask
+    P.exists,P.read_bytes=dead(exists),dead(raw)
+    try: x=(M.pve_there(),M.load_config()["snapshot"])
+    except Exception as e: x=repr(e)
+    finally: P.exists,P.read_bytes=exists,raw
+    s.out=str(x); s.t("nobody answers there for a moment: looks again",x==(False,True))
 def c_alone():
     """A single host whose cluster file system is down: what is written now lands in the empty folder underneath, and then it cannot be mounted any more."""
     s=op("alleen"); s.g(101,"a"); os.rename(s.d+"/pve",s.d+"/weg"); os.makedirs(s.d+"/pve"); s.pu("pause"); s.out+=str(os.listdir(s.d+"/pve")); s.t("nothing is written in the empty folder",s.rc==2 and not os.listdir(s.d+"/pve"))
@@ -65,6 +78,10 @@ def c_lost():
         s=op("antwoord"+how); s.g(101,"a","pve2"); s.pu("run","101","--snapshot"); wrap(s,pct=f'if [ "$1" = rollback ]; then (sleep {late}; "$REAL" "$@") >/dev/null 2>&1 & sleep .3; echo "Connection reset by peer" >&2; exit 255; fi')
         s.pu("rollback","101"); s.t(f"no answer to a rollback ({how}): it runs again and is held",s.rc==0 and st(s,101)=="running" and UP(s,101)==["a","b"] and "101" in mod(s).held())
     s=op("nietgegaan"); s.g(101,"a","pve2"); s.pu("run","101","--snapshot"); wrap(s,pct='if [ "$1" = rollback ]; then echo "Connection refused" >&2; exit 255; fi'); s.pu("rollback","101"); s.t("it never came through: failed, and still on",s.rc==1 and st(s,101)=="running" and "Connection refused" in s.out)
+def c_refused():
+    """Proxmox itself refuses, on this very node: also code 255. The web interface starts this command with the snapshot behind it, and that is no rollback of Proxmox."""
+    s=op("weigert"); s.g(101,"a"); s.pu("run","101","--snapshot"); snap=next(g for g in mod(s).inventory()[1] if g["key"]=="101")["snaps"][-1]; wrap(s,pct='[ "$1" = rollback ] && { echo "snapshot is not the most recent one" >&2; exit 255; }',pgrep='exec /usr/bin/pgrep -a "$@"')       # on a Mac it leaves out whoever called it, unless asked
+    t=time.time(); done(s,go(s,"rollback","101","--to",snap,PVU_POLL="0.005")); t=time.time()-t; s.out+=f" {t:.1f}"; s.t("it says so right away, not after an hour",s.rc==1 and "not the most recent" in s.out and t<12)       # the hour is 18 seconds here
 def c_killed():
     """kill -9 between putting back and starting: the machine was on, and is off now."""
     st=lambda s,i: open(f"{s.d}/status/{i}").read()

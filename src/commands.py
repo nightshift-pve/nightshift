@@ -230,7 +230,8 @@ def cmd_run(mode, argv, proof=False):
     try:
         if waited:      # that can take hours: what somebody changed in the meantime counts, and above all that the cluster has to rest
             fresh = load_config()
-            cfg.update({k: v for k, v in fresh.items() if v != stood[k] and cfg[k] == stood[k]})
+            asked = {*forced, *(k for k in stood if getattr(a, k, None) not in (None, False))}        # what was asked for this run stays, also when it was the same as the setting
+            cfg.update({k: v for k, v in fresh.items() if v != stood[k] and cfg[k] == stood[k] and k not in asked})
             check_config(cfg)
             if mode != "check" and (why := stays_put(by, paused(fresh))):
                 ClusterLock.release(run)
@@ -257,7 +258,8 @@ def cmd_run(mode, argv, proof=False):
             w.wait(timeout=900)
     if by == "planning" and not (read_state(d) or {}).get("done"):
         with contextlib.suppress(OSError):
-            (d / "gemeld").touch()          # so cut_off does not say it again
+            if not os.environ.get("PVU_BY"):        # a timer: main() tells it, so cut_off does not say it again. For what the background service started only cut_off does
+                (d / "gemeld").touch()
         raise CutOff(f"de run is halverwege gestopt, kijk in {d}/worker.log")
     return rc
 

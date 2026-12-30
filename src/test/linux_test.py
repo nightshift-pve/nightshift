@@ -59,6 +59,11 @@ def gelinkt():       # some keep it somewhere else, and Proxmox itself does too
     dicht(2); h=Path(T)/"thuis2"; f=h/".ssh/authorized_keys"; echt=h/"echt"; echt.write_text("ssh-ed25519 AAAAnode root@pve1\nssh-ed25519 AAAAbeheer beheer\n"); f.unlink(); f.symlink_to(echt)
     subprocess.run(["/bin/sh","-c",M.EXT_CLOSE.replace("@@KEYS@@","AAAAnode")],env={"HOME":str(h),"PATH":"/usr/bin:/bin"},check=True); return f.is_symlink() and echt.read_text()=="ssh-ed25519 AAAAbeheer beheer\n" or f"link {f.is_symlink()}: {echt.read_text()}"
 t("a list of keys that is a link stays a link, and the key is gone where it really was",gelinkt)
+zonder=Path(T)/"weinig"; zonder.mkdir(); [(zonder/x).symlink_to(shutil.which(x)) for x in("awk","cat","cp","mv","rm")]      # a small Rocky or openSUSE has no cmp
+def kaal():
+    h=Path(T)/"thuiskaal"; (h/".ssh").mkdir(parents=True); f=h/".ssh/authorized_keys"; f.write_text("ssh-ed25519 AAAAnode root@pve1\nssh-ed25519 AAAAbeheer beheer\n")
+    r=subprocess.run(["/bin/sh","-c",M.EXT_CLOSE.replace("@@KEYS@@","AAAAnode")],env={"HOME":str(h),"PATH":str(zonder)},capture_output=True,text=True); return r.returncode,f.read_text(),r.stderr
+t("also where only the bare tools are",lambda: (lambda x: x[:2]==(0,"ssh-ed25519 AAAAbeheer beheer\n") or str(x))(kaal()))
 t("a full disk does not lock everybody out",lambda: (lambda x: x[0]!=0 and "beheer" in x[1] or str(x))(dicht(1)))
 
 # ---------- a container that says its app needs all the memory of the node

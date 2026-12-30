@@ -2157,15 +2157,16 @@ class Doer:
     @staticmethod
     def cut_off():
         """When a node goes down during a planned run, there is nobody left who sends the report. Said once, as soon as this node is back."""
-        for st in Runs().all()[:3]:
+        for st in Runs().all(3):
             d = LOGDIR / st["run"]
             quiet = time.time() - (d / "state.json").stat().st_mtime
             if st["done"] or st.get("by") != "planning" or not 300 * min(1, POLL) < quiet < 2 * 86400 or (d / "gemeld").exists() or running(st):
                 continue
+            dest = load_config()["notify"]      # right after a start the settings may not be there yet: then again next minute
             (d / "gemeld").touch()
             busy = [j["name"] for j in st["jobs"] if j["start"] and not j["result"]]
             open_ = sum(not j["result"] for j in st["jobs"])
-            notify(load_config()["notify"], None, f"De run van {when(st['start'])} brak af, bijvoorbeeld doordat deze host uitviel. {open_} van {len(st['jobs'])} machines zijn niet afgemaakt."
+            notify(dest, None, f"De run van {when(st['start'])} brak af, bijvoorbeeld doordat deze host uitviel. {open_} van {len(st['jobs'])} machines zijn niet afgemaakt."
                    + (f"\nKijk deze na: {', '.join(busy)}" if busy else ""), CUT_OFF)
 
     def follow_loop(self):
@@ -3069,13 +3070,16 @@ class Web(http.server.BaseHTTPRequestHandler):
         self.reply(a.get("code", 500), a)
 
     def gate(self, q):
+        guest, good = self.server.known(self.client_address), False         # a question that is being answered is not cut off either
         try:
             a = ask_unix(WEB_SOCK, q, SLOW_OPS.get(q.get("op"), 125) + 5)
-            if (q.get("session") or q.get("key")) and a.get("code", 500) < 400:
-                self.server.known(self.client_address)
+            good = (q.get("session") or q.get("key")) and q.get("op") not in Gate.OPEN and a.get("code", 500) < 400       # OPEN answers anybody, whatever they say they are
             return a
         except (OSError, ValueError):
             return {"code": 503, "error": "het rootdeel antwoordt niet, kijk op de host: nightshift web"}
+        finally:
+            if guest and not good:
+                self.server.guest(self.client_address, guest)
 
 
 class WebServer(http.server.ThreadingHTTPServer):
@@ -3085,7 +3089,7 @@ class WebServer(http.server.ThreadingHTTPServer):
         socketserver.BaseServer.__init__(self, "", Web)
         self.socket, self.tls, self.scheme = sock, tls, "https" if tls else "http"
         self.slots, self.lock, self.open = threading.BoundedSemaphore(80), threading.Lock(), {}
-        self.guests = {}        # connections on which nobody has signed in yet, oldest first
+        self.guests = {}        # connections on which nobody has signed in yet, the longest silent first
         self.upload = threading.Lock()
 
     @staticmethod
@@ -3099,11 +3103,15 @@ class WebServer(http.server.ThreadingHTTPServer):
         # From outside the own network: closed right away. And one address can never keep all places occupied
         if not near(address[0]):
             return self.shutdown_request(request)
-        place = self.place(address)
+        place, old = self.place(address), None
         with self.lock:
-            full = self.open.get(place, 0) >= 16
+            here = self.open.get(place, 0)
+            if here >= 16:      # behind one address there can be many people: there too, whoever only holds on to a connection leaves
+                old = self.guests.pop(next((a for a in self.guests if self.place(a) == place), None), None)
+            full = here >= (24 if old else 16)          # leaving takes a moment, so for that long a few more
             if not full:
-                self.open[place] = self.open.get(place, 0) + 1
+                self.open[place] = here + 1
+        self.send_away(old)
         if full:
             return self.shutdown_request(request)
         if not self.slots.acquire(blocking=False) and not self.make_room():
@@ -3117,18 +3125,26 @@ class WebServer(http.server.ThreadingHTTPServer):
             self.shutdown_request(request)
 
     def make_room(self):
-        """All places taken: whoever has been here longest without signing in leaves. A few addresses that only hold on to their connections would otherwise close it for everybody."""
+        """All places taken: whoever has been silent longest without signing in leaves. A few addresses that only hold on to their connections would otherwise close it for everybody."""
         with self.lock:
             old = self.guests.pop(next(iter(self.guests), None), None)
+        self.send_away(old)
+        return self.slots.acquire(timeout=1)
+
+    @staticmethod
+    def send_away(old):
         if old:
             with contextlib.suppress(OSError):
                 old.shutdown(socket.SHUT_RDWR)
-        return self.slots.acquire(timeout=1)
+
+    def guest(self, address, request):
+        with self.lock:
+            self.guests[address] = request
 
     def known(self, address):
-        """Signed in, or a good key: this connection does not have to make room."""
+        """Signed in, or a good key: this connection does not have to make room. Gives it back if it was a guest."""
         with self.lock:
-            self.guests.pop(address, None)
+            return self.guests.pop(address, None)
 
     def leave(self, address):
         place = self.place(address)
@@ -3140,14 +3156,12 @@ class WebServer(http.server.ThreadingHTTPServer):
     def process_request_thread(self, request, address):
         try:
             request.settimeout(10)
-            with self.lock:
-                self.guests[address] = request
+            self.guest(address, request)
             if self.tls:
                 if request.recv(1, socket.MSG_PEEK) != b"\x16":        # plain http: point the way to https
                     return self.point(request)
                 request = self.tls.wrap_socket(request, server_side=True, do_handshake_on_connect=False)
-                with self.lock:
-                    self.guests[address] = request
+                self.guest(address, request)
                 request.do_handshake()
             self.finish_request(request, address)
         except (OSError, ValueError):

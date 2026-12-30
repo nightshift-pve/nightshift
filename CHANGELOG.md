@@ -8,8 +8,8 @@ All code was reviewed for security, reliability and speed. Update every node.
 
 - A pause now also stops a schedule or wave that was already waiting for another run to end
 - When the settings cannot be read for a moment, for instance while Proxmox itself is updated, nothing runs. Until now that run went on with the default settings
-- `rollback --from-backup` refuses when the container has a disk that is not in that backup, because Proxmox would erase it
-- A rollback that breaks off no longer leaves the machine off without a word: the next run turns it on again and says so
+- `rollback --from-backup` refuses when the machine has a disk that is not in that backup, because Proxmox would erase it, or disconnect it from a VM
+- A rollback that breaks off no longer leaves the machine off without a word: the next run on that host turns it on again and says so
 - Two runs can no longer start side by side when the node is short of memory or a connection drops
 
 **What a machine can do to the host**

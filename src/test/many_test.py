@@ -49,6 +49,7 @@ def m_past():
     s.t("since when a machine is behind goes back further than what fits in memory",rows["m0"]["old"] and 45<(time.time()-rows["m0"]["cur"])/86400<47 and not rows["m1"]["old"])
     s.t("many checks do not push out what the last update did",any(st["mode"]=="run" and st["jobs"] for st in L) and "105" in M.history(L))
     again={r["name"]:r for r in M.machines(runs.all())[2]}; s.t("asked again it is the same",again["m0"]["cur"]==rows["m0"]["cur"] and again["m0"]["old"])
+    read,was=[],M.Runs.read; M.Runs.read=staticmethod(lambda d: (read.append(1),was(d))[1]); M.Doer.cut_off(); M.Runs.read=staticmethod(was); s.out=f"{len(read)} runs read"; print("   ",s.out); s.t("looking every minute whether a run broke off does not read the whole history",len(read)==3)
     s.t("a few runs do not cost the whole history",len(M.Runs().all(3))==3 and M.Runs().all(3)[0]["run"]==L[0]["run"])
     # The file of a machine is read again when it changed, and not when it did not
     f=f"{s.d}/pve/nodes/pve1/lxc/101.conf"; os.utime(f,(1e9,1e9)); M.inventory(); n=[]; was=M.parse_conf; M.parse_conf=lambda x: (n.append(1),was(x))[1]
@@ -59,7 +60,7 @@ def m_past():
     import types; N=300; asked=[]; wrote=[]; names=["n0","n1","n2"]; ns=types.SimpleNamespace
     def run(cmd,timeout=0): asked.append(cmd[-1]); return ns(rc=0,out=f"name: m{cmd[-1].rsplit('-',1)[1]}\n")
     def night(day,only=names):
-        cl=M.Cluster.__new__(M.Cluster); cl.nodes=dict.fromkeys(names); cl.backups,cl.storages,cl.unread,cl.origin,cl.kept,cl.fresh,cl._idx={},{},{},{},None,{},threading.Lock(); asked.clear(); wrote.clear()
+        cl=M.Cluster.__new__(M.Cluster); cl.nodes=dict.fromkeys([*names,"empty"]); cl.guests=[ns(kind="lxc",template=False,node=ns(name=n)) for n in names]; cl.backups,cl.storages,cl.unread,cl.origin,cl.kept,cl.fresh,cl._idx={},{},{},{},None,{},threading.Lock(); asked.clear(); wrote.clear()
         for k,n in enumerate(only):
             L=cl.backups[n,"local"]=[{"volid":f"local:backup/{day(i)}-{i}","vmid":i} for i in range(N) if i%3==names.index(n)]; cl.storages[n]={}; cl.unread[n]=[]
             for b in L: assert cl.belongs(ns(node=ns(name=n,run=run),name=f"m{b['vmid']}",conf={}),b)

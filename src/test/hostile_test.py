@@ -32,7 +32,11 @@ lg("beschikbaar, beveiliging: "+T1,"beschikbaar: Update voor iets (KB5000002)");
 lg("beschikbaar, beveiliging: "+T1,"installeren: "+T1); r,d=w.win_packs(J); s.out=str((r,d)); s.t("also once it is installed",r==[] and d[0][3] is True)
 M.LINK_FILE.parent.mkdir(parents=True,exist_ok=True); M.LINK_FILE.write_text("{}"); now=[1_800_000_000]; M.time=NS(**{**vars(time),"time":lambda: now[0]})
 R=lambda t,sec=True: (lg(("beschikbaar, beveiliging: " if sec else "beschikbaar: ")+t),w.win_packs(J)[0])[1]
-M.wait_note("301","r0",[],[],{}); M.wait_note("301","r1",R(T1),[],{}); now[0]+=31*86400; M.wait_note("301","r2",R(T2),[],{}); lg("beschikbaar, beveiliging: "+T2,"installeren: "+T2); r,d=w.win_packs(J); x=M.wait_note("301","r3",r,d,{}); M.time=time
+M.wait_note("301","r0",[],[],{}); M.wait_note("301","r1",R(T1),[],{}); now[0]+=31*86400; M.wait_note("301","r2",R(T2),[],{}); lg("beschikbaar, beveiliging: "+T2,"installeren: "+T2); r,d=w.win_packs(J); x=M.wait_note("301","r3",r,d,{})
+now[0]+=20*86400; T3=T2.replace("2026-02","2026-03").replace("KB5051979","KB5053599"); lg("beschikbaar, beveiliging: "+T3,"installeren: "+T3); r3,d3=w.win_packs(J); y=M.wait_note("301","r4",r3,d3,{})
+raw=R(T1); M.wait_file("302").write_text(json.dumps({"wait":{raw[0][0]:[1_700_000_000,""]},"done":{},"sure":True})); M.wait_note("302","r5",raw,[],{}); z=M.wait_read("302")["wait"]; M.time=time
+s.out=str(y); s.t("the next month placed at once: not since the month before",[*y.values()]==[[None,""]])
+s.out=str(z); s.t("a list of the previous version, with the month in the name, goes on counting",[*z.values()]==[[1_700_000_000,""]])
 s.out=str(x); s.t("a month later under another name it has been waiting since the first",[*x.values()]==[[1_800_000_000,""]] and [*x]==[d[0][0]])
 # ---------- the report says how it really is
 s=C("half",'notify_when = "problems"\n',osid={"301":"mswindows"}); win(s,301,"eula",say={"check":{"warn":["vraagt akkoord met licentievoorwaarden en is overgeslagen (instelling windows_accept_eula): SQL Server 2022 CU 17"]}},rounds=[]); s.pu("run","301"); s.out+=str(MSG)
@@ -44,8 +48,15 @@ s.t("machines that got no turn before the end time are a problem somebody hears 
 s=C("weg"); s.g(101,"alfa",state={"up":["a"],"slow":60}); z=subprocess.Popen([sys.executable,PU,"run","101","--plain"],env=dict(s.env(),INVOCATION_ID="1"),stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True); wacht(s,"101"); time.sleep(1); own=json.load(open(s.d+"/pve/pve-update.lock/owner"))["pid"]
 os.kill(own,signal.SIGKILL); s.out=z.communicate(timeout=60)[0]; time.sleep(.5); s.out+=str(MSG); s.t("a planned run that dropped out is not called 'did not start'",len(MSG)==1 and "Geplande run is halverwege gestopt" in MSG[0] and "niet begonnen" not in MSG[0])
 M=mod(s); time.sleep(31); getattr(M.Doer,"cut_off",lambda:0)(); s.t("and that is said once",len(MSG)==1); run=max(x for x in os.listdir(s.d+"/log") if x[:2]=="20"); G=f"{s.d}/log/{run}/gemeld"; os.path.exists(G) and os.unlink(G); MSG.clear()
+def none(): raise M.Usage("de instellingen zijn niet te lezen")
+was,M.load_config=M.load_config,none
+try: M.Doer.cut_off()          # right after the start /etc/pve is not there yet
+except M.Usage: pass
+M.load_config=was
 [getattr(M.Doer,"cut_off",lambda:0)() for _ in (1,2)]; s.out=str(MSG); s.t("when the whole node went down it is said afterwards, with the machine to look at",len(MSG)==1 and "1 van 1 machines zijn niet afgemaakt" in MSG[0] and "Kijk deze na: alfa" in MSG[0])
-b=lambda u: json.dumps(M.hook_body(u,"o","web01 ging mis: @all [Meld je opnieuw aan](https://kwaad.example)",{"cluster":"c","title":"t","head":"h","lead":"l","attention":[],"url":""},{}),ensure_ascii=False)
-s.out=b("https://mm.example/hooks/x")+b("https://x.webhook.office.com/y")+b("https://discord.com/api/x"); s.t("a machine cannot call everybody in a chat, nor hide a link","](" not in s.out and "@all" not in s.out)
+s=C("ingehaald"); s.g(101,"alfa",state={"up":["a"],"slow":60}); z=subprocess.Popen([sys.executable,PU,"run","101","--plain"],env=dict(s.env(),INVOCATION_ID="1",PVU_BY="planning"),stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True); wacht(s,"101"); time.sleep(1); own=json.load(open(s.d+"/pve/pve-update.lock/owner"))["pid"]
+os.kill(own,signal.SIGKILL); s.out=z.communicate(timeout=60)[0]; time.sleep(.5); M=mod(s); f=max(glob.glob(s.d+"/log/20*/state.json")); os.utime(f,(time.time()-60,)*2); [M.Doer.cut_off() for _ in (1,2)]; s.out+=str(MSG); s.t("the same for a run that the background service started to catch up",len(MSG)==1 and "halverwege gestopt" in MSG[0])
 s=C("duur",'timeout = "99999999999999999999999d"\n'); s.g(101,"alfa",state={"up":["a"]}); s.pu("check","101"); s.t("a duration of ages is refused with a reason","te lange tijdsduur" in s.out and M.duration("3650d")==3650*86400)
+b=lambda u: json.dumps(M.hook_body(u,"o","web01 ging mis: @all @Channel @HERE @all_ [Meld je opnieuw aan](https://kwaad.example)",{"cluster":"c","title":"t","head":"h","lead":"l","attention":[],"url":""},{}),ensure_ascii=False)
+s.out=b("https://mm.example/hooks/x")+b("https://x.webhook.office.com/y")+b("https://discord.com/api/x"); s.t("a machine cannot call everybody in a chat, nor hide a link","](" not in s.out and not re.search("@(all|channel|here)",s.out,re.I))
 print(f"{sum(res)} passed {len(res)-sum(res)} failed"); shutil.rmtree(T,ignore_errors=True) if all(res) else print("kept:",T); sys.exit(not all(res))

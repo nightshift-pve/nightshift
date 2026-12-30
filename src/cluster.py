@@ -748,9 +748,9 @@ class Cluster:
         return name.lower() == g.name.lower() if name else None
 
     def remember(self):
-        """Keeps whose the backups are. What is gone may only go once every node has told what it has, otherwise the next run reads the rest again."""
+        """Keeps whose the backups are. What is gone may only go once every node with machines has told what it has, otherwise the next run reads the rest again."""
         there = {x["volid"] for found in list(self.backups.values()) for x in (found if isinstance(found, list) else ()) if "volid" in x}
-        all_told = len(self.storages) == len(self.nodes) and not any(self.unread.values())
+        all_told = all(g.node.name in self.storages for g in self.guests if g.kind != "ext" and not g.template) and not any(self.unread.values())
         self.kept = {k: v for k, v in {**noted(ORIGIN), **self.fresh}.items() if k in there or not all_told}
         self.fresh = {}
         write_atomic(LOGDIR / ORIGIN, json.dumps(self.kept, separators=(",", ":")))

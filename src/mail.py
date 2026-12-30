@@ -627,7 +627,7 @@ def hook_body(url, subject, text, m, extra):
     u = urllib.parse.urlsplit(url)
     host = u.hostname or ""
     # What a machine says about itself is in this text: it may not call everybody (Mattermost), nor show a link under other words (Teams, Discord)
-    text = re.sub(r"@(?=(all|channel|here|everyone)\b)", "@\u200b", text.replace("](", "] ("))
+    text = re.sub(r"(?i)@(?=(all|channel|here|everyone)(\b|_))", "@\u200b", text.replace("](", "] ("))
     if host == "hooks.slack.com" or host == "chat.googleapis.com":       # escaped: otherwise a text from a machine can call everybody
         return {"text": html.escape(f"*{subject}*\n{text}"[:3500], quote=False)}
     if host in ("discord.com", "discordapp.com"):

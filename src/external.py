@@ -45,7 +45,7 @@ EXT_CLOSE = r"""f=$HOME/.ssh/authorized_keys
 [ -f "$f" ] || exit 0
 [ ! -L "$f" ] || f=$(readlink -f "$f")
 rest() { awk -v k="@@KEYS@@" 'BEGIN {n = split(k, w, " ")} {for (i = 1; i <= n; i++) if (index($0, w[i])) next; print}' "$f"; }
-cp -p "$f" "$f.nightshift" && cp -p "$f" "$f.new" && rest >"$f.new" && rest | cmp -s - "$f.new" && mv -f "$f.new" "$f" && exit 0
+cp -p "$f" "$f.nightshift" && cp -p "$f" "$f.new" && rest >"$f.new" && [ "$(rest)" = "$(cat "$f.new")" ] && mv -f "$f.new" "$f" && exit 0
 rm -f "$f.new"
 exit 1
 """

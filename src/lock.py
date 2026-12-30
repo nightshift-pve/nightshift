@@ -49,7 +49,7 @@ class ClusterLock:
         if not cluster.quorate:
             raise Usage("het cluster heeft geen quorum, er wordt niets gestart")
         if not pve_there():
-            raise Usage(f"{ETC_PVE} is er nu niet, er wordt niets gestart")
+            raise Busy(f"{ETC_PVE} is er nu niet, er wordt niets gestart")       # it comes back by itself, so a schedule waits for it
         cleared = False
         for _ in range(3):
             try:
@@ -113,8 +113,9 @@ def snapshot_time(name):
 def went_back(g):
     """No answer to a rollback, but Proxmox may still be at it: waits until nothing is busy with it any more. True when the machine is free afterwards."""
     end = time.time() + 3600 * min(POLL, 1)
+    busy = rf"(pct|qm) rollback[ ]{g.key}[ ]|rollback[:]{g.key}[:]"      # not our own 'nightshift rollback', nor the shell on the other side that has this pattern in its command
     while time.time() < end:
-        if g.reload() and g.node.run(["pgrep", "-f", rf"rollback[ :]{g.key}[ :]"], timeout=30).rc == 1:
+        if g.reload() and g.node.run(["pgrep", "-f", busy], timeout=30).rc == 1:
             return g.reload() and not g.conf.get("lock")
         time.sleep(POLL * 5)
     return False

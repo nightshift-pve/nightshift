@@ -22,7 +22,8 @@ def wait_read(key):
         return None
     d = read_json(f, {})
     good = lambda x, n: {k: v for k, v in x.items() if isinstance(v, list) and len(v) == n} if isinstance(x, dict) else {}
-    return {"wait": good(d.get("wait"), 2), "done": good(d.get("done"), 5), "sure": d.get("sure") is True}
+    names = lambda x: {wait_name(k): v for k, v in x.items()}        # up to and including 5.43 the month was still in it
+    return {"wait": names(good(d.get("wait"), 2)), "done": names(good(d.get("done"), 5)), "sure": d.get("sure") is True}
 
 
 def wait_before(key, run):
@@ -52,7 +53,7 @@ def wait_note(key, run, ready, done, src):
         w, g = wait.pop(n, None), gone.get(n)
         if w:
             gone[n] = [w[0], old, new, now, w[1] or src.get(n, "")]
-        elif not g or new != g[2] and old != g[1]:          # not from an earlier part of this run: placed without ever having been seen waiting
+        elif not g or new != g[2] and (not old or old != g[1]):      # not from an earlier part of this run: placed without ever having been seen waiting. Windows has no old version
             gone[n] = [None, old, new, now, src.get(n, "")]
     if ready is not None:
         fresh = {}
