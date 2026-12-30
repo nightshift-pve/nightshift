@@ -20,4 +20,8 @@ for page in [x for x in sorted(os.listdir(W)) if x.endswith(".html")]:
     x=open(W+page,encoding="utf-8").read(); own={"html","body",*("."+c for m in re.findall(r"<body[^>]*class=\"([^\"]*)",x) for c in m.split())}
     css="".join(open(W+f,encoding="utf-8").read() for f in re.findall(r'<link[^>]*href="([\w-]+\.css)"',x))+"".join(re.findall(r"<style>(.*?)</style>",x,re.S))
     for who,what in re.findall(r"([^{}]+)\{([^{}]*)\}",css): eis(not(own & {w.strip() for w in who.split(",")}) or not re.search(r"(?<![\w-])overflow(-y)?:(hidden|clip)",what),f"{page}: {who.strip()} stops scrolling")
+# on a phone and a tablet the menu is behind a button, and every page of the site leads to Business
+for page in ("index.html","business.html","about.html","docs.html","tested.html"):
+    x=open(W+page,encoding="utf-8").read(); eis('popovertarget="pages"' in x and re.search(r'<nav id="pages" popover ',x),page+": no menu on a phone"); eis(page=="business.html" or x.count('href="business.html"')>1,page+": no way to Business")
+eis(re.search(r"@media\(max-width:1020px\)\{\.menu\{display:grid\}",open(W+"style.css",encoding="utf-8").read()),"the button of the menu never shows")
 print(f"{len(opts)+len(cmds)+len(keys)-len(bad)} passed {len(bad)} failed"); [print("  FAIL",b) for b in bad]; sys.exit(bool(bad))
