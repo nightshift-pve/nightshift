@@ -68,7 +68,27 @@ def h_stores():
 def h_ha():
     s=cl("ha",ha=1); os.makedirs(s.d+"/pve/ha"); open(s.d+"/pve/ha/resources.cfg","w").write("vm: 201\n\tstate started\n"); g(s,201,"web","pve2"); v=plan(s); rol(s,["pve2"])
     s.t("HA: waits until the machine has really moved",s.h["pve2"]["st"]=="done" and "aan= " in s.b[0] and plan(s)==v)
-    s=cl("ha2",nodes={"pve1":{"ip":"10.0.0.1","online":1},"pve2":{"ip":"10.0.0.2","online":1}}) if 0 else None
+# HA wants a machine on the host that restarts, and would put it straight back: its maintenance mode keeps it away
+def pull(name,**kw):
+    s=cl(name,ha=1,naarhuis={"201":"pve2"},**kw); os.makedirs(s.d+"/pve/ha"); open(s.d+"/pve/ha/resources.cfg","w").write("vm: 201\n\tstate started\n\tgroup thuis\n\nvm: 202\n\nvm: 203\n")
+    open(s.d+"/pve/ha/groups.cfg","w").write("group: thuis\n\tnodes pve2:2,pve1:1,pve3:1\n"); g(s,201,"web","pve2"); g(s,202,"mee","pve2"); return s
+cmd=lambda s: [x.split("node-maintenance ")[1].strip() for x in s.calls("node-maintenance") if " ssh " not in x]
+def h_care():
+    s=pull("onderhoud"); v=plan(s); rol(s,["pve2","pve1"]); s.out+=str((cmd(s),s.calls("migrate")))
+    s.t("HA: in maintenance until the host was looked at, and everything is home again",[h["st"] for h in s.r["hosts"]]==["done"]*2 and all("aan= " in x for x in s.b) and plan(s)==v and cmd(s)==["enable pve2","disable pve2","enable pve1","disable pve1"])
+    s.t("what HA would put back, HA moves; the rest we do",not s.calls("migrate 201") and s.calls("migrate 202") and not [h for h in s.r["hosts"] if h.get("care") or h.get("notes")])
+def h_carestuck():
+    s=pull("onderhoudvast"); g(s,203,"vast","pve2",op="local-lvm"); rol(s,["pve2"]); x=s.calls(); at=lambda w: next(i for i,y in enumerate(x) if w in y); s.t("stuck and in HA: off before the maintenance mode, or HA copies its disks",s.h["pve2"]["st"]=="done" and at("203/status/shutdown")<at("maintenance enable")<at("maintenance disable")<at("203/status/start"))
+    s=pull("onderhoudoud",oudeha=1); s.c.pop("naarhuis"); s.save(); v=plan(s); rol(s,["pve2"]); s.t("an older Proxmox does not know it: as before",s.h["pve2"]["st"]=="done" and plan(s)==v and s.calls("migrate 201") and not s.h["pve2"].get("care"))
+def h_carebad():
+    s=pull("onderhoudfout",wegblijven={"pve2":9999}); rol(s,["pve2"]); s.t("the host does not come back: out of maintenance all the same",s.h["pve2"]["st"]=="bad" and cmd(s)[-1]=="disable pve2" and not s.h["pve2"]["care"])
+    s=pull("onderhoudweg",migfout=[202]); v=plan(s); rol(s,["pve2"]); s.t("another machine cannot move: nothing changed",s.h["pve2"]["st"]=="bad" and plan(s)==v and not s.b and not s.h["pve2"].get("care"))
+def h_careown():
+    # somebody else has a host in maintenance: nothing goes there, and it stays on
+    s=pull("onderhoudeigen"); m=los(s); json.dump({"node_status":{"pve1":"maintenance"}},open(s.d+"/pve/ha/manager_status","w")); rol(s,["pve2"]); went=[x for x in s.calls("migrate") if "migrate 202 pve1" in x]
+    s.t("nothing goes to a host that somebody has in maintenance",s.h["pve2"]["st"]=="done" and not went and m.in_care()=={"pve1"})
+    json.dump({"node_status":{"pve1":"maintenance","pve3":"online"},"node_request":{"pve3":{"maintenance":1}}},open(s.d+"/pve/ha/manager_status","w")); x=next(x for x in m.host_plans(m.Cluster(m.load_config())) if x["name"]=="pve2"); s.out=str(x); s.t("all others in maintenance: it says so",{y["why"] for y in x["stays"]}=={m.IN_CARE})
+    rol(s,["pve1"]); s.t("the maintenance of somebody else stays on",s.h["pve1"]["st"]=="done" and "pve1" in m.in_care() and not [x for x in cmd(s) if x=="disable pve1"])
 def h_rules():
     s=cl("regels",ha=1,mem={"pve1":[64,8],"pve2":[64,8],"pve3":[64,30]}); os.makedirs(s.d+"/pve/ha"); W=lambda f,x: open(f"{s.d}/pve/ha/{f}.cfg","w").write(x)
     for i,n in((201,"strikt"),(202,"wens"),(203,"thuis"),(204,"a"),(205,"b"),(206,"los")): g(s,i,n,"pve2")

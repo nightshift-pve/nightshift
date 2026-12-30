@@ -1,5 +1,18 @@
 # Changes
 
+## 5.45.0
+
+**High availability**
+
+- While a host restarts, HA has it in maintenance mode. Until now HA could put a machine that prefers that host straight back, and then the restart was called off
+- After the restart the host is checked first, and only then HA may use it again. Nightshift only ends a maintenance mode that it started itself
+- Nothing moves to a host that you have in maintenance yourself
+
+**Domain controllers**
+
+- Going back to a snapshot or a backup now says first what that does to a Windows domain controller: on the page, and in a terminal it asks
+- After an update that went wrong, a domain controller without `vmgenid` in Proxmox no longer goes back by itself. Windows would not notice, and your domain controllers could drift apart
+
 ## 5.44.0
 
 All code was reviewed for security, reliability and speed. Update every node.

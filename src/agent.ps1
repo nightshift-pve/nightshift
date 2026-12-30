@@ -1348,7 +1348,7 @@ switch ($verb) {
             if (@(4, 27, 72, 84, 121, 122, 175, 188) -contains [int]$os.OperatingSystemSKU) { $kind = 'enterprise' }
         }
         if ("$($os.Caption)" -match 'LTS[BC]') { $kind = 'ltsc' }
-        Write-Raw "os=mswindows`nfamily=$family`npretty=$($os.Caption)`nver=$($os.BuildNumber)`nkind=$kind"
+        Write-Raw "os=mswindows`nfamily=$family`npretty=$($os.Caption)`nver=$($os.BuildNumber)`nkind=$kind`ndc=$([int]($os.ProductType -eq 2))"
     }
     'software' {
         $names = @(Get-InstalledApp '.' | Where-Object { -not $_.Part } | ForEach-Object { '+' + $_.Name } | Sort-Object -Unique)

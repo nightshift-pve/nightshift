@@ -273,6 +273,19 @@ def noted(name):
         return {}
 
 
+DOMAIN = "domein.json"         # {number: {"ost": type in Proxmox}}: domain controllers, as a check saw
+
+
+def going_back(key, ost, gen):
+    """What to know before a domain controller goes back to a snapshot or a backup, or "". Windows sees by the vmgenid that this happened, and then asks the
+    other domain controllers for what it missed. Without it they no longer agree with each other, and nobody is told."""
+    if noted(DOMAIN).get(key, {}).get("ost") != ost:        # another type now: it may be another machine
+        return ""
+    if gen in ("", "0"):
+        return "Dit is een domeinserver, en vmgenid staat uit in Proxmox: Windows merkt dan niet dat hij is teruggezet. Is er nog een domeinserver, zet deze dan niet terug, want ze raken ongemerkt uit elkaar."
+    return "Dit is een domeinserver. Is het de enige, dan zijn nieuwe accounts en wachtwoorden van daarna weg, en kunnen computers hun band met het domein verliezen. Is er nog een, dan haalt hij die daar weer op."
+
+
 ORIGIN = "backup-van.json"      # {backup: the lines of its configuration that tell whose it is}
 
 
