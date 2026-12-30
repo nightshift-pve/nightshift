@@ -38,7 +38,8 @@ def care():
 if me=="ha-manager":       # "naarhuis": {"201": "pve2"}: machines that HA wants on that host, and puts back there unless it is in maintenance
     if C.get("oudeha"): die("ERROR: unknown command 'ha-manager crm-command node-maintenance'",25)
     assert a[:2]==["crm-command","node-maintenance"]; now=set(care()); (now.add if a[2]=="enable" else now.discard)(a[3])
-    json.dump({"node_status":{n:"maintenance" if n in now else "online" for n in C["nodes"]}},open(MS,"w"))
+    if a[2]=="disable" and a[3]!=node and os.path.exists(F+"/hosts/"+a[3]+"/weg") and int(open(F+"/hosts/"+a[3]+"/weg").read())>0: now.add(a[3])       # as the real one: a host that is off stays in it
+    json.dump({"node_status":{n:"maintenance" if n in now else "online" for n in C["nodes"]},"node_request":{a[3]:{"maintenance":1} if a[2]=="enable" else {}}},open(MS,"w"))
     for i,home in C.get("naarhuis",{}).items():
         c=glob.glob(f"{F}/pve/nodes/*/*/{i}.conf")[0]; n=c.split("/")[-3]; to=next(x for x in sorted(C["nodes"]) if x!=home) if home in now and n==home else home if home not in now and n!=home else ""
         if to and open(f"{F}/status/{i}").read()=="running": open(f"{F}/migr-{i}","w").write(to)

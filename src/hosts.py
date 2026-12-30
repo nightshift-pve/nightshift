@@ -62,11 +62,13 @@ def guest_lines(g):
     return out
 
 
-def in_care():
-    """Hosts in the maintenance mode of HA, whoever asked for it. Nothing may go there."""
+def in_care(asked=False):
+    """Hosts in the maintenance mode of HA, whoever asked for it. Nothing may go there. asked: only those for which it is still asked. A host that is off when it
+    is no longer asked stays in it until it is back, and then HA ends it by itself."""
     try:
         d = json.loads((ETC_PVE / "ha/manager_status").read_text())
-        return ({n for n, x in (d.get("node_status") or {}).items() if x == "maintenance"} | {n for n, x in (d.get("node_request") or {}).items() if x.get("maintenance")})
+        want = {n for n, x in (d.get("node_request") or {}).items() if x.get("maintenance")}
+        return want if asked else want | {n for n, x in (d.get("node_status") or {}).items() if x == "maintenance"}
     except (OSError, ValueError, AttributeError):
         return set()
 
@@ -519,9 +521,9 @@ class Roll:
         else:
             return True
         end = time.monotonic() + quick(180)
-        while (name in in_care()) != on and time.monotonic() < end:
+        gone = lambda: not on and name not in in_care(True) and not self.boot_id(self.cl.nodes[name])
+        while not (done := (name in in_care()) == on or gone()) and time.monotonic() < end:
             time.sleep(quick(3))
-        done = (name in in_care()) == on
         if on and not done:
             self.care(h, False)
         elif not on and done and not r.rc:

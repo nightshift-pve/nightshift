@@ -81,7 +81,7 @@ def h_carestuck():
     s=pull("onderhoudvast"); g(s,203,"vast","pve2",op="local-lvm"); rol(s,["pve2"]); x=s.calls(); at=lambda w: next(i for i,y in enumerate(x) if w in y); s.t("stuck and in HA: off before the maintenance mode, or HA copies its disks",s.h["pve2"]["st"]=="done" and at("203/status/shutdown")<at("maintenance enable")<at("maintenance disable")<at("203/status/start"))
     s=pull("onderhoudoud",oudeha=1); s.c.pop("naarhuis"); s.save(); v=plan(s); rol(s,["pve2"]); s.t("an older Proxmox does not know it: as before",s.h["pve2"]["st"]=="done" and plan(s)==v and s.calls("migrate 201") and not s.h["pve2"].get("care"))
 def h_carebad():
-    s=pull("onderhoudfout",wegblijven={"pve2":9999}); rol(s,["pve2"]); s.t("the host does not come back: out of maintenance all the same",s.h["pve2"]["st"]=="bad" and cmd(s)[-1]=="disable pve2" and not s.h["pve2"]["care"])
+    s=pull("onderhoudfout",wegblijven={"pve2":9999}); rol(s,["pve2"]); s.out=str(s.h["pve2"]); s.t("the host does not come back: HA is told, ends it when it is back, and nobody has to do that",s.h["pve2"]["st"]=="bad" and cmd(s)[-1]=="disable pve2" and not s.h["pve2"]["care"] and los(s).in_care()=={"pve2"} and not los(s).in_care(True) and "in onderhoud" not in s.out)
     s=pull("onderhoudweg",migfout=[202]); v=plan(s); rol(s,["pve2"]); s.t("another machine cannot move: nothing changed",s.h["pve2"]["st"]=="bad" and plan(s)==v and not s.b and not s.h["pve2"].get("care"))
 def h_careown():
     # somebody else has a host in maintenance: nothing goes there, and it stays on
