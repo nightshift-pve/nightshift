@@ -397,3 +397,5 @@ input,select{height:44px}select{background-position:calc(100% - 18px) 20px,calc(
 /* Machines that back each other up */
 .stv{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;margin:12px 0 0;padding:11px 12px 11px 14px;border-radius:12px;background:#ffffff08}.stv p{margin:0;flex:1 1 190px}.stv .bs{margin:0}.stv .bs .b{height:36px}
 .stl2{list-style:none;margin:12px 0 0;padding:0}.stl2 li{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:40px;border-top:1px solid var(--line);overflow-wrap:anywhere}.stl2+.rest{margin-top:10px}
+/* A finger needs more room than a mouse: what looks small can be touched well beyond its edges */
+@media(hover:none){.pl,.gk button,.hst{position:relative}.pl::after,.gk button::after,.hst::after{content:"";position:absolute;inset:-12px -8px}.sw::before{content:"";position:absolute;inset:-11px -8px}.sub button{height:40px}.sfa .seg button{height:40px}#map .stil .tl.mk:not(.on){height:40px}#map .stil .mk .tn{line-height:40px}#map .stil .mk .km{top:2px}}
