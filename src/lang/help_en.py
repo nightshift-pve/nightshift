@@ -240,7 +240,9 @@ HELP_EN = {
   4  the copy is taken away again
  Which machines
   containers               Debian 12 and 13, Ubuntu LTS, Rocky 9 and 10, Alpine
-  VMs                      Debian 12 and 13, Ubuntu 24.04
+  VMs                      Debian 12 and 13, Ubuntu 24.04, Rocky 9
+  - Rocky holds back the guest agent in a VM, in /etc/sysconfig/qemu-ga and in
+    SELinux: allow it there first
   - of the others Nightshift says that it cannot do that yet
  In the nights before every patch round, one by one
   - by itself is part of Nightshift Business, and switched on there
