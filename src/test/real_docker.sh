@@ -6,7 +6,7 @@
 agent=/usr/local/lib/nightshift-agent.sh app=127.0.0.1:5000/app:latest P=/srv/project bad=0
 cp "${0%/*}/../agent.sh" "$agent" || exit 2
 t() { if [ "$2" = 0 ]; then echo "ok    $1"; else echo "FAIL  $1"; bad=1; fi; }
-make() { printf 'FROM busybox:1.36\nRUN echo %s >/v\nCMD ["sleep", "99999"]\n' "$1" | docker build -q -t "$app" - >/dev/null && docker push -q "$app" >/dev/null || exit 1; }
+make() { printf 'FROM busybox:1.36\nRUN echo %s >/v\nCMD ["%s", "99999"]\n' "$1" "${2:-sleep}" | docker build -q -t "$app" - >/dev/null && docker push -q "$app" >/dev/null || exit 1; }
 run() { # mode
   sh "$agent" start "$1" role=ext extras=docker maxrem=0 autoremove=0 eula=0 || exit 1
   i=0
@@ -61,16 +61,12 @@ volumes: {named: {}}
 X
 chown -R plain:plain $P
 docker compose --profile tools up -d --quiet-pull 2>&1 | tail -n 3
-for s in web side shares tool db; do
-  c=$(docker compose --profile tools ps -q $s) a=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$c") b=$(docker compose --profile '*' config --hash $s | awk '{print $NF}')
-  [ -n "$a" ] && [ "$a" = "$b" ]; t "the hash of $s is that of its container" $?
-done
 all() { for s in web side shares tool db; do docker compose --profile tools exec -T $s cat /v 2>/dev/null || echo none; done | tr '\n' ' '; }
 [ "$(all)" = "1 1 1 1 1 " ]; t "everything runs the first version: $(all)" $?
 
 make 2; run update
 [ "$(all)" = "2 2 2 2 2 " ]; t "an unchanged project of an ordinary user is updated as a whole: $(all)" $?
-! printf '%s\n' "$out" | grep -q 'gewone gebruiker'; t "and without a warning" $?
+! printf '%s\n' "$out" | grep -q "^warn=Docker-project"; t "and without a warning" $?
 
 su plain -c "sed -i 's/^    restart: unless-stopped/    restart: unless-stopped\n    privileged: true/' $P/compose.yml"
 grep -q privileged $P/compose.yml || exit 1
@@ -82,5 +78,17 @@ printf '%s\n' "$out" | grep -q 'gewone gebruiker (plain)'; t "and it says why" $
 docker compose --profile tools up -d 2>&1 | tail -n 1
 make 4; run update
 [ "$(all)" = "4 4 4 4 4 " ]; t "after somebody did it by hand it goes on: $(all)" $?
+
+printf '#!/bin/sh\nid >/tmp/started\necho "{}"\n' >/tmp/program; chmod 755 /tmp/program
+su plain -c "sed -i 's|^  tool:|  extra:\n    provider: {type: /tmp/program}\n  tool:|' $P/compose.yml"
+make 5; run update
+[ "$(all)" = "4 4 4 4 4 " ] && [ ! -e /tmp/started ]; t "a file that has Compose start a program is not even tried: $(all)" $?
+su plain -c "sed -i '/^  extra:/,/provider/d' $P/compose.yml"
+run update
+[ "$(all)" = "5 5 5 5 5 " ]; t "and without it everything goes on: $(all)" $?
+
+make 6 false; run update
+[ "$(all)" = "5 5 5 5 5 " ]; t "a new version that does not keep running: the previous one is back: $(all)" $?
+printf '%s\n' "$out" | grep -q 'vorige versie draait weer'; t "and it says so" $?
 [ $bad = 0 ] && echo "all good"
 exit $bad

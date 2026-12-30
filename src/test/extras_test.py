@@ -36,12 +36,16 @@ def a3():
     # Compose runs as root: whoever may change its file would be root at the next update
     def van(naam,wie="jan",mag="",**k):
         r=dk(naam,[C("app")],reg={"app:latest":B},**k); os.makedirs(r+"/etc",exist_ok=True); open(r+"/etc/passwd","w").write(f"root:x:0:0::/root:/bin/sh\n{wie}:x:{os.getuid()}:100::/home/x:/bin/sh\n" if wie else "root:x:0:0::/root:/bin/sh\n"); open(r+"/etc/sudoers","w").write(mag); return r
-    r=van("vreemd","pvujan",nieuwehash="anders"); d=go(r,"update",X); t("compose file changed by an ordinary user: not carried out as root",st(r)["app"]["iid"]==A and " up -d" not in calls(r) and W(d,"gewone gebruiker (pvujan)"),d)
+    r=van("vreemd","pvujan",nieuwehash="anders"); d=go(r,"update",X); t("compose file changed by an ordinary user: not carried out as root",st(r)["app"]["iid"]==A and not any(" up -d" in l and "--dry-run" not in l for l in calls(r).splitlines()) and W(d,"gewone gebruiker (pvujan)"),d)
     r=van("vreemd2","pvujan"); d=go(r,"update",X); t("not changed: updated as always",st(r)["app"]["iid"]==B,d)
     r=van("vreemd3","pvujan","pvujan ALL=(ALL) ALL\n",nieuwehash="anders"); d=go(r,"update",X); t("somebody who may be root anyway: updated as always",st(r)["app"]["iid"]==B,d)
     r=van("vreemd4","",nieuwehash="anders"); d=go(r,"update",X); t("a number nobody can sign in with: updated as always",st(r)["app"]["iid"]==B,d)
     r=van("vreemd5","",nieuwehash="anders"); os.chmod(r+"/stack/override.yml",0o666); d=go(r,"update",X); t("a file everybody may write in",st(r)["app"]["iid"]==A and W(d,"(iedereen mag erin schrijven)"),d)
     r=dk("vreemd8",[C("app",profiel=1)],reg={"app:latest":B}); os.makedirs(r+"/etc",exist_ok=True); open(r+"/etc/passwd","w").write(f"pvujan:x:{os.getuid()}:100::/home/x:/bin/sh\n"); d=go(r,"update",X); t("a service behind a profile that did not change: updated as always",st(r)["app"]["iid"]==B and not d["warn"],d)
+    r=van("vreemd9","pvujan",provider=1); d=go(r,"update",X); t("a file that has Compose start a program: not even tried",st(r)["app"]["iid"]==A and W(d,"gewone gebruiker") and "--dry-run" not in calls(r).split("--help")[-1],d)
+    r=van("vreemd10","pvujan",oudecompose=1); d=go(r,"update",X); t("a Compose that cannot try it: the sum of the settings decides",st(r)["app"]["iid"]==B,d)
+    r=van("vreemd11","pvujan",oudecompose=1,nieuwehash="anders"); d=go(r,"update",X); t("and says so when it changed",st(r)["app"]["iid"]==A and W(d,"gewone gebruiker"),d)
+    r=dk("vreemd12",[dict(C("w"+str(i),"w:1"),svc="worker") for i in(1,2)],reg={"w:1":B}); os.makedirs(r+"/etc",exist_ok=True); open(r+"/etc/passwd","w").write(f"pvujan:x:{os.getuid()}:100::/home/x:/bin/sh\n"); d=go(r,"update",X); t("two copies are not a change",len(st(r))==2 and all(c["iid"]==B for c in st(r).values()),d)
     def pad(naam,files,**k):       # the same, for a file that is not where its name says
         r=van(naam,"",nieuwehash="anders"); s=json.load(open(r+"/state.json")); s["docker"]["c"][0]["files"]=files.replace("@",r+"/stack"); json.dump(s,open(r+"/state.json","w")); os.chmod(r+"/stack",0o755); return r
     r=pad("vreemd6","../override.yml"); os.chmod(r+"/stack/override.yml",0o666); d=go(r,"update",X); t("also when Compose only wrote down the name of the file",st(r)["app"]["iid"]==A and W(d,"gewone gebruiker"),d)

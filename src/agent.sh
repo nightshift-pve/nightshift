@@ -1732,8 +1732,9 @@ dk_scale() { # project "services": sets SCALE, otherwise compose goes back to th
   done
   return 0
 }
+# Without a health check the key is not there at all, and asking for .State.Health then gives an error and not a single line
 dk_state() { # container ids: how each one is doing
-  docker inspect -f '{{.Id}}|{{.State.Status}}|{{.RestartCount}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$@" 2>/dev/null
+  docker inspect -f '{{.Id}}|{{.State.Status}}|{{.RestartCount}}|{{with index .State "Health"}}{{.Status}}{{end}}' "$@" 2>/dev/null
 }
 dk_sick() { # project "services": the ones that already did not work before the update
   for s in $2; do
@@ -1751,7 +1752,7 @@ dk_healthy() { # project "services": waits until everything runs and keeps runni
       ids=$(dk_ids "$1" "$s")
       if [ -n "$ids" ]; then
         # shellcheck disable=SC2086
-        docker inspect -f '{{.State.Status}}|{{.RestartCount}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}' $ids >>"$W/dk.st" 2>/dev/null
+        docker inspect -f '{{.State.Status}}|{{.RestartCount}}|{{with index .State "Health"}}{{.Status}}{{end}}' $ids >>"$W/dk.st" 2>/dev/null
       else echo 'weg|0|' >>"$W/dk.st"; fi
     done
     grep -q '|unhealthy$' "$W/dk.st" && return 1
@@ -1796,12 +1797,32 @@ dk_other() { # who that is, or nothing
     echo "$u"
   done | head -n 1
 }
-dk_same() { # services: do the settings equal those of the running containers?
+dk_same() { # services: does Compose leave the running containers as they are, with the image they have now?
+  if ! $COMPOSE --help 2>/dev/null </dev/null | grep -q -- '--dry-run'; then
+    for s in $1; do
+      want=$(awk -F'|' -v P="$CP" -v S="$s" '$5==P && $6==S && tolower($15)!="true" {print $10; exit}' "$W/dk")
+      # with every profile, otherwise Compose does not know a service that has one
+      now=$({ dcomp --profile '*' config --hash "$s" || dcomp config --hash "$s"; } 2>/dev/null | awk -v S="$s" '$1==S {print $NF; exit}')
+      [ "$want" = "$now" ] || return 1
+    done
+    return 0
+  fi
+  # 'config --hash' knows nothing of the containers, so with network_mode or volumes_from it differs from what they were made with.
+  # What a provider is gets started even when only trying, as root
+  dcomp --profile '*' config >"$W/dk.full" 2>/dev/null || return 1
+  ! grep -qE '^ +"?provider"?:' "$W/dk.full" || return 1
   for s in $1; do
-    want=$(awk -F'|' -v P="$CP" -v S="$s" '$5==P && $6==S && tolower($15)!="true" {print $10; exit}' "$W/dk")
-    # with every profile, otherwise Compose does not know a service that has one
-    now=$({ dcomp --profile '*' config --hash "$s" || dcomp config --hash "$s"; } 2>/dev/null | awk -v S="$s" '$1==S {print $NF; exit}')
-    [ "$want" = "$now" ] || return 1
+    awk -F'|' -v OFS='|' -v P="$CP" -v S="$s" '$5==P && $6==S && tolower($15)!="true" {print $3, $4; exit}' "$W/dk" >"$W/dk.one"
+    IFS='|' read -r img iid <"$W/dk.one" || return 1
+    new=$(docker image inspect -f '{{.Id}}' "$img" 2>/dev/null)
+    docker tag "$iid" "$img" || return 1
+    dk_scale "$CP" "$s"
+    # shellcheck disable=SC2086
+    dcomp --dry-run up -d --no-deps --no-build $NOPULL $SCALE "$s" >"$W/dk.dry" 2>&1; rc=$?
+    [ -z "$new" ] || docker tag "$new" "$img"
+    # Every line has to say that it runs already; a network or volume that would be made again says something else
+    [ $rc = 0 ] && awk '/DRY-RUN/ {if (/ Running *$/) n++; else f=1} /^ *[?]/ {f=1} END {exit !(n && !f)}' "$W/dk.dry" ||
+      { log "Docker-project '$CP', wat Compose met '$s' zou doen: $(grep -v ' Running *$' "$W/dk.dry" | head -n 3 | tr '\n' ' ')"; return 1; }
   done
 }
 dk_refuse() { # services

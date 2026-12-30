@@ -22,6 +22,7 @@ All code was reviewed for security, reliability and speed. Update every node.
 
 **Updates that were missed**
 
+- Docker: a container without a health check of its own is watched after its update again. When the new version does not keep running, the previous one comes back. Until now it was wrongly called ill beforehand, and left alone
 - Windows: cumulative updates that are security updates are now shown as such, and an update that was skipped because of a licence is reported
 - A new kernel that does not start, because the boot settings point at an old one, gives a warning instead of a restart every night
 - Fedora and Red Hat family: a warning when an earlier update broke off halfway
