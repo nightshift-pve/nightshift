@@ -807,6 +807,11 @@ def show_roll():
 def cmd_roll(argv):
     """Internal: carries out the task that was put ready."""
     d = read_roll()
+    if not d and ROLL.exists():     # machines may be off because of this, and only this file knew which
+        with contextlib.suppress(Exception):
+            notify(load_config()["notify"], {"run": "", "jobs": []}, "De lijst van het herstarten is beschadigd, dus Nightshift kan het niet afmaken. Kijk welke machines "
+                   "uit staan, en bij Ceph of noout nog aan staat.", "Hosts herstarten is gestopt")
+        os.replace(ROLL, ROLL.with_suffix(".stuk"))
     if not d or d.get("end"):
         roll_unit(False)
         return 0

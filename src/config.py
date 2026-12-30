@@ -17,10 +17,16 @@ def clock(sec):
     return f"{sec // 3600:02d}:{sec % 3600 // 60:02d}:{sec % 60:02d}"
 
 
-def write_atomic(path, text):
+def write_atomic(path, text, sure=True):
+    """The old file or the new one, never half of it. sure: also when the power goes right after it; without that a file can come back empty, and an empty list of what is
+    held, turned off or paused looks just like: nothing."""
     tmp = path.with_name(f"{path.name}.{os.getpid()}-{threading.get_ident() % 100000}.tmp")       # two at the same time each have their own
     try:
-        tmp.write_text(text)
+        with tmp.open("w") as f:
+            f.write(text)
+            f.flush()
+            if sure:
+                os.fsync(f.fileno())
         os.replace(tmp, path)
     except BaseException:
         with contextlib.suppress(OSError):
@@ -107,12 +113,45 @@ def load_config(instead=None):
         raise BadConfig(str(e)) from None
 
 
+def pve_there():
+    """Is the real /etc/pve there? Otherwise what is written lands in the empty folder underneath: it is gone after the mount, and Proxmox may not mount on it any more."""
+    return (ETC_PVE / ".members").exists()
+
+
+PATIENCE = {"most": 5, "until": 0}      # so many looks a second apart; and when it stayed away nobody waits for it again for ten seconds
+
+
+def settings_text(which):
+    """(file, what is in it), or None when there is no such file. The settings of the cluster are gone for a moment while Proxmox itself is updated;
+    without them a run would leave out the pause, the snapshot and every machine that is set apart, so no answer is never read as: no settings."""
+    here, why = ETC_PVE / ".members", ""
+    for n in range(PATIENCE["most"]):
+        if n:
+            if time.time() < PATIENCE["until"]:
+                break
+            time.sleep(min(POLL, 1))
+        was = which or here.exists()
+        path = config_files()[which]
+        try:
+            return path, path.read_bytes()
+        except FileNotFoundError:
+            if which or was and here.exists():
+                return path, None
+            why = f"{ETC_PVE} is er nu niet"
+        except OSError as e:
+            why = e.strerror
+    PATIENCE["until"] = time.time() + 10
+    raise Usage(f"{path}: de instellingen zijn niet te lezen, er is niets gedaan: {why}")
+
+
 def read_config(instead):
     cfg = dict(DEFAULTS)
-    for path in config_files():
-        try:
-            raw = instead[path].encode() if instead and path in instead else path.read_bytes()
-        except OSError:
+    for which, path in enumerate(config_files()):
+        if instead and path in instead:
+            raw = instead[path].encode()
+        else:
+            path, raw = settings_text(which)
+        if raw is None:
             continue
         try:
             data = one_test_days(toml(raw.decode()))

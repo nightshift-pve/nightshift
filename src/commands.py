@@ -69,6 +69,13 @@ def run_parser(mode):
     return p
 
 
+def stays_put(by, rest):
+    """What starts by itself does nothing while the cluster rests, nor does a wave while the round is paused: then what to say about it."""
+    if rest and by_itself(by):
+        return Said(T(f"Rustperiode {rest[0]}..{rest[1]}: er is niets gedaan.") + (f" {T('Reden')}: {rest[2]}" if rest[2] else ""))
+    return "De patchronde is gepauzeerd: er is niets gedaan." if os.environ.get("PVU_ROUND") and round_state()["paused"] else ""
+
+
 def cmd_run(mode, argv, proof=False):
     """proof: only check whether the command is valid."""
     a = run_parser(mode).parse_intermixed_args(argv)
@@ -98,7 +105,10 @@ def cmd_run(mode, argv, proof=False):
     if getattr(a, "remove", None):
         known_software(a.remove, by == "CLI")
     order = sorting(a)
+    if by_itself(by):
+        PATIENCE["most"] = 120      # nobody is there to start it again
     cfg = load_config()
+    stood = dict(cfg)
     forced = cfg["forced"] = {}
     cfg["max_exact"] = getattr(a, "max_failures", None) is not None
     for k in ("parallel", "max_failures", "backup_max_age", "no_safety_net", "start_stopped", "auto_rollback",
@@ -161,8 +171,8 @@ def cmd_run(mode, argv, proof=False):
         Cluster(cfg).select([*a.targets, *also], [x for part in a.no for x in part.split(",") if x])
         return 0
     now = mode != "check" and paused(cfg)
-    if now and (by == "planning" or is_api(by) or is_link(by)):
-        print(Said(T(f"Rustperiode {now[0]}..{now[1]}: er is niets gedaan.") + (f" {T('Reden')}: {now[2]}" if now[2] else "")))
+    if mode != "check" and (why := stays_put(by, now)):
+        print(why)
         return 0
     if now:
         print(Said(f"{rest_line(now)} {T('Dit is met de hand gestart en gaat gewoon door.')}"))
@@ -202,6 +212,7 @@ def cmd_run(mode, argv, proof=False):
     # Ctrl+C only counts once the screen is there; otherwise a run that just started loses its lock
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     end = time.time() + (float(os.environ.get("PVU_QUEUE", 4 * 3600)) if by == "planning" or os.environ.get("PVU_ROUND") or os.environ.get("PVU_PATIENT") else 0)
+    waited = False
     while True:
         try:
             ClusterLock.acquire(cluster, run=run)
@@ -211,11 +222,20 @@ def cmd_run(mode, argv, proof=False):
                 raise
             if ends and time.time() >= ends:
                 raise Usage("de eindtijd ging voorbij terwijl er nog een andere run liep, er is niets gedaan") from None
+            waited = True
             time.sleep(min(30, POLL * 15))
             cluster.read_members()
             run = new_run()
             d = LOGDIR / run
     try:
+        if waited:      # that can take hours: what somebody changed in the meantime counts, and above all that the cluster has to rest
+            fresh = load_config()
+            cfg.update({k: v for k, v in fresh.items() if v != stood[k] and cfg[k] == stood[k]})
+            check_config(cfg)
+            if mode != "check" and (why := stays_put(by, paused(fresh))):
+                ClusterLock.release(run)
+                print(why)
+                return 0
         d.mkdir(parents=True, mode=0o700)
         title = " ".join([mode, *([what] if what else []), *a.targets] + (["--also", ",".join(also)] if also else []) + (["--not", ",".join(no)] if no else []))
         (d / "plan.json").write_text(json.dumps(
@@ -478,8 +498,9 @@ def cmd_rollback(argv):
     p.add_argument("--from-backup", action="store_true")
     p.add_argument("--to", metavar="SNAPSHOT")
     p.add_argument("--release", action="store_true")
+    p.add_argument("--hold", action="store_true")       # from another node, which restored it
     a = p.parse_intermixed_args(argv)
-    if a.from_backup + bool(a.to) + a.release > 1:
+    if a.from_backup + bool(a.to) + a.release + a.hold > 1:
         raise Usage("kies er één: --from-backup, --to of --release")
     cfg = load_config()
     cl = Cluster(cfg)
@@ -488,11 +509,15 @@ def cmd_rollback(argv):
         raise Usage("rollback werkt met precies één guest: geef het ID of de naam")
     g = hits[0]
     if a.release:
-        if g.key not in held():
-            raise Usage(f"{g.name} wordt niet vastgehouden, de planning neemt hem al mee")
+        here = g.key in held()
         hold_back(lambda d: d.pop(g.key, None))
+        there = tell_home(g.key, "--release")
+        if not here and not there:
+            raise Usage(f"{g.name} wordt niet vastgehouden, de planning neemt hem al mee")
         print(f"{g.name} doet weer mee met de planning.")
         return 0
+    if a.hold:
+        return 0 if was_restored(cfg, g.key, tell=False) or not cfg["hold_restored"] else 1
     ClusterLock.acquire(cl, run=f"rollback {g.id}")
     signal.signal(signal.SIGHUP, signal.SIG_IGN)        # a closed terminal must not leave the machine off and half restored
     try:
@@ -524,6 +549,14 @@ def cmd_rollback(argv):
             if not cl.belongs(g, b):
                 raise Fail(f"niet na te gaan of {b['volid']} echt van {g.name} is, er is niets teruggezet. "
                            "Zet hem met de hand terug via de Proxmox-interface")
+            r = g.node.run(["pvesm", "extractconfig", b["volid"]], timeout=60)
+            conf = parse_conf(r.out)[0] if r.rc == 0 else {}
+            if not conf:
+                raise Fail(f"niet te zien wat er in {b['volid']} zit, er is niets teruggezet: {r.error}")
+            left = data_outside(g.kind, conf)
+            if gaps := [k for k, _, _ in g.volumes() if k not in conf or k in left]:      # added later, or left out at the time
+                raise Fail(f"{', '.join(gaps)} zit niet in de backup en zou verloren kunnen gaan. "
+                           "Zet deze guest met de hand terug via de Proxmox-interface")
             was = g.refresh_status()
             print(f"{g.id} {g.name}: backup van {when(b['ctime'])} terugzetten ({b['volid']}), dit kan even duren ...", flush=True)
             if was == "running":
@@ -558,6 +591,8 @@ def cmd_rollback(argv):
             pass
         if was_restored(cfg, g.key):
             print(f"De planning slaat {g.name} over tot je hem vrijgeeft: nightshift rollback {g.id} --release")
+        elif cfg["hold_restored"]:
+            print(f"Let op: {not_held(g.name)}")
         print("Klaar.")
         return 0
     finally:

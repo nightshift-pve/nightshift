@@ -64,7 +64,8 @@ class CopyLock(ClusterLock):
     @classmethod
     def acquire(cls, cluster, pid=None, run=""):
         with contextlib.suppress(OSError):          # the lock itself tells what is wrong
-            COPIES.mkdir(exist_ok=True)
+            if cluster.quorate and pve_there():
+                COPIES.mkdir(exist_ok=True)
         super().acquire(cluster, pid, run)
 
     @classmethod

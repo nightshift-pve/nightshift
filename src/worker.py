@@ -90,7 +90,7 @@ class Worker(Inside, SafetyNet, Works, Apps, Reach, Restart, GuestWork, Pairs):
         self.dir = Path(rundir)
         self.os_lock = threading.Lock()
         self.plan = json.loads((self.dir / "plan.json").read_text())
-        self.cfg, self.mode, self.run = self.plan["cfg"], self.plan["mode"], self.dir.name
+        self.cfg, self.mode, self.run = {**DEFAULTS, **self.plan["cfg"]}, self.plan["mode"], self.dir.name
         self.cluster = Cluster(self.cfg)
         self.jobs = [Job(t) for t in self.cluster.select([*self.plan["targets"], *self.plan["cfg"].get("also", [])], self.plan["not"])]
         self.lamps = threading.Semaphore(max(1, self.cfg["parallel"]))       # how many machines may be switched on at once for a check
@@ -153,7 +153,7 @@ class Worker(Inside, SafetyNet, Works, Apps, Reach, Restart, GuestWork, Pairs):
             if text == was:
                 continue
             try:
-                write_atomic(self.dir / "state.json", text)
+                write_atomic(self.dir / "state.json", text, sure=False)
                 was = text
             except OSError as e:        # disk full: the run itself goes on
                 with contextlib.suppress(OSError):
@@ -408,6 +408,7 @@ class Worker(Inside, SafetyNet, Works, Apps, Reach, Restart, GuestWork, Pairs):
                 self.give_back(g, lambda s, g=g: self.log(None, f"{g.name}: {s}"))
             with contextlib.suppress(Fail, Skip, OSError, ValueError):
                 self.back_to_sleep()
+                self.back_awake()
             with contextlib.suppress(Fail, Skip, OSError, ValueError):
                 settle_doors(self.cluster, lambda s: self.log(None, s))
             if self.mode == "check":

@@ -418,6 +418,7 @@ geef de eindtijd als 05:00|give the end time as 05:00
 onbekende schakelaar '{}', kies uit: {}|unknown switch '{}', choose from: {}
 er is nog geen software gekozen om te verwijderen. Kies die op de pagina Software, of noem hem: nightshift remove zabbix-agent all|no software has been chosen for removal yet. Choose it on the Software page, or name it: nightshift remove zabbix-agent all
 Rustperiode {}: er is niets gedaan.|Quiet period {}: nothing was done.
+De patchronde is gepauzeerd: er is niets gedaan.|The patch round is paused: nothing was done.
 Let op: {}|Note: {}
 geen van de machines in dit schema bestaat nog|none of the machines in this schedule exist any more
 Niets geselecteerd (alles uitgesloten, of geen enkele machine past bij dit doel).|Nothing selected (everything excluded, or no machine matches this target).
@@ -2259,3 +2260,13 @@ na {} keer bijwerken en herstarten staan er nog {} updates klaar|after updating 
 Geplande run is halverwege gestopt|Scheduled run stopped halfway
 De run van {} brak af, bijvoorbeeld doordat deze host uitviel. {} van {} machines zijn niet afgemaakt.|The run of {} broke off, for instance because this host went down. {} of {} machines were not finished.
 Kijk deze na: {}|Check these: {}
+{}: de instellingen zijn niet te lezen, er is niets gedaan: {}|{}: the settings cannot be read, nothing was done: {}
+{} is er nu niet|{} is not there right now
+de planning weet niet dat {} is teruggezet en werkt hem straks weer bij. Geef hem de tag noupdate als dat niet mag|the schedules do not know that {} was restored and will update it again. Give it the tag noupdate if that should not happen
+niet te zien wat er in {} zit, er is niets teruggezet: {}|cannot see what is in {}, nothing was restored: {}
+De lijst van het herstarten is beschadigd, dus Nightshift kan het niet afmaken. Kijk welke machines uit staan, en bij Ceph of noout nog aan staat.|The list of the restart is damaged, so Nightshift cannot finish it. Look which machines are off, and with Ceph whether noout is still on.
+{}: weer aangezet, stond nog uit van een run die bij het terugzetten is afgebroken|{}: turned on again, was still off from a run that broke off while restoring
+{}: staat uit na afgebroken terugzetten, en aanzetten mislukt: {}|{}: is off after restoring broke off, and starting failed: {}
+Een machine stond nog uit|A machine was still off
+{} is er nu niet, er wordt niets gestart|{} is not there right now, nothing is started
+{} is er nu niet, instellingen zijn niet te bewaren|{} is not there right now, settings cannot be kept

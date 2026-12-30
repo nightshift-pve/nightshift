@@ -25,6 +25,7 @@ SPLIT = {
     "promises_test.py": "b_report b_at_once b_round b_wave b_end b_test b_cmk b_mail b_cli b_hold b_pair b_many",
     "many_test.py": "m_nights m_size m_past",
     "doubt_test.py": "d_users d_start d_snap d_members d_lock d_backups d_pair",
+    "core_test.py": "c_pause c_settings c_alone c_backup c_lost c_killed c_lock c_damaged c_other c_older",
 }
 
 

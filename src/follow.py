@@ -30,14 +30,30 @@ def hold_back(change):
         write_atomic(HELD_FILE, json.dumps(d))
 
 
-def was_restored(cfg, key):
+def tell_home(key, word):
+    """The schedules and the round run on the node that maintains the cluster, so the list over there counts. None when that is this node."""
+    try:
+        if not (home := home_node()):
+            return None
+    except Fail:        # /etc/pve is away for a moment
+        return False
+    n = members().nodes.get(home)
+    return bool(n and n.online and n.run([str(PLACE), "rollback", key, word], timeout=60).rc == 0)
+
+
+def was_restored(cfg, key, tell=True):
+    """Holds back what was just restored. False when that is not wanted, or did not work."""
     if cfg.get("hold_restored"):
         try:
             hold_back(lambda d: d.update({key: time.time()}))
-            return True
+            return not tell or tell_home(key, "--hold") is not False
         except OSError:
             pass
     return False
+
+
+def not_held(name):
+    return f"de planning weet niet dat {name} is teruggezet en werkt hem straks weer bij. Geef hem de tag noupdate als dat niet mag"
 
 
 def is_back(row, live, back):

@@ -67,7 +67,7 @@ def wait_note(key, run, ready, done, src):
     sure = len(wait) <= WAIT_MOST and (d["sure"] or ready is not None)
     placed = {n: [gone[n][0], gone[n][4]] for n, _, new, sec in done or [] if sec and new and n in gone}
     d = {"wait": dict([*wait.items()][:WAIT_MOST]), "done": dict([*gone.items()][-WAIT_MOST:]), "sure": sure}
-    if d != was:
+    if d != was and pve_there():
         WAITING.mkdir(mode=0o700, parents=True, exist_ok=True)
         write_atomic(wait_file(key), json.dumps(d, separators=(",", ":"), ensure_ascii=False))
     return {n: placed[x] for n, x in names.items() if x in placed}

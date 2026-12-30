@@ -151,6 +151,8 @@ class SettingsLock:
                     time.sleep(.05)
         if not members().quorate:           # /etc/pve is read-only then
             raise NotNow("het cluster heeft geen quorum, instellingen zijn nu niet te bewaren")
+        if not pve_there():
+            raise NotNow(f"{ETC_PVE} is er nu niet, instellingen zijn niet te bewaren")
         seen, since = "", time.monotonic()
         while True:
             try:

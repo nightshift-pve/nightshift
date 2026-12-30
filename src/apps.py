@@ -159,7 +159,7 @@ class Apps:
 
     def app_back(self, job, snap):
         self.set(job, phase="terugdraaien")
-        job.patience = 1800
+        job.patience = 1800 + 3600 + 600
         do_rollback(job.t, snap, on=True)
         self.set(job, phase="wacht op de machine")
         self.wait_ready(job.t, 240)
