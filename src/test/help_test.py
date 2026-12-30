@@ -27,4 +27,5 @@ for page in ("index.html","business.html","about.html","docs.html","tested.html"
 eis(re.search(r"@media\(max-width:1020px\)\{\.menu\{display:grid\}",open(W+"style.css",encoding="utf-8").read()),"the button of the menu never shows")
 # the logo of Business goes to the top of its own page; the rest of the site is one button away
 x=open(W+"business.html",encoding="utf-8").read(); eis('class="brand" href="#top"' in x and '<a class="gh" href="./">Nightshift</a>' in x,"business.html: the logo leaves the page, or there is no way back to Nightshift")
+eis('property="og:image" content="https://nightshift-pve.app/business-social.jpg"' in x and os.path.getsize(W+"business-social.jpg")<300_000,"business.html: shared in a chat it does not show its own picture")
 print(f"{len(opts)+len(cmds)+len(keys)-len(bad)} passed {len(bad)} failed"); [print("  FAIL",b) for b in bad]; sys.exit(bool(bad))
