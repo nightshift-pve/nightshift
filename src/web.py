@@ -2536,8 +2536,8 @@ class Doer:
             except Usage as e:
                 raise Deny(str(e), 409 if isinstance(e, NotNow) else 400) from None
             if "machines" in values and q.get("scope") != "node":
-                with contextlib.suppress(OSError):
-                    door_known(after.get("machines") or {})
+                with contextlib.suppress(OSError, Fail):
+                    door_forget(after.get("machines") or {}, 30)
             if "round" in values:
                 round_changed(before.get("round") or {})
         note = ""

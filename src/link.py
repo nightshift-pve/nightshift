@@ -337,7 +337,7 @@ def link_view():
     if not conf:
         return {"on": False}
     m = link_memory(conf)
-    sign = "gone" if m["gone"] else "quiet" if time.time() - max(m["at"], conf["since"]) > LINK_QUIET else ""
+    sign = "gone" if m["gone"] else "quiet" if over(m["at"], LINK_QUIET) and over(conf["since"], LINK_QUIET) else ""
     home = home_node() if sign or not m["at"] else None
     return {"on": True, "url": conf["url"], "since": conf["since"], "by": conf["by"], "may": conf["may"], "through": conf["through"], "there": None if home else m["there"], "direct": bool(conf["print"]), "node": home, "at": None if home else m["at"] or None,
             "why": "" if home else m["why"], "sign": "" if home else sign}
@@ -628,7 +628,7 @@ class Link:
         self.work(a["tasks"])
         wanted = [a.get("runs")]
         self.refresh(runs, bool(live), may)
-        if self.raw and (a["send"] or self.sum != m["sum"] or time.time() - m["sent"] > LINK_HOUR):
+        if self.raw and (a["send"] or self.sum != m["sum"] or over(m["sent"], LINK_HOUR)):
             a = link_beat(self.conf, "/1/report", b'{"sum":"%s","time":%d,"report":%s}' % (self.sum.encode(), time.time(), self.raw))
             m.update(at=time.time(), sum=self.sum, sent=int(time.time()), named=[*dict.fromkeys([*m["named"], *self.names])][-200:])
             self.work(a["tasks"])
@@ -660,7 +660,7 @@ class Link:
         m, now, runs = self.mem, int(time.time()), []
         for L in wanted:
             runs += L if isinstance(L, list) else [] if L is None else [L]
-        m["given"] = {k: t for k, t in m["given"].items() if now - t < LINK_AGAIN}
+        m["given"] = {k: t for k, t in m["given"].items() if not over(t, LINK_AGAIN)}
         for run in dict.fromkeys(x if isinstance(x, str) else "" for x in runs[:2 * LINK_RUNS]):
             here = run in m["named"]
             if not RUN_ID.fullmatch(run) or run in m["given"] or not here and (LOGDIR / run).exists():

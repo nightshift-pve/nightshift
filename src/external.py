@@ -107,7 +107,8 @@ def own_release():
     with contextlib.suppress(OSError):
         if signed(raw, sig := OWN_SIG.read_bytes()):
             return raw, sig
-    code, _, sig = from_github(f"download/v{VERSION}/nightshift.sig", GitHubHop, 1000)
+    with own_way((RELEASES, *GITHUB_NAMES), "version"):
+        code, _, sig = from_github(f"download/v{VERSION}/nightshift.sig", GitHubHop, 1000)
     if code != 200 or not signed(raw, sig):
         raise Fail(f"versie {VERSION} op deze node heeft geen handtekening")
     with contextlib.suppress(OSError):

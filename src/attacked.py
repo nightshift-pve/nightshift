@@ -185,7 +185,7 @@ def attacked_loop():
         time.sleep(300 * min(1, POLL))
         try:
             d, L = read_json(ATTACKED, {}), releases()
-            if L and calm_config()["look_for_attacked"] and (time.time() - d.get("at", 0) > 86400 or set(L) - set(d.get("asked") or [])):
+            if L and calm_config()["look_for_attacked"] and (over(d.get("at", 0), 86400) or set(L) - set(d.get("asked") or [])):
                 look_attacked()
         except Exception:
             traceback.print_exc()

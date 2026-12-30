@@ -49,8 +49,11 @@ def way_out(host, port, names):
     return out
 
 
-def own_address(ip):
-    """Is this an address of the host itself?"""
+def own_address(ip, proc="/proc"):
+    """Is this an address of the host itself? Only that can be bound, unless the host allows it for every address, as keepalived wants it. Then the list of the kernel says it."""
+    with contextlib.suppress(OSError):
+        if Path(f"{proc}/sys/net/ipv4/ip_nonlocal_bind").read_text().strip() != "0":
+            return bool(re.search(rf"\|-- {re.escape(ip)}\n(?: +/\d+ .*\n)*? +/32 host LOCAL", Path(f"{proc}/net/fib_trie").read_text()))
     with socket.socket() as s, contextlib.suppress(OSError):
         s.bind((ip, 0))
         return True
@@ -94,7 +97,7 @@ def hello_name(data):
     except (IndexError, struct.error, UnicodeDecodeError):
         raise Refused("not TLS") from None
     if len(found) != 1:
-        raise Refused("no server name")
+        raise Refused("unclear server name" if found else "no server name")
     return found[0]
 
 
@@ -188,7 +191,7 @@ class Gateway(socketserver.StreamRequestHandler):
         (listed if self.server.way else way_out)(host, port, self.server.names)      # first the list, then the rest
         self.wfile.write(b"HTTP/1.1 200 ok\r\n\r\n")
         data, until = b"", time.monotonic() + self.timeout
-        while (name := hello_name(data)) is None:
+        while (name := self.named(data, host)) is None:
             got = self.rfile.read1(16384)
             data += got
             if not got or len(data) > self.HEAD or time.monotonic() > until:
@@ -199,6 +202,16 @@ class Gateway(socketserver.StreamRequestHandler):
             self.server.note("passed", "CONNECT", host)
             up.sendall(data)
             self.pour({up: self.connection, self.connection: up}, host)
+
+    @staticmethod
+    def named(data, host):
+        """The name in the first message. A place in the own network that is on the list by its address has none: a program never sends an address as a name."""
+        try:
+            return hello_name(data)
+        except Refused as e:
+            if str(e) == "no server name" and re.fullmatch(r"[\d.]+", host):
+                return host
+            raise
 
     def pour(self, ways, host):
         """Carries on in both directions, and counts what comes in."""

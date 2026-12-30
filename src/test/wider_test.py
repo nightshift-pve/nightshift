@@ -78,12 +78,17 @@ def w_door():
     s.t("two arguments are refused too",D("true","id").returncode==77 and D().returncode==77)
     # a new agent only with our signature, and never an older one
     key=s.d+"/k.pem"; subprocess.run(["openssl","genrsa","-out",key,"3072"],check=True,capture_output=True); pub=subprocess.run(["openssl","rsa","-in",key,"-pubout"],check=True,capture_output=True,text=True).stdout; [os.remove(x) for x in glob.glob(L+"/*.pub")]; open(L+"/0.pub","w").write(pub)
-    whole=open(PU).read(); NU=re.search(r'^VERSION = "(.*?)"',whole,re.M)[1]; V=lambda v,x="": whole.replace(f'VERSION = "{NU}"',f'VERSION = "{v}"',1).replace("AGENT_SH = r\'\'\'\n#!/bin/sh\n","AGENT_SH = r\'\'\'\n#!/bin/sh\n"+x,1); import base64
+    whole=open(PU).read(); NU=re.search(r'^VERSION = "(.*?)"',whole,re.M)[1]; mine="".join(pub.split("\n")[1:-2]); keys=lambda *k: re.sub(r"(?m)^(SIGNER_KEYS = r\'\'\'\n)[^']*",lambda m: m[1]+"".join(x+"\n" for x in k),whole); whole=keys(mine); V=lambda v,x="": whole.replace(f'VERSION = "{NU}"',f'VERSION = "{v}"',1).replace("AGENT_SH = r\'\'\'\n#!/bin/sh\n","AGENT_SH = r\'\'\'\n#!/bin/sh\n"+x,1); import base64
     def stuur(text,k=key,over=None): b=text.encode(); g=subprocess.run(["openssl","dgst","-sha256","-sign",k],input=b,check=True,capture_output=True).stdout; return D("renew",i=base64.b64encode(g)+b"\n"+(over or b))
     agent=lambda: open(r+"/var/lib/pve-update/agent.sh").read(); voor=agent()
     s.t("changed after signing: refused",stuur(V("99.0"),over=V("99.0","id\n").encode()).returncode==1 and agent()==voor); s.t("no signature: refused",D("renew",i=b"\n"+V("99.0").encode()).returncode==1 and agent()==voor)
     s.t("an older version: refused",stuur(V("5.1.0","# oud\n")).returncode==1 and agent()==voor); s.t("not whole: refused",stuur(V("99.0").replace("DOOR_SH = r","DEUR = r")).returncode==1 and agent()==voor)
     o=stuur(V("99.10","# nieuw\n")); s.t("a newer one is taken",o.returncode==0 and o.stdout==b"nightshift-door=99.10\n" and "# nieuw" in agent() and open(L+"/version").read()=="99.10\n" and not glob.glob(r+"/var/lib/pve-update/new.*")); s.t("99.9 is older than 99.10",stuur(V("99.9")).returncode==1)
+    # changing to another key: first both are in there, then only the new one
+    key2=s.d+"/k2.pem"; subprocess.run(["openssl","genrsa","-out",key2,"3072"],check=True,capture_output=True); next_="".join(subprocess.run(["openssl","rsa","-in",key2,"-pubout"],check=True,capture_output=True,text=True).stdout.split("\n")[1:-2]); plain=whole
+    whole=keys(mine,next_); a=stuur(V("99.11")).returncode; whole=keys(next_); b=stuur(V("99.12"),key2).returncode; c=stuur(V("99.13")).returncode; whole=keys("onzin"); d=stuur(V("99.14"),key2).returncode; whole=keys(); e=stuur(V("99.14"),key2).returncode
+    s.t("a second key that a version brings along counts from then on, and one that is gone does not",(a,b,c,d,e)==(0,0,1,1,1) and os.listdir(L).count("0.pub")==1 and not os.path.exists(L+"/1.pub") and open(L+"/version").read()=="99.12\n")
+    whole=keys(mine); a=stuur(V("99.15"),key2); s.t("and back again",a.returncode==0 and open(L+"/0.pub").read()==pub); whole=plain
     # the node does this by itself when it is newer; without a signature it says what to do
     open(L+"/version","w").write("5.30.0\n"); hub=s.d+"/leeg"; os.environ["PVU_RELEASES"]="http://127.0.0.1:1/r"; s.pu("check","web"); s.t("an old agent there and no signature here",s.r("ext:web")=="skipped" and "nightshift external setup web" in s.j["ext:web"]["msg"])
     der="".join(pub.split("\n")[1:-2]); os.environ["PVU_SIGNER"]=der; open(s.d+"/log/nightshift.sig","wb").write(subprocess.run(["openssl","dgst","-sha256","-sign",key],input=open(PU,"rb").read(),check=True,capture_output=True).stdout)

@@ -4,13 +4,12 @@ RELEASES = os.environ.get("PVU_RELEASES", "https://github.com/nightshift-pve/nig
 NEWER = LOGDIR / "nieuwste.json"
 VERSION_RE = r"\d{1,3}(?:\.\d{1,3}){1,2}"
 # The public half of the key that every released version is signed with; the same as release.pub in the repository. The other half is not on
-# GitHub, so whoever gets in there still cannot make a version that installs itself. A second key can be added here before changing to it.
-SIGNERS = os.environ["PVU_SIGNER"].split() if "PVU_SIGNER" in os.environ else ["".join((
-    "MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAvM2tQcwA9jEQC+HLJFPDsSgnKVRpn0iI+HJ4epLdvhZ2nTclzu4W95nQp5RuJG6lxswPIbHyMZsWfaw36CSTyvQLKmEUwgVc"
-    "Mc9ienQeu4uoWZ8A8YUUcc53xMgZtPk1n8wYxPyzF2tub4vcVaHWG7Ky+A/y3MncvkLZVZWpFhdxqbi47Mzrlt+mZcGt/48P5yTsGLMiXpYNJ13NI+bQCzJM52soY4FgbG54qJALdv0x"
-    "idpnrKCf35uEn2QsvTHfSsBhi2e1OPtYl0eb+0/qPT1iZIpXv6RbomgLuwYRvAQWQidogViz7yauL+bscgMv0M1bKW2Sp+Pc52QcIeCR0ruxCYEv5+yG+K83S6YJvsB8e83JmwAyBzOW"
-    "CZRA4hyI9Nt7ZydOibBIHtcrxCEobUpmCIqJY7JwAyyfalFlv75kw8PkaCoiYjkMRnbTmkz++RupB1YTdffDWeM2IAHNuNhnBLEHWyY0yE6C7X7ne4rzFG2xhsm6qlqSeoeyAIiPAgMB"
-    "AAE="))]
+# GitHub, so whoever gets in there still cannot make a version that installs itself. A second key can be added here, on a line
+# of its own, before changing to it. door.sh takes them over from here, so leave this name and this way of writing as they are.
+SIGNER_KEYS = r'''
+MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAvM2tQcwA9jEQC+HLJFPDsSgnKVRpn0iI+HJ4epLdvhZ2nTclzu4W95nQp5RuJG6lxswPIbHyMZsWfaw36CSTyvQLKmEUwgVcMc9ienQeu4uoWZ8A8YUUcc53xMgZtPk1n8wYxPyzF2tub4vcVaHWG7Ky+A/y3MncvkLZVZWpFhdxqbi47Mzrlt+mZcGt/48P5yTsGLMiXpYNJ13NI+bQCzJM52soY4FgbG54qJALdv0xidpnrKCf35uEn2QsvTHfSsBhi2e1OPtYl0eb+0/qPT1iZIpXv6RbomgLuwYRvAQWQidogViz7yauL+bscgMv0M1bKW2Sp+Pc52QcIeCR0ruxCYEv5+yG+K83S6YJvsB8e83JmwAyBzOWCZRA4hyI9Nt7ZydOibBIHtcrxCEobUpmCIqJY7JwAyyfalFlv75kw8PkaCoiYjkMRnbTmkz++RupB1YTdffDWeM2IAHNuNhnBLEHWyY0yE6C7X7ne4rzFG2xhsm6qlqSeoeyAIiPAgMBAAE=
+'''
+SIGNERS = os.environ.get("PVU_SIGNER", SIGNER_KEYS).split()
 RSA_SIZE = 384              # 3072 bits
 
 
@@ -139,12 +138,17 @@ def version_in(text):
     return found[1] if found else None
 
 
+def over(at, most):
+    """Is this moment longer ago than most seconds? One that is still to come is from a clock that ran ahead, and does not count."""
+    return not 0 <= time.time() - at <= most
+
+
 def newer_loop():
     """Once a day. Without internet it stays quiet: that is a choice, not a fault."""
     while True:
         time.sleep(300 * min(1, POLL))
         try:
-            if calm_config()["look_for_new"] and time.time() - read_json(NEWER, {}).get("at", 0) > 86400:
+            if calm_config()["look_for_new"] and over(read_json(NEWER, {}).get("at", 0), 86400):
                 look_newer()
         except Exception:
             traceback.print_exc()
