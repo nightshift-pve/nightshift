@@ -262,7 +262,8 @@ class Inside:
                 self.warn(job, "eigen commando's en software verwijderen of toevoegen gaan niet via het beperkte account")
             args = left
         job.touched = job.touched or mode != "check"
-        r = t.agent("start", mode, *args)
+        mine_own = [x for x in args if x.startswith(("pre=", "post="))]      # may hold a password, and everybody in the machine can see how a program was started
+        r = t.agent("start", mode, *(x for x in args if x not in mine_own), "stdin=1", data="\n".join(mine_own) + "\n") if mine_own else t.agent("start", mode, *args)
         if r.rc == 75:
             raise Fail("in deze guest loopt nog een eerdere update, probeer het later opnieuw")
         unsure = r.rc in (124, 255)         # no answer: it may have started anyway, the machine will tell us in a moment
@@ -298,14 +299,15 @@ class Inside:
             off += len(chunk)
             if chunk or d.get("beat") != job.beat:
                 job.seen, job.beat = time.monotonic(), d.get("beat")
-            if chunk:
-                job.said += len(chunk)
-                if job.said <= LOG_MOST:
-                    self.log(job, chunk.decode(errors="replace"))
-                elif job.said - len(chunk) <= LOG_MOST:
-                    self.log(job, "het logboek van deze machine is te lang, de rest is niet bewaard")
+            if chunk and job.told < LOG_MOST:      # the guest decides how much this is, and for hours
+                said = chunk.decode(errors="replace")
+                job.told += len(said) + 20 * len(said.splitlines())
+                self.log(job, said)
+                if job.told >= LOG_MOST:
+                    self.warn(job, "de machine schrijft te veel in het log, de rest staat er niet bij")
             for w in warns:
-                self.warn(job, w)
+                if len(job.d["warnings"]) < WARN_MOST:
+                    self.warn(job, w)
             if "phase" in d:
                 self.set(job, phase=d["phase"], pct=int(d["pct"]) if d.get("pct", "").isdigit() else None)
             if d.get("need") == "source" and not asked:

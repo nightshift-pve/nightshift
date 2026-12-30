@@ -1123,23 +1123,47 @@ old_in_use() {
   done
   return 1
 }
+# A kernel that waits for a restart. Was there one since, and does the old one still run? Then another restart does not help either: a boot
+# loader that is pinned to one version, or a kernel that comes from outside the machine. Otherwise it would restart every night for nothing.
+new_kernel() { # what waits; 0 = a restart is what it takes
+  BOOTVAIN=""
+  b=$(cat "$R/proc/sys/kernel/random/boot_id" 2>/dev/null || sysctl -n kern.boottime 2>/dev/null | sed 's/[^0-9]*\([0-9]*\).*/\1/')
+  [ -n "$b" ] || return 0
+  if [ "$(sed 1q "$D/boot.want" 2>/dev/null)" != "$1" ]; then printf '%s\n%s\n' "$1" "$b" >"$D/boot.want"; return 0; fi
+  o=$(sed -n 2p "$D/boot.want")
+  [ "$o" != "$b" ] || return 0
+  case $o$b in *[!0-9]*) ;; *) o=$((o - b)); [ "${o#-}" -gt 60 ] || return 0 ;; esac      # FreeBSD: a time, and that moves along when the clock is set right
+  BOOTVAIN="ook na een herstart draait nog de oude kernel $(uname -r): kijk naar de opstartinstellingen, nog een herstart helpt niet"
+  return 1
+}
+reboot_note() { [ -z "$BOOTVAIN" ] || warn "$BOOTVAIN"; }
 reboot_needed() {
-  [ -e "$R/var/run/reboot-required" ] && return 0
-  if is_alpine; then
-    # A new kernel replaces the folder with modules of the running one
-    [ "$ROLE" = lxc ] || [ ! -e "$R/lib/modules" ] || [ -d "$R/lib/modules/$(uname -r)" ] || return 0
-    old_in_use
+  kernel_waits; k=$?
+  [ $k = 0 ] || [ -n "$BOOTVAIN" ] || rm -f "$D/boot.want"
+  [ $k = 0 ] || [ -e "$R/var/run/reboot-required" ] && return 0
+  if is_alpine; then old_in_use; return; fi
+  if is_rp && [ "$PM" = dnf ] && [ "$ROLE" != lxc ]; then
+    dnf_ needs-restarting -r >"$W/boot.raw" 2>&1; [ $? -eq 1 ] && grep -qiE 'reboot (is|should be) (required|.*)|Reboot is required' "$W/boot.raw"
     return
   fi
-  if is_rp; then rp_reboot; return; fi
+  return 1
+}
+kernel_waits() {
+  BOOTVAIN=""
   [ "$ROLE" = lxc ] && return 1
+  if is_alpine; then
+    # A new kernel replaces the folder with modules of the running one
+    [ -e "$R/lib/modules" ] && [ ! -d "$R/lib/modules/$(uname -r)" ] && new_kernel "not $(uname -r)"
+    return
+  fi
+  if is_rp; then rp_kernel; return; fi
   [ -e "$R/etc/kernel/proxmox-boot-pin" ] && return 1
   cur=$(uname -r); fl=$(kflavour "$cur")
   newest=$(for k in "$R"/boot/vmlinuz-*; do
     k=${k##*/vmlinuz-}
     [ "$(kflavour "$k")" = "$fl" ] && echo "$k"
   done | sort -V | tail -n 1)
-  [ -n "$newest" ] && [ "$newest" != "$cur" ]
+  [ -n "$newest" ] && [ "$newest" != "$cur" ] && new_kernel "$newest"
 }
 
 # ---------- cleaning up / report ----------
@@ -1750,6 +1774,24 @@ dk_running() { # are all containers from dk.rows still running, so was nothing r
   docker inspect -f '{{.State.Status}}' $(cut -d'|' -f1 "$W/dk.rows") >"$W/dk.st" 2>/dev/null || return 1
   [ -s "$W/dk.st" ] && ! grep -qv '^running' "$W/dk.st"
 }
+# Compose runs as root, so whoever may write in its files is root as soon as we create the containers again. Somebody with rights here can do
+# that anyway, but for another ordinary user the project has to be what it was when the containers were made.
+dk_other() { # who that is, or nothing
+  (set -f; IFS=,
+    for f in $CF $CE "$CD/.env"; do
+      while [ -n "$f" ]; do      # the folders above it too: whoever owns one can put another in its place
+        ls -ldnL "$f" 2>/dev/null
+        case $f in */*) f=${f%/*} ;; *) f="" ;; esac
+      done
+    done) | awk 'substr($1,9,1)=="w" && substr($1,10,1) !~ /[tT]/ {print "-"} {print $3}' | sort -u | while read -r u; do
+    [ "$u" != - ] || { echo others; continue; }
+    u=$(awk -F: -v U="$u" '$3==U && U!=0 {print $1; exit}' "$R/etc/passwd" 2>/dev/null)
+    [ -n "$u" ] || continue       # nobody can sign in with that number
+    id -Gn "$u" 2>/dev/null </dev/null | tr ' ' '\n' | grep -qxE 'root|docker|sudo|wheel|admin|lxd|incus-admin' && continue
+    cat "$R/etc/sudoers" "$R"/etc/sudoers.d/* 2>/dev/null </dev/null | awk -v U="$u" '$1==U {f=1} END {exit !f}' && continue
+    echo "$u"
+  done | head -n 1
+}
 dk_project() { # line from dk.groups
   dk_context "$1"
   printf '%s\n' "$1" >"$W/dk.row"
@@ -1764,13 +1806,15 @@ dk_project() { # line from dk.groups
     warn "Docker-project '$CP': compose-bestand is ongeldig: $(tail -n 1 "$W/dk.cfg")"
     return
   fi
-  if grep -qi 'variable is not set' "$W/dk.cfg"; then
+  other=$(dk_other)
+  if [ -n "$other" ] || grep -qi 'variable is not set' "$W/dk.cfg"; then
     # Empty is fine, as long as the settings equal those of the running container
     for s in $svcs; do
       want=$(awk -F'|' -v P="$CP" -v S="$s" '$5==P && $6==S{print $10; exit}' "$W/dk.changed")
       have_h=$(dcomp config --hash "$s" 2>/dev/null | awk 'NF{print $NF; exit}')
       if [ "$want" != "$have_h" ]; then
-        warn "Docker-project '$CP': variabelen ontbreken in het compose-bestand, daarom niet opnieuw aangemaakt: $svcs"
+        if [ -n "$other" ]; then warn "Docker-project '$CP': een gewone gebruiker ($other) kan het compose-bestand aanpassen en het is veranderd sinds de containers zijn gemaakt, daarom niet bijgewerkt. Kijk het na en doe het met de hand: $svcs"
+        else warn "Docker-project '$CP': variabelen ontbreken in het compose-bestand, daarom niet opnieuw aangemaakt: $svcs"; fi
         return
       fi
     done
@@ -2378,7 +2422,7 @@ app_main() {
   else
     [ -s "$W/todo" ] || finish uptodate "geen nieuwe versies van apps"
     snap_health base; app_units >"$W/units.base"; app_web base >"$W/web.base"; app_marks >"$W/marks.base"
-    rm -rf "$D/app.first"; mkdir -p "$D/app.first"
+    rm -rf "$D/app.first"; mkdir -p "$D/app.first"; chmod 700 "$D/app.first"      # the marks can hold a password: they are the first line of every small file of root
     cp "$W/todo" "$W/units.base" "$W/web.base" "$W/marks.base" "$D/failed.base" "$D/ports.base" "$D/app.first/"
   fi
   touch "$W/start"
@@ -2619,6 +2663,7 @@ apk_main() {
     set_s extra $((n + N_APP))
     set_s apn $N_APP
     reboot_needed && set_s reboot 1
+    reboot_note
     finish ok "$up updates$(extras_text) beschikbaar$(agents_text "te verwijderen")"
   fi
 
@@ -2708,6 +2753,7 @@ apk_main() {
   apk_report
   has_extra apps && app_step
   reboot_needed && set_s reboot 1
+  reboot_note
   health_check "de update"
   if [ $((up + N_DOCKER + N_SNAP + N_FLATPAK)) -gt 0 ] || [ -n "$AGENTS$ADDED" ]; then
     finish ok "$up pakketten$(extras_text)$(added_text)$(agents_text verwijderd)"
@@ -2977,17 +3023,19 @@ rp_pins() { # what someone fixed here on purpose
     pkg) p=$(pkg lock -l 2>/dev/null | sed -n '/^Currently/d; s/-[^-]*$//p' | tr '\n' ' ') ;;
   esac
   [ -n "$p" ] && warn "op hold gezet: $p"
+  if [ "$PM" = dnf ]; then      # broken off halfway: the old and the new version stand next to each other, and for dnf there is nothing left to do
+    p=$(rpm -qa --qf '%{NAME}.%{ARCH}\n' 2>/dev/null | grep -vE '^(kernel|kmod|gpg-pubkey)' | sort | uniq -d | head -n 8 | tr '\n' ' ')
+    [ -n "$p" ] && warn "een eerdere update is halverwege afgebroken, hiervan staan er twee versies op (zie: dnf check): $p"
+  fi
   return 0
 }
-rp_reboot() {
-  [ "$ROLE" = lxc ] && return 1
+rp_kernel() {
   case $PM in
     dnf) k=$(rpm -qf --qf '%{NAME}\n' "/lib/modules/$(uname -r)/vmlinuz" 2>/dev/null | grep -xE 'kernel[a-z0-9-]*' | head -n 1)      # Oracle and ELRepo have one of their own next to it
       n=$(rpm -q --qf '%{INSTALLTIME} %{VERSION}-%{RELEASE}.%{ARCH}\n' "${k:-kernel-core}" 2>/dev/null | grep -E '^[0-9]' | sort -n | tail -n 1 | cut -d' ' -f2)
-      k=$(uname -r); [ -n "$n" ] && [ "$n" != "${k%%+*}" ] && return 0      # some kinds add +rt or +64k
-      dnf_ needs-restarting -r >"$W/boot.raw" 2>&1; [ $? -eq 1 ] && grep -qiE 'reboot (is|should be) (required|.*)|Reboot is required' "$W/boot.raw" ;;
-    pacman) [ -d "$R/usr/lib/modules" ] && [ ! -d "$R/usr/lib/modules/$(uname -r)" ] ;;
-    pkg) k=$(freebsd-version -k 2>/dev/null); [ -n "$k" ] && [ "$k" != "$(uname -r)" ] ;;
+      k=$(uname -r); [ -n "$n" ] && [ "$n" != "${k%%+*}" ] && new_kernel "$n" ;;      # some kinds add +rt or +64k
+    pacman) [ -d "$R/usr/lib/modules" ] && [ ! -d "$R/usr/lib/modules/$(uname -r)" ] && new_kernel "not $(uname -r)" ;;
+    pkg) k=$(freebsd-version -k 2>/dev/null); [ -n "$k" ] && [ "$k" != "$(uname -r)" ] && new_kernel "$k" ;;
   esac
 }
 rp_first() { # keys and the package manager itself go first, otherwise the rest may not work
@@ -3068,6 +3116,7 @@ rp_main() {
     set_s extra $((n + N_APP))
     set_s apn $N_APP
     reboot_needed && set_s reboot 1
+    reboot_note
     if [ "$SEC" = 1 ]; then finish ok "$up beveiligingsupdates beschikbaar$(agents_text "te verwijderen")"; fi
     finish ok "$up updates$(extras_text) beschikbaar$(agents_text "te verwijderen")"
   fi
@@ -3171,6 +3220,7 @@ rp_main() {
   rp_pins
   has_extra apps && app_step
   reboot_needed && set_s reboot 1
+  reboot_note
   health_check "de update"
   if [ $((up + N_DOCKER + N_SNAP + N_FLATPAK)) -gt 0 ] || [ -n "$AGENTS$ADDED" ]; then
     finish ok "$up pakketten$(extras_text)$(added_text)$(agents_text verwijderd)"
@@ -3212,6 +3262,7 @@ fw_main() {
     set_s inst "$INST"
     log "beschikbaar:"; cat "$W/sim"
     reboot_needed && set_s reboot 1
+    reboot_note
     finish ok "$INST updates beschikbaar"
   fi
   [ "$MODE" = update ] || finish uptodate "staat hier niet op"
@@ -3223,7 +3274,7 @@ fw_main() {
   up=$INST
   pk_ready
   cat "$W/sim"
-  [ "$up" -gt 0 ] || { reboot_needed && set_s reboot 1; finish uptodate "al bijgewerkt"; }
+  [ "$up" -gt 0 ] || { reboot_needed && set_s reboot 1; reboot_note; finish uptodate "al bijgewerkt"; }
   f=$(free_mb "$R/")
   [ "${f:-999}" -ge 500 ] || finish failed "schijf bijna vol (/ $f MB vrij), niets bijgewerkt"
   touch "$W/start"
@@ -3674,6 +3725,7 @@ main() {
     set_s extra $((n + N_APP))
     set_s apn $N_APP
     reboot_needed && set_s reboot 1
+    reboot_note
     if [ "$SEC" = 1 ]; then finish ok "$up beveiligingsupdates beschikbaar$clean$(agents_text "te verwijderen")"; fi
     finish ok "$up updates$(extras_text) beschikbaar$clean$(agents_text "te verwijderen")"
   fi
@@ -3830,6 +3882,7 @@ main() {
   has_extra apps && app_step
   extra_report
   reboot_needed && set_s reboot 1
+  reboot_note
   health_check "de update"
   if [ "$ROLE" = host ]; then
     for s in pve-cluster pvedaemon pveproxy pvestatd; do
@@ -3899,6 +3952,7 @@ case $1 in
       case $a in
         pre=*) printf '%s' "${a#*=}" >"$W/pre" ;;
         post=*) printf '%s' "${a#*=}" >"$W/post" ;;
+        stdin=1) while IFS= read -r x; do case $x in pre=*) printf '%s' "${x#*=}" >"$W/pre" ;; post=*) printf '%s' "${x#*=}" >"$W/post" ;; esac; done ;;
         *) set -- "$@" "$a" ;;
       esac
     done
@@ -3973,6 +4027,7 @@ case $1 in
     snap_health base
     mkdir -p "$W"
     reboot_needed && echo reboot=1
+    [ -z "$BOOTVAIN" ] || echo "warn=$BOOTVAIN"
     echo ready=1
     ;;
   pulse)          # what runs here now, to compare later: ports and services. And what is broken, still starting, or not meant to run all the time
@@ -4030,6 +4085,7 @@ case $1 in
     ;;
   health)
     rp_kind
+    if [ -s "$D/boot.want" ]; then ROLE=vm; kernel_waits; [ -z "$BOOTVAIN" ] || echo "warn=$BOOTVAIN"; fi      # never there in a container
     if compare_health; then echo health=ok; else
       echo health=bad
       [ -n "$F" ] && echo "warn=service omgevallen na reboot: $F"

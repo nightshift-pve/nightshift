@@ -42,6 +42,7 @@ import random
 import re
 import secrets
 import select
+import selectors
 import shlex
 import shutil
 import signal
@@ -67,7 +68,7 @@ import zlib
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait as wait_for
 from pathlib import Path
 
-VERSION = "5.43.0"
+VERSION = "5.44.0"
 OURS = r"nightshift|pve-update"         # the name up to and including 5.17
 ETC_PVE = Path(os.environ.get("PVU_ETC_PVE", "/etc/pve"))
 ETC = Path(os.environ.get("PVU_ETC", "/etc"))

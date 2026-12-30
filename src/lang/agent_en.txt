@@ -1,6 +1,7 @@
 # Dutch|English for the messages of agent.sh and agent.ps1. {} is a filled-in value.
 te weinig geheugen, daardoor afgebroken: geef de machine wat meer en probeer het opnieuw|not enough memory, so it was aborted: give the machine some more and try again
 agent onverwacht gestopt|agent stopped unexpectedly
+ook na een herstart draait nog de oude kernel {}: kijk naar de opstartinstellingen, nog een herstart helpt niet|the old kernel {} still runs after a restart: look at the boot settings, another restart does not help
 eigen opdracht vooraf|custom command before
 de eigen opdracht vooraf gaf foutcode {}, niets bijgewerkt|the custom command before returned error code {}, nothing updated
 eigen opdracht achteraf|custom command after
@@ -81,6 +82,7 @@ van {} container(s) is vooraf niet te zien of er een nieuwe image is|for {} cont
 Docker-project '{}': compose-bestand staat niet op deze machine (bijv. Portainer), werk het daar bij: {}|Docker project '{}': compose file is not on this machine (e.g. Portainer), update it there: {}
 Docker-project '{}': compose-bestand is ongeldig: {}|Docker project '{}': compose file is invalid: {}
 Docker-project '{}': variabelen ontbreken in het compose-bestand, daarom niet opnieuw aangemaakt: {}|Docker project '{}': variables are missing in the compose file, so it was not recreated: {}
+Docker-project '{}': een gewone gebruiker ({}) kan het compose-bestand aanpassen en het is veranderd sinds de containers zijn gemaakt, daarom niet bijgewerkt. Kijk het na en doe het met de hand: {}|Docker project '{}': an ordinary user ({}) can change the compose file and it has changed since the containers were made, so it was not updated. Have a look and do it by hand: {}
 Docker-project '{}' niet bijgewerkt, alles draait nog op de vorige versie. Compose meldt: {}|Docker project '{}' not updated, everything still runs on the previous version. Compose reports: {}
 Docker-project '{}' is na 3 minuten nog aan het opstarten: {}|Docker project '{}' is still starting after 3 minutes: {}
 nieuwe versie werkt niet, vorige images terugzetten|new version does not work, putting back the previous images
@@ -105,6 +107,7 @@ fstrim lukt hier niet, dat is niet erg|fstrim does not work here, that is not a 
 apk is kapot, vanzelf repareren staat uit|apk is broken, automatic repair is off
 kapotte pakketten gerepareerd met 'apk fix'|broken packages repaired with 'apk fix'
 op hold gezet: {}|put on hold: {}
+een eerdere update is halverwege afgebroken, hiervan staan er twee versies op (zie: dnf check): {}|an earlier update was broken off halfway, two versions of these are installed (see: dnf check): {}
 Alpine draait hier vanuit het geheugen, updates zijn na een herstart weer weg|Alpine runs from memory here, updates are gone after a restart
 geen enkele repo bereikbaar|no repo reachable
 apk kan geen upgrade berekenen: {}|apk cannot calculate an upgrade: {}

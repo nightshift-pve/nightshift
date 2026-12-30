@@ -33,38 +33,54 @@ class Result:
         return printable(last)[:300]
 
 
-OUT_MOST = 64_000_000       # bytes
+GUEST_MOST, HOST_MOST = 16 << 20, 256 << 20       # bytes one command may answer with
 
 
-def answer(argv, data, err, timeout, env):
-    """Runs a command and gives its code and output, like subprocess.run. At the other end may be a guest, and one that never stops talking must not
-    fill the memory or the disk of the host: then the code is None."""
+class Flood(Exception):
+    pass
+
+
+def answer(argv, data, err, timeout, env, most):
+    """Runs a command and keeps what it says, up to a limit: whoever is in charge in a guest decides what comes back, and would otherwise fill the memory of the host."""
     p = subprocess.Popen(argv, stdin=subprocess.DEVNULL if data is None else subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, env=env)
-
-    def feed():
-        with contextlib.suppress(OSError, ValueError), p.stdin:
-            p.stdin.write(data.encode())
-    if data is not None:
-        threading.Thread(target=feed, daemon=True).start()
-    out, size, end, fd = [], 0, time.monotonic() + timeout, p.stdout.fileno()
-    look = select.poll()            # not select: with many machines at the same time a number can be above 1024
-    look.register(fd, select.POLLIN | select.POLLHUP)
+    end, out, left = time.monotonic() + timeout, bytearray(), memoryview((data or "").encode(err.encoding, "replace"))
     try:
-        while (left := end - time.monotonic()) > 0:
-            if look.poll(min(left, 1) * 1000):
-                piece = os.read(fd, 1 << 16)
-                if not piece:
-                    return p.wait(max(.1, end - time.monotonic())), b"".join(out).decode(errors="replace").replace("\r\n", "\n").replace("\r", "\n")
-                out.append(piece)
-                size += len(piece)
-            if size > OUT_MOST or os.fstat(err.fileno()).st_size > OUT_MOST:
-                return None, ""
-        raise subprocess.TimeoutExpired(argv, timeout)
+        with selectors.DefaultSelector() as sel:
+            sel.register(p.stdout, selectors.EVENT_READ)
+            if data is not None:
+                sel.register(p.stdin, selectors.EVENT_WRITE)
+            while sel.get_map() or p.poll() is None:
+                wait = end - time.monotonic()
+                if wait <= 0:
+                    raise subprocess.TimeoutExpired(argv, timeout)
+                if not sel.get_map():
+                    with contextlib.suppress(subprocess.TimeoutExpired):
+                        p.wait(min(wait, 0.1))
+                for key, _ in sel.select(min(wait, 0.1)) if sel.get_map() else ():       # errors go to a file, and that can only be looked at now and then
+                    if key.fileobj is p.stdout:
+                        more = os.read(key.fd, 65536)
+                        out += more
+                    else:
+                        try:
+                            left = left[os.write(key.fd, left[:select.PIPE_BUF]):]       # no more than fits for certain, otherwise this waits
+                        except BrokenPipeError:
+                            left = b""
+                        more = left
+                    if not more:
+                        sel.unregister(key.fileobj)
+                        key.fileobj.close()
+                if len(out) + os.fstat(err.fileno()).st_size > most:
+                    raise Flood
+    except BaseException:
+        p.kill()
+        raise
     finally:
-        if p.poll() is None:
-            p.kill()
-            p.wait()
-        p.stdout.close()
+        for f in (p.stdin, p.stdout):
+            if f:
+                with contextlib.suppress(OSError):
+                    f.close()
+        p.wait()
+    return p.returncode, out.decode(err.encoding, "replace").replace("\r\n", "\n").replace("\r", "\n")
 
 
 class Node:
@@ -88,6 +104,7 @@ class Node:
     def run(self, argv, data=None, timeout=60, on_line=None):
         if on_line:     # merge stderr on the far side already
             argv = ["sh", "-c", 'exec "$@" 2>&1', "sh", *argv]
+        most = GUEST_MOST if argv[0] == "ssh" or list(argv[:2]) == ["pct", "exec"] else HOST_MOST
         argv = self.argv(argv)
         env = dict(os.environ, LC_ALL="C")
         env["PATH"] = env.get("PATH", "") + ":" + STDPATH
@@ -107,14 +124,13 @@ class Node:
                     killer.cancel()
                     out, limit = "".join(out[-50:]), 2000
                 else:
-                    rc, out = answer(argv, data, err, timeout, env)
-                    if rc is None:
-                        return Result(1, "", "het antwoord is veel te groot, daarom afgebroken")
-                    limit = 100000
+                    (rc, out), limit = answer(argv, data, err, timeout, env, most), 100000
                 err.seek(0)
                 return Result(rc, out, err.read(limit))
         except subprocess.TimeoutExpired:
             return Result(124, "", f"geen antwoord binnen {timeout} seconden")
+        except Flood:
+            return Result(1, "", f"meer dan {most >> 20} MB als antwoord, afgebroken")
         except OSError as e:
             return Result(127, "", str(e))
 
@@ -333,14 +349,14 @@ class Target:
     pace = 1            # how many times as long everything may take here, see vm_pace
     door = None         # which version of the restricted account we came in through, see external.py
 
-    def agent(self, *args, timeout=None):
+    def agent(self, *args, timeout=None, data=None):
         if self.ha:         # no agent runs there
             return self.ha.health() if args[0] == "health" else self.exec(["cat", "/proc/sys/kernel/random/boot_id"], timeout=timeout or 60)
         if self.win:
             argv = ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
                     "-File", self.win_file, *args]
             return self.exec(argv, timeout=timeout or 120)
-        return self.exec(["sh", AGENT, *args], timeout=timeout or 60)
+        return self.exec(["sh", AGENT, *args], data, timeout or 60)
 
     def restart(self):
         return self.exec(["sh", "-c", "(sleep 2; systemctl reboot || { [ \"$(uname)\" = FreeBSD ] && shutdown -r now; } || reboot) >/dev/null 2>&1 </dev/null &"])
@@ -477,8 +493,9 @@ class Guest(Target):
         timeout *= self.pace
         if self.ssh and not self.win:
             sudo = [] if self.ssh.startswith("root@") or "@" not in self.ssh else ["sudo", "-n"]
+            # Never lend the keys or the screen of whoever sits here to the machine, whatever ~/.ssh/config says
             return self.cluster.local.run(
-                ["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
+                ["ssh", "-a", "-x", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
                  "-o", "StrictHostKeyChecking=accept-new", self.ssh.replace("[", "").replace("]", ""), shlex.join([*sudo, *argv])],
                 data, timeout)
         return self.node.guest_exec(self.key, argv, data, timeout)
@@ -502,7 +519,7 @@ class Outside(Guest):
 
     def exec(self, argv, data=None, timeout=60):
         sudo = [] if self.to.startswith("root@") or "@" not in self.to else ["sudo", "-n"]
-        return self.node.run(["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "StrictHostKeyChecking=accept-new",
+        return self.node.run(["ssh", "-a", "-x", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "StrictHostKeyChecking=accept-new",
                               *(["-p", self.port] if self.port else []), self.to, shlex.join([*sudo, *argv])], data, timeout)
 
     def install_agent(self):

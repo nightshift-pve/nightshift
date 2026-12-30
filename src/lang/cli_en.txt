@@ -82,6 +82,8 @@ Proxmox op Debian|Proxmox on Debian
 deze versie ({}) krijgt geen gewone beveiligingsupdates meer sinds {}: plan een upgrade|this version ({}) has had no regular security updates since {}: plan an upgrade
 deze versie ({}) krijgt nog updates tot {}: plan een upgrade|this version ({}) gets updates until {}: plan an upgrade
 geen antwoord binnen {} seconden|no answer within {} seconds
+meer dan {} MB als antwoord, afgebroken|more than {} MB as an answer, stopped
+de machine schrijft te veel in het log, de rest staat er niet bij|the machine writes too much to the log, the rest is left out
 {}: onleesbaar antwoord van pvesh|{}: unreadable answer from pvesh
 kan geen commando's uitvoeren: {}|cannot run commands: {}
 SELinux in deze VM houdt de guest agent tegen (virt_qemu_ga_t); sta het daar toe, of zet een adres onder [ssh] in de instellingen|SELinux in this VM holds back the guest agent (virt_qemu_ga_t); allow it there, or put an address under [ssh] in the settings
@@ -2251,8 +2253,6 @@ worden niet meer via het centraal overzicht opgehaald|are no longer fetched thro
 ontkoppeld van het centraal overzicht, updates worden daar niet meer opgehaald|disconnected from the central overview, updates are no longer fetched there
 ontkoppeld van het centraal overzicht, updates worden daar niet meer opgehaald, eerst op een kopie proberen uitgezet|disconnected from the central overview, updates are no longer fetched there, trying on a copy first switched off
 ontkoppeld van het centraal overzicht, updates worden daar niet meer opgehaald, let op: eerst op een kopie proberen staat nog aan bij de patchronde|disconnected from the central overview, updates are no longer fetched there, note: trying on a copy first is still on at the patch round
-het logboek van deze machine is te lang, de rest is niet bewaard|the log of this machine is too long, the rest was not kept
-het antwoord is veel te groot, daarom afgebroken|the answer is far too large, so it was cut off
 heeft een update die niet is geplaatst|has an update that was not installed
 hebben een update die niet is geplaatst|have an update that was not installed
 na de herstart niet te zien of de updates erop staan: {}|after the restart it cannot be seen whether the updates were kept: {}

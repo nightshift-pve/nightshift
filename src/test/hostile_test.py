@@ -18,13 +18,13 @@ s.t("a build number that is a pattern does not hold up the run",rc==0 and o.stri
 rc,o=capped(20,LOAD+"""d=pathlib.Path(tempfile.mkdtemp()); (d/"301.log").write_text("".join("2026-12-30 01:00:00 [01:00:00] beschikbaar: a%d"%i+" "*60000+"b\\n" for i in range(20)))
 print(len(M.Inside.win_packs(NS(dir=d),NS(d={"key":"301"}))[0]))"""); s.out=o; s.t("endless lines in the log of Windows do not either",rc==0 and o.strip()=="20")
 s=C("veel",osid={"301":"mswindows"}); win(s,301,"praat",log=("x"*99+"\n")*120000,say={"check":{"warn":[f"iets {i}" for i in range(50)]}}); s.pu("check","301"); n=os.path.getsize(f"{s.d}/log/{s.st['run']}/301.log")
-s.out+=f" {n}"; s.t("the log of one machine has a limit, and it says so",n<11_000_000 and "te lang" in open(f"{s.d}/log/{s.st['run']}/301.log").read())
-M=mod(s); w=M.Worker.__new__(M.Worker); w.dir=M.LOGDIR; w.dirty=M.threading.Event(); j=NS(lock=M.threading.Lock(),d={"key":"1","warnings":[]}); [w.warn(j,f"nieuw {i}") for i in range(5000)]; s.out=str(len(j.d["warnings"])); s.t("and so do its warnings",len(j.d["warnings"])==200)
-rc,o=capped(60,LOAD+"""M.OUT_MOST=1_000_000; run=lambda *a,**k: M.Node("x",local=True).run(*a,**k)       # a small limit and an end of its own, so this is harmless whatever happens
+s.out+=f" {n}"; s.t("the log of one machine has a limit, and it says so",n<12_000_000 and "schrijft te veel in het log" in open(f"{s.d}/log/{s.st['run']}/301.log").read())
+M=mod(s); w=M.Worker.__new__(M.Worker); w.dir=M.LOGDIR; w.dirty=M.threading.Event(); j=NS(lock=M.threading.Lock(),d={"key":"1","warnings":[]}); [w.warn(j,f"nieuw {i}") for i in range(5000)]; s.out=str(len(j.d["warnings"])); s.t("and so do its warnings",len(j.d["warnings"])==400)
+rc,o=capped(60,LOAD+"""M.GUEST_MOST=M.HOST_MOST=1<<20; run=lambda *a,**k: M.Node("x",local=True).run(*a,**k)       # a small limit and an end of its own, so this is harmless whatever happens
 r=run(["head","-c","20000000","/dev/zero"]); print(r.rc,len(r.out),r.error); r=run(["sh","-c","head -c 20000000 /dev/zero >&2; sleep 3"]); print(r.rc,r.error)
 r=run(["sh","-c","cat; echo e >&2; exit 3"],"a\\r\\n\\u00e9"*50000); print(r.rc,r.out=="a\\n\\u00e9"*50000,r.err.strip())
 t=time.time(); r=run(["sleep","5"],timeout=1); print(r.rc,time.time()-t<3)"""); s.out=o
-s.t("an answer that is far too large is cut off, an ordinary one stays whole",rc==0 and o.split("\n")[:4]==["1 0 het antwoord is veel te groot, daarom afgebroken","1 het antwoord is veel te groot, daarom afgebroken","3 True e","124 True"])
+s.t("an answer that is far too large is cut off, an ordinary one stays whole",rc==0 and o.split("\n")[:4]==["1 0 meer dan 1 MB als antwoord, afgebroken","1 meer dan 1 MB als antwoord, afgebroken","3 True e","124 True"])
 # ---------- security updates of Windows
 T1,T2="2026-01 Cumulative Update for Microsoft server operating system version 21H2 for x64-based Systems (KB5049983) (20348.3091)","2026-02 Cumulative Update for Microsoft server operating system version 21H2 for x64-based Systems (KB5051979) (20348.3207)"
 w.dir=M.LOGDIR; lg=lambda *L: (M.LOGDIR/"301.log").write_text("".join(f"2026-12-30 03:00:00 [03:00:00] {x}\n" for x in L)); J=NS(t=NS(key="301"),d={"key":"301"})

@@ -10,7 +10,7 @@ def series(t):
     return {f"{first[:m.start()]}#{m[2]}{dot}{domain}"}
 
 
-LOG_MOST, WARN_MOST = 8_000_000, 200        # bytes of log and warnings of one machine in one run. It decides itself what it sends, and this disk belongs to the host
+LOG_MOST, WARN_MOST = 10_000_000, 200       # what one machine may add to its log (characters) and to the report
 
 
 class Job:
@@ -42,8 +42,8 @@ class Job:
         self.proxy = ""             # the way out of a copy, see rehearse.py, or of a machine without internet, see doors.py
         self.by_host = False        # that last one was used
         self.way = None             # the way out through the central overview, see through.py
-        self.said = 0               # how many bytes of log the machine has sent
         self.tested = None          # {package: version} that went well on a copy: then only those
+        self.told = 0               # how much the machine itself wrote in the log
         self.d = {"key": target.key, "name": target.name, "node": target.node.name, "kind": target.kind,
                   "phase": "wacht", "pct": None, "result": None, "msg": "", "net": "", "btime": None, "backup": None, "warnings": [],
                   "updated": 0, "autoremoved": 0, "removed": [], "upremoved": [], "agents": [], "docker": None,
@@ -125,7 +125,7 @@ class Worker(Inside, SafetyNet, Works, Apps, Reach, Restart, GuestWork, Pairs):
 
     def warn(self, job, text):
         with job.lock:
-            if text in job.d["warnings"] or len(job.d["warnings"]) >= WARN_MOST:
+            if text in job.d["warnings"] or len(job.d["warnings"]) >= 2 * WARN_MOST:      # the machine itself gets half, so there is always room for ours
                 return
             job.d["warnings"].append(text)
         self.log(job, f"LET OP: {text}")

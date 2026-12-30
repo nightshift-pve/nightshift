@@ -33,6 +33,14 @@ def a3():
     t("container behind a VPN renewed along with it",st(r)["qbit"]["net"]=="container:gluetun1n" and st(r)["qbit"]["ups"]==1 and W(d,"Docker-container los"),d)
     r=dk("portainer",[C("app")],files=False,reg={"app:latest":B}); d=go(r,"update",X); t("compose file elsewhere: report",st(r)["app"]["iid"]==A and W(d,"Portainer"),d)
     r=dk("vars",[C("app")],reg={"app:latest":B},unset=["web"],nieuwehash="anders"); d=go(r,"update",X); t("missing variables: do not touch",st(r)["app"]["iid"]==A and W(d,"variabelen"),d)
+    # Compose runs as root: whoever may change its file would be root at the next update
+    def van(naam,wie="jan",mag="",**k):
+        r=dk(naam,[C("app")],reg={"app:latest":B},**k); os.makedirs(r+"/etc",exist_ok=True); open(r+"/etc/passwd","w").write(f"root:x:0:0::/root:/bin/sh\n{wie}:x:{os.getuid()}:100::/home/x:/bin/sh\n" if wie else "root:x:0:0::/root:/bin/sh\n"); open(r+"/etc/sudoers","w").write(mag); return r
+    r=van("vreemd","pvujan",nieuwehash="anders"); d=go(r,"update",X); t("compose file changed by an ordinary user: not carried out as root",st(r)["app"]["iid"]==A and " up -d" not in calls(r) and W(d,"gewone gebruiker (pvujan)"),d)
+    r=van("vreemd2","pvujan"); d=go(r,"update",X); t("not changed: updated as always",st(r)["app"]["iid"]==B,d)
+    r=van("vreemd3","pvujan","pvujan ALL=(ALL) ALL\n",nieuwehash="anders"); d=go(r,"update",X); t("somebody who may be root anyway: updated as always",st(r)["app"]["iid"]==B,d)
+    r=van("vreemd4","",nieuwehash="anders"); d=go(r,"update",X); t("a number nobody can sign in with: updated as always",st(r)["app"]["iid"]==B,d)
+    r=van("vreemd5","",nieuwehash="anders"); os.chmod(r+"/stack/override.yml",0o666); d=go(r,"update",X); t("a file everybody may write in",st(r)["app"]["iid"]==A and W(d,"(others)"),d)
     r=dk("vars2",[C("app")],reg={"app:latest":B},unset=["web"]); d=go(r,"update",X); t("empty variable that was always empty: fine",st(r)["app"]["iid"]==B,d)
 def a6():
     r=dk("wees",[C("foutpagina","nginx:1",proj="tunnel",kwijt=1),C("tunnel","p:1",proj="tunnel")],reg={"nginx:1":B,"p:1":B}); d=go(r,"check",X); t("orphan: check only counts what is possible",d["extra"]=="1" and W(d,"docker rm -f foutpagina"),d)

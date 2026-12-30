@@ -53,6 +53,9 @@ def p_backup():
     s.t("wrong twice: failed, backup named, also when there was a backup already",s.r(102)=="failed" and len(s.calls("pve1 vzdump 102"))==1 and any("backup van zojuist" in w for w in s.j["102"]["warnings"]) and RAN(s,102)==2)
     s=C("ap-niks",'no_safety_net = "continue"\n',nosnap=[101],dumpfail=1); app(s,101,"alfa",up=["a"]); s.pu("run","101","--extras","apps")
     s.t("never without a safety net, the packages still count",s.r(101)=="ok" and V(s,101)=="1.0" and G(s,101)["up"]==[] and any("geen vangnet" in w for w in s.j["101"]["warnings"]))
+    s=C("ap-geheim",nosnap=[101]); app(s,101,"alfa","echo stuk; exit 1",backup=1); r=f"{s.d}/guests/101"; open(r+"/root/.pgpass","w").write("db:5432:*:postgres:Geheim123\n"); os.chmod(r+"/root/.pgpass",0o600); s.pu("run","101","--extras","apps")
+    ziet=[os.path.join(d,f) for d,sub,F in os.walk(r+"/var/lib/pve-update") for f in F if os.stat(d).st_mode&1 and os.stat(d+"/"+f).st_mode&4 and "Geheim123" in open(d+"/"+f,errors="replace").read()]
+    s.t("a password of root in a small file cannot be read by others in the machine",s.r(101)=="failed" and os.path.isdir(r+"/var/lib/pve-update/app.first") and not ziet or print(ziet))
 def p_rest():
     s=C("ap-veilig",'extras = ["apps"]\nsecurity_only = true\n'); app(s,101,"alfa"); s.pu("run","101"); s.t("security only: apps wait",V(s,101)=="1.0")
     s=C("ap-perstuk",'[machines.102]\nextras = ["apps"]\n'); app(s,101,"alfa"); app(s,102,"beta"); s.pu("run","lxc"); s.t("can be chosen for one machine",V(s,101)=="1.0" and V(s,102)=="2.0")
