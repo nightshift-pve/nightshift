@@ -102,7 +102,7 @@ say "machines"
 up 1 'pvesm status | grep -q "shared.*active"'
 n 1 'pveam update >/dev/null; for x in debian-13-standard alpine; do pveam download shared "$(pveam available --section system | awk "/$x.*amd64/{print \$2}" | tail -n 1)" | tail -n 1; done; pveam list shared'
 n 1 'D=$(pveam list shared | awk "/debian/{print \$1}"); A=$(pveam list shared | awk "/alpine/{print \$1}")
-ct() { pct create "$1" "$3" --hostname "$2" --memory 256 --cores 1 --rootfs shared:2 --unprivileged 1 --features nesting=1 --onboot 1 --net0 "name=eth0,bridge=vmbr0,ip=10.9.0.$1/24,gw=10.9.0.1" --nameserver 1.1.1.1 >/dev/null && echo "made $2"; }
+ct() { pct create "$1" "$3" --hostname "$2" --memory 384 --cores 1 --rootfs shared:2 --unprivileged 1 --features nesting=1 --onboot 1 --net0 "name=eth0,bridge=vmbr0,ip=10.9.0.$1/24,gw=10.9.0.1" --nameserver 1.1.1.1 >/dev/null && echo "made $2"; }
 ct 101 web01 "$D"; ct 102 dns01 "$D"; ct 103 dns02 "$D"; ct 104 files "$A"
 curl -sfL -o /tmp/c.img https://download.cirros-cloud.net/0.6.3/cirros-0.6.3-x86_64-disk.img
 qm create 201 --name tiny --memory 256 --cpu qemu64 --kvm 0 --net0 virtio=BC:24:11:00:00:C9,bridge=vmbr0 --serial0 socket --vga serial0 --onboot 1 && qm set 201 --scsihw virtio-scsi-pci --scsi0 shared:0,import-from=/tmp/c.img,format=qcow2 >/dev/null && qm set 201 --boot order=scsi0 >/dev/null
@@ -199,7 +199,7 @@ o=$(N run linux --not 101 104 --plain); echo "$o" | tail -n 25
 
 say "back to the snapshot, and back to a backup"
 n 1 'truncate -s 6G /var/tank.img && zpool create -f tank /var/tank.img && pvesm add zfspool tank --pool tank --content rootdir,images --nodes pve1
-pct create 105 "$(pveam list shared | awk "/debian/{print \$1}")" --hostname app01 --memory 256 --cores 1 --rootfs tank:2 --unprivileged 1 --features nesting=1 --net0 name=eth0,bridge=vmbr0,ip=10.9.0.105/24,gw=10.9.0.1 --nameserver 1.1.1.1 >/dev/null && pct start 105 && sleep 8
+pct create 105 "$(pveam list shared | awk "/debian/{print \$1}")" --hostname app01 --memory 384 --cores 1 --rootfs tank:2 --unprivileged 1 --features nesting=1 --net0 name=eth0,bridge=vmbr0,ip=10.9.0.105/24,gw=10.9.0.1 --nameserver 1.1.1.1 >/dev/null && pct start 105 && sleep 8
 pct exec 105 -- sh -c "echo mine >/root/mine; printf \"[Unit]\nDescription=demo\n[Service]\nExecStart=/bin/sleep infinity\n[Install]\nWantedBy=multi-user.target\n\" >/etc/systemd/system/demo.service; systemctl enable -q --now demo
   echo \"DPkg::Post-Invoke {\\\"systemctl kill -s KILL demo || true\\\";};\" >/etc/apt/apt.conf.d/99demo"' 2>&1 | tail -n 5
 was=$(left 1 105); echo "app01 has $was updates"
@@ -231,7 +231,7 @@ for _ in $(seq 60); do sleep 5; o=$(N hosts); has "$o" '^HOSTS' && break; done; 
 n 2 'qm stop 201; qm set 201 --memory 256 >/dev/null'
 
 say "the power fails on the host with Nightshift, halfway an update elsewhere"
-n 3 'pct stop 103; pct destroy 103; pct create 103 "$(pveam list shared | awk "/debian/{print \$1}")" --hostname dns02 --memory 256 --cores 1 --rootfs shared:2 --unprivileged 1 --features nesting=1 --onboot 1 --net0 name=eth0,bridge=vmbr0,ip=10.9.0.103/24,gw=10.9.0.1 --nameserver 1.1.1.1 >/dev/null && pct start 103 && sleep 8'
+n 3 'pct stop 103; pct destroy 103; pct create 103 "$(pveam list shared | awk "/debian/{print \$1}")" --hostname dns02 --memory 384 --cores 1 --rootfs shared:2 --unprivileged 1 --features nesting=1 --onboot 1 --net0 name=eth0,bridge=vmbr0,ip=10.9.0.103/24,gw=10.9.0.1 --nameserver 1.1.1.1 >/dev/null && pct start 103 && sleep 8'
 start 103
 halfway 3 103; kill -9 "$(cat pid1)"; echo "pve1 has no power"
 rest 3 103; whole 3 103; t "dns02 finished its update" $?

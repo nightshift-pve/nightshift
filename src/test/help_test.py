@@ -23,5 +23,6 @@ for page in [x for x in sorted(os.listdir(W)) if x.endswith(".html")]:
 # on a phone and a tablet the menu is behind a button, and every page of the site leads to Business
 for page in ("index.html","business.html","about.html","docs.html","tested.html"):
     x=open(W+page,encoding="utf-8").read(); eis('popovertarget="pages"' in x and re.search(r'<nav id="pages" popover ',x),page+": no menu on a phone"); eis(page=="business.html" or x.count('href="business.html"')>1,page+": no way to Business")
+    eis(all(os.path.exists(W+f) and f'href="{f}"' in x for f in("favicon.ico","logo.svg","apple-touch-icon.png")),page+": without the icon that every browser can show")
 eis(re.search(r"@media\(max-width:1020px\)\{\.menu\{display:grid\}",open(W+"style.css",encoding="utf-8").read()),"the button of the menu never shows")
 print(f"{len(opts)+len(cmds)+len(keys)-len(bad)} passed {len(bad)} failed"); [print("  FAIL",b) for b in bad]; sys.exit(bool(bad))
