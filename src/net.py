@@ -194,11 +194,12 @@ class SafetyNet:
         g = job.t
         if res in ("failed", "unhealthy") and snap and self.cfg["auto_rollback"] and job.d.get("changed") and not job.gone:
             self.set(job, phase="terugdraaien")
-            job.patience = 1800
+            job.patience = 1800 + 3600 + 600
             why = job.d["msg"] if res == "failed" else "; ".join(job.d["warnings"][-2:]) or job.d["msg"]
             do_rollback(g, snap, on=True)
             self.set(job, result="rolledback", msg=f"teruggedraaid: {why}", updated=0, reboot=False, removed=[], upremoved=[], agents=[], autoremoved=0)
             with contextlib.suppress(OSError, ValueError):      # nothing has changed any more
                 f = self.dir / "packs" / f"{g.key}.json"
                 write_atomic(f, json.dumps({**json.loads(f.read_text()), "done": []}, separators=(",", ":"), ensure_ascii=False))
-            was_restored(self.cfg, g.key)
+            if not was_restored(self.cfg, g.key) and self.cfg.get("hold_restored"):
+                self.warn(job, not_held(g.name))

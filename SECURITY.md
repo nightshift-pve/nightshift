@@ -8,13 +8,15 @@ Only the latest version gets fixes.
 
 ## Signed versions
 
-Every version from 5.34.0 on is signed. Only the maintainer has the key to sign with, and it is kept off GitHub: someone who gets into the repository still cannot make a version that Nightshift accepts. Nightshift only installs a new version by itself, with one click or with `self-update`, if the signature is right. The very first install has no older version to do that check, so do it yourself if you want to be sure:
+Every version from 5.34.0 on is signed. Only the maintainer has the key to sign with, and it is kept off GitHub: someone who gets into the repository still cannot make a version that Nightshift accepts. Nightshift only installs a new version by itself, with one click or with `self-update`, if the signature is right. The very first install has no older version to do that check, so do it yourself:
 
 ```bash
 U=https://github.com/nightshift-pve/nightshift/releases/latest/download
 curl -fLO $U/nightshift && curl -fLO $U/nightshift.sig && curl -fLO https://nightshift-pve.app/release.pub &&
 openssl dgst -sha256 -verify release.pub -signature nightshift.sig nightshift && python3 nightshift install
 ```
+
+This tells you that the file was not changed on the way or among the releases. It does not help against somebody who can write in this repository itself: the page with the key is made from it, and so is this text. To rule that out as well, compare the fingerprint with one you got another way or at another time, such as from an installation you already have.
 
 The same key is in [`release.pub`](release.pub) in this repository and at `https://nightshift-pve.app/release.pub`. Its fingerprint:
 

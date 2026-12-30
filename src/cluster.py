@@ -33,6 +33,56 @@ class Result:
         return printable(last)[:300]
 
 
+GUEST_MOST, HOST_MOST = 16 << 20, 256 << 20       # bytes one command may answer with
+
+
+class Flood(Exception):
+    pass
+
+
+def answer(argv, data, err, timeout, env, most):
+    """Runs a command and keeps what it says, up to a limit: whoever is in charge in a guest decides what comes back, and would otherwise fill the memory of the host."""
+    p = subprocess.Popen(argv, stdin=subprocess.DEVNULL if data is None else subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, env=env)
+    end, out, left = time.monotonic() + timeout, bytearray(), memoryview((data or "").encode(err.encoding, "replace"))
+    try:
+        with selectors.DefaultSelector() as sel:
+            sel.register(p.stdout, selectors.EVENT_READ)
+            if data is not None:
+                sel.register(p.stdin, selectors.EVENT_WRITE)
+            while sel.get_map() or p.poll() is None:
+                wait = end - time.monotonic()
+                if wait <= 0:
+                    raise subprocess.TimeoutExpired(argv, timeout)
+                if not sel.get_map():
+                    with contextlib.suppress(subprocess.TimeoutExpired):
+                        p.wait(min(wait, 0.1))
+                for key, _ in sel.select(min(wait, 0.1)) if sel.get_map() else ():       # errors go to a file, and that can only be looked at now and then
+                    if key.fileobj is p.stdout:
+                        more = os.read(key.fd, 65536)
+                        out += more
+                    else:
+                        try:
+                            left = left[os.write(key.fd, left[:select.PIPE_BUF]):]       # no more than fits for certain, otherwise this waits
+                        except BrokenPipeError:
+                            left = b""
+                        more = left
+                    if not more:
+                        sel.unregister(key.fileobj)
+                        key.fileobj.close()
+                if len(out) + os.fstat(err.fileno()).st_size > most:
+                    raise Flood
+    except BaseException:
+        p.kill()
+        raise
+    finally:
+        for f in (p.stdin, p.stdout):
+            if f:
+                with contextlib.suppress(OSError):
+                    f.close()
+        p.wait()
+    return p.returncode, out.decode(err.encoding, "replace").replace("\r\n", "\n").replace("\r", "\n")
+
+
 class Node:
     def __init__(self, name, ip=None, local=False, online=True):
         self.name, self.ip, self.local, self.online = name, ip, local, online
@@ -54,6 +104,7 @@ class Node:
     def run(self, argv, data=None, timeout=60, on_line=None):
         if on_line:     # merge stderr on the far side already
             argv = ["sh", "-c", 'exec "$@" 2>&1', "sh", *argv]
+        most = GUEST_MOST if argv[0] == "ssh" or list(argv[:2]) == ["pct", "exec"] else HOST_MOST
         argv = self.argv(argv)
         env = dict(os.environ, LC_ALL="C")
         env["PATH"] = env.get("PATH", "") + ":" + STDPATH
@@ -73,14 +124,13 @@ class Node:
                     killer.cancel()
                     out, limit = "".join(out[-50:]), 2000
                 else:
-                    kw = {"input": data} if data is not None else {"stdin": subprocess.DEVNULL}
-                    p = subprocess.run(argv, stdout=subprocess.PIPE, stderr=err, timeout=timeout, env=env,
-                                       text=True, errors="replace", **kw)
-                    rc, out, limit = p.returncode, p.stdout, 100000
+                    (rc, out), limit = answer(argv, data, err, timeout, env, most), 100000
                 err.seek(0)
                 return Result(rc, out, err.read(limit))
         except subprocess.TimeoutExpired:
             return Result(124, "", f"geen antwoord binnen {timeout} seconden")
+        except Flood:
+            return Result(1, "", f"meer dan {most >> 20} MB als antwoord, afgebroken")
         except OSError as e:
             return Result(127, "", str(e))
 
@@ -120,6 +170,7 @@ def iso_choice(g, name, build):
     m = re.search(r"Windows (?:Server )?(20\d\d|1[01]|8(?:\.1)?)(?:.*?\b(R2)\b)?", name)
     year, r2 = (m[1], bool(m[2])) if m else ("", False)
     server, rank = "Server" in name, []
+    build = build if re.fullmatch(r"\d{4,6}", build, re.A) else ""       # the machine says this itself, and below it is part of a pattern
     for s in g.node.api(f"/nodes/{g.node.name}/storage", "--enabled", "1", "--content", "iso"):
         if not s.get("active") or "iso" not in s.get("content", "iso"):
             continue
@@ -298,14 +349,14 @@ class Target:
     pace = 1            # how many times as long everything may take here, see vm_pace
     door = None         # which version of the restricted account we came in through, see external.py
 
-    def agent(self, *args, timeout=None):
+    def agent(self, *args, timeout=None, data=None):
         if self.ha:         # no agent runs there
             return self.ha.health() if args[0] == "health" else self.exec(["cat", "/proc/sys/kernel/random/boot_id"], timeout=timeout or 60)
         if self.win:
             argv = ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
                     "-File", self.win_file, *args]
             return self.exec(argv, timeout=timeout or 120)
-        return self.exec(["sh", AGENT, *args], timeout=timeout or 60)
+        return self.exec(["sh", AGENT, *args], data, timeout or 60)
 
     def restart(self):
         return self.exec(["sh", "-c", "(sleep 2; systemctl reboot || { [ \"$(uname)\" = FreeBSD ] && shutdown -r now; } || reboot) >/dev/null 2>&1 </dev/null &"])
@@ -442,8 +493,9 @@ class Guest(Target):
         timeout *= self.pace
         if self.ssh and not self.win:
             sudo = [] if self.ssh.startswith("root@") or "@" not in self.ssh else ["sudo", "-n"]
+            # Never lend the keys or the screen of whoever sits here to the machine, whatever ~/.ssh/config says
             return self.cluster.local.run(
-                ["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
+                ["ssh", "-a", "-x", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
                  "-o", "StrictHostKeyChecking=accept-new", self.ssh.replace("[", "").replace("]", ""), shlex.join([*sudo, *argv])],
                 data, timeout)
         return self.node.guest_exec(self.key, argv, data, timeout)
@@ -467,7 +519,7 @@ class Outside(Guest):
 
     def exec(self, argv, data=None, timeout=60):
         sudo = [] if self.to.startswith("root@") or "@" not in self.to else ["sudo", "-n"]
-        return self.node.run(["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "StrictHostKeyChecking=accept-new",
+        return self.node.run(["ssh", "-a", "-x", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "StrictHostKeyChecking=accept-new",
                               *(["-p", self.port] if self.port else []), self.to, shlex.join([*sudo, *argv])], data, timeout)
 
     def install_agent(self):
@@ -519,7 +571,7 @@ class Cluster:
         Lang.names = frozenset([*self.nodes, *(g.name for g in self.guests)])
         self.backups, self.storages, self.unread, self._idx = {}, {}, {}, threading.Lock()
         self.mute, self.taken, self.turns = {}, {}, {}         # nodes that did not answer, and room for backups being made right now
-        self.origin = {}
+        self.origin, self.kept, self.fresh = {}, None, {}      # whose a backup is: seen now, remembered from before, and still to be remembered
 
     def read_members(self):
         """False when Proxmox does not say. In a cluster that is never read as: all is well."""
@@ -674,15 +726,18 @@ class Cluster:
         True, False, or None when there is no way to tell. What is in a backup never changes, so it is read only once."""
         vol = b["volid"]
         if vol not in self.origin:
-            kept = noted(ORIGIN).get(vol)
+            if self.kept is None:
+                self.kept = noted(ORIGIN)
+            kept = self.kept.get(vol)
             if kept is None:
                 r = g.node.run(["pvesm", "extractconfig", vol], timeout=60)
                 self.origin[vol] = conf = parse_conf(r.out)[0] if r.rc == 0 else {}
                 if conf:
                     keep = {k: v for k, v in conf.items() if re.fullmatch(r"net\d+|smbios1|hostname|name", k)}
                     with self._idx, contextlib.suppress(OSError):
-                        there = {x["volid"] for found in self.backups.values() for x in (found if isinstance(found, list) else ()) if "volid" in x}
-                        write_atomic(LOGDIR / ORIGIN, json.dumps({**{k: v for k, v in noted(ORIGIN).items() if k in there}, vol: keep}, separators=(",", ":")))
+                        self.fresh[vol] = keep
+                        if len(self.fresh) * 20 >= len(self.kept):      # not the whole file again for every one of thousands; the few that miss out are read again next time
+                            self.remember()
             else:
                 self.origin[vol] = kept
         conf = self.origin[vol]
@@ -691,6 +746,14 @@ class Cluster:
             return bool(old & new)
         name = conf.get("hostname") or conf.get("name")
         return name.lower() == g.name.lower() if name else None
+
+    def remember(self):
+        """Keeps whose the backups are. What is gone may only go once every node with machines has told what it has, otherwise the next run reads the rest again."""
+        there = {x["volid"] for found in list(self.backups.values()) for x in (found if isinstance(found, list) else ()) if "volid" in x}
+        all_told = all(g.node.name in self.storages for g in self.guests if g.kind != "ext" and not g.template) and not any(self.unread.values())
+        self.kept = {k: v for k, v in {**noted(ORIGIN), **self.fresh}.items() if k in there or not all_told}
+        self.fresh = {}
+        write_atomic(LOGDIR / ORIGIN, json.dumps(self.kept, separators=(",", ":")))
 
     def backup_of(self, g, max_age=None, check=True):
         self.load_backups(g.node)

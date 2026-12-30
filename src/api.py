@@ -87,7 +87,7 @@ def api_check(user, op, q, inv):
             raise Deny("deze sleutel mag niet bij die machines")
         asked = [*s["pick"], *(s.get("also") or [])]
     elif op == "stop":
-        st = next((st for st in Runs().all()[:5] if st["run"] == q.get("run")), None)
+        st = next((st for st in Runs().all(5) if st["run"] == q.get("run")), None)
         asked = [j["key"] for j in st["jobs"]] if st else []
     else:
         asked = q["keys"] if isinstance(q.get("keys"), list) else [q.get("key")] if op != "queue" else []
@@ -869,8 +869,10 @@ def hook_self(address):
     ip = getattr(ip, "ipv4_mapped", None) or ip
     if ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_unspecified or str(ip) in own_addresses():
         return True
+    if ip.version == 4:
+        return own_address(str(ip))
     try:
-        with socket.socket(socket.AF_INET6 if ip.version == 6 else socket.AF_INET, socket.SOCK_DGRAM) as s:
+        with socket.socket(socket.AF_INET6, socket.SOCK_DGRAM) as s:
             s.bind((str(ip), 0))        # only works with an address of our own
         return True
     except OSError:

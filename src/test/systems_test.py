@@ -86,5 +86,15 @@ for n,(now,kind,new,want) in enumerate((("6.12.0-101.el9uek.x86_64","kernel-uek-
     r=m("dnf",f"soort{n}"); os.makedirs(r+"/lib/modules")
     o=own(r,"prereboot","role=vm",uname=f'case $1 in -r) echo {now} ;; -m) echo x86_64 ;; *) echo Linux ;; esac\n',rpm=f'case "$*" in *vmlinuz*) echo {kind}; exit 0 ;; *{kind}*) echo "100 {new}"; exit 0 ;; *kernel-core*) echo "200 5.14.0-600.el9.x86_64"; exit 0 ;; esac\nexec {H}/rpbin/dnf/rpm "$@"\n')
     t(f"dnf: runs {now}, newest of its own kind is {new}: restart {'needed' if want else 'not needed'}",("reboot=1" in o)==want and "ready=1" in o,{"log":o})
+r=m("bsd","klok"); shutil.rmtree(r+"/proc",True); o=[]
+for n,sec in enumerate((1700000000,1700003600,1700100000)): shutil.rmtree(r+"/own",True); o.append(own(r,"prereboot","role=vm",**{"freebsd-version":"echo 14.3-RELEASE-p9\n","sysctl":f"echo '{{ sec = {sec}, usec = 5 }} Tue Dec 30 03:00:00 2026'\n","pgrep":"exit 1\n"}))
+t("freebsd: a clock that was set right is no restart, a day later it is",["reboot=1" in x for x in o]==[True,True,False] and "oude kernel" in o[2],{"log":"".join(o)})
+def dubbel(name,lines):       # an update that lost its power halfway: rpm knows the old and the new version of the same package
+    r=m("dnf",name); b=r+"/rpmbin"; os.makedirs(b); real=f"{H}/rpbin/dnf/rpm"
+    for x in os.listdir(H+"/rpbin/dnf"): x=="rpm" or os.symlink(H+"/rpbin/dnf/"+x,b+"/"+x)
+    open(b+"/rpm","w").write(f"#!/bin/sh\ncase \"$*\" in *'%{{NAME}}.%{{ARCH}}'*) printf '{lines}'; exit 0 ;; esac\nexec {real} \"$@\"\n"); os.chmod(b+"/rpm",0o755)
+    KIND[name]=os.path.relpath(b,H+"/rpbin"); return go(r,"update")
+d=dubbel("half","bash.x86_64\\nglibc.x86_64\\nglibc.i686\\nopenssl-libs.x86_64\\nopenssl-libs.x86_64\\nkernel-core.x86_64\\nkernel-core.x86_64\\n"); t("dnf: half an update is not called up to date in silence",W(d,"halverwege afgebroken") and W(d,"openssl-libs") and not W(d,"kernel-core") and not W(d,"glibc"),d)
+d=dubbel("heel","bash.x86_64\\nglibc.x86_64\\nglibc.i686\\nkernel-core.x86_64\\nkernel-core.x86_64\\n"); t("dnf: several kernels and two architectures are normal",not W(d,"halverwege"),d)
 shutil.rmtree(T,ignore_errors=True)
 print(f"{ok} passed {bad} failed"); sys.exit(bad>0)

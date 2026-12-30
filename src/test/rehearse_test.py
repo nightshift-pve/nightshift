@@ -34,7 +34,7 @@ def with_ext(kind,data):
     x=body[4:]; p=34; p+=1+x[p]; p+=2+int.from_bytes(x[p:p+2],"big"); p+=1+x[p]; ext=x[p+2:]+struct.pack("!HH",kind,len(data))+data; y=x[:p]+struct.pack("!H",len(ext))+ext
     b=b"\x01"+len(y).to_bytes(3,"big")+y; return b"\x16\x03\x01"+struct.pack("!H",len(b))+b
 two=b"\x00\x0c\x00\x00\x09evil.test"
-t("a second name, hidden or not: refused",refused(M.hello_name,with_ext(0xfe0d,b"abc"))=="hides the server name" and refused(M.hello_name,with_ext(0,two))=="no server name")
+t("a second name, hidden or not: refused",refused(M.hello_name,with_ext(0xfe0d,b"abc"))=="hides the server name" and refused(M.hello_name,with_ext(0,two))=="unclear server name")
 for cut in range(5,len(h),7):       # whatever is cut off or twisted never gives a name that was not there
     bad=bytearray(h); bad[cut]^=0xff
     try: got=M.hello_name(bytes(bad))
@@ -84,6 +84,15 @@ ask(C,hello("local.test")); ok=len(got)==n+1 and got[-1][:1]==b"\x16"
 t("https: through when the server name is the one that was allowed",ok,got[n:])
 ask(C,hello("evil.example")); ask(C,b"SSH-2.0-x\r\n"+b"x"*20); ask(C,hello(None))
 t("https: another server name behind an allowed one stops right there",len(got)==n+1 and "refused CONNECT local.test asks-for-evil.example" in log.getvalue(),log.getvalue())
+lan=M.GateServer(("127.0.0.1",0),[f"127.0.0.1:{up}"],io.StringIO()); threading.Thread(target=lan.serve_forever,daemon=True).start(); C2=f"CONNECT 127.0.0.1:{up} HTTP/1.1\r\n\r\n".encode(); n2=len(got); gw,keep=lan,gw
+ask(C2,hello("127.0.0.1")); a=len(got)-n2; ask(C2,hello("evil.example")); ask(C2,with_ext(0,two)); ask(C2,b"SSH-2.0-x\r\n"+b"x"*20); b=len(got)-n2; gw=keep; lan.shutdown(); lan.server_close()
+t("https at an address in the own network that somebody chose: there is no name in it, and another name is refused",(a,b)==(1,1),(a,b))
+P_=T/"proc"; (P_/"sys/net/ipv4").mkdir(parents=True); (P_/"net").mkdir(); (P_/"net/fib_trie").write_text("Local:\n  +-- 0.0.0.0/0 3 0 5\n     |-- 192.0.2.10\n        /32 host LOCAL\n     |-- 192.0.2.0\n        /24 link UNICAST\n     |-- 192.0.2.255\n        /32 link BROADCAST\n     |-- 192.0.2.11\n        /32 link UNICAST\n        /32 host LOCAL\n")
+own=lambda flag: ((P_/"sys/net/ipv4/ip_nonlocal_bind").write_text(flag+"\n"),[M.own_address(x,str(P_)) for x in("192.0.2.10","192.0.2.11","192.0.2.0","192.0.2.255","151.101.2.132")])[1]
+bind=M.socket.socket.bind; M.socket.socket.bind=lambda s,a: None            # what a host with this setting on does: every address can be bound
+try: a=own("1")
+finally: M.socket.socket.bind=bind
+t("a host that lets every address be bound (keepalived): only its own addresses are its own",a==[True,True,False,False,False],a); t("without that setting: as before",own("0")==[False]*5)
 had=log.getvalue(); socket.create_connection(gw.server_address,5).close(); time.sleep(.3); t("only looking whether the door is there is no question",log.getvalue()==had,log.getvalue()[len(had):])
 busy=[socket.create_connection(gw.server_address,5) for _ in range(3)]; time.sleep(.2); full=ask(b"GET http://local.test/ HTTP/1.1\r\n\r\n"); [b.close() for b in busy]
 t("not more connections at once than the limit",full.startswith(b"HTTP/1.1 503"),full)
@@ -549,8 +558,8 @@ for who in("101","201"):
     full=next(x for x in seen if "lock:" not in x); t(f"never on the real network, by itself or without a mark ({who})",d["s"]=="good" and all("vmbr" not in x for x in seen) and "onboot: 0" in full and M.copy_mark(full) and full.count("bridge=nsprobe,firewall=0,link_down=1")==full.count("net0:")+full.count("net1:"),full)
 t("a Debian that was not proven: cannot be judged, by number and by name",[M.unproven("vm","debian",version=v) for v in(None,"13","trixie","12","bookworm")]==[""]*5 and all(M.unproven("vm","debian",version=v) for v in("11","bullseye","","forky","trixie/sid","14")))
 ok=lambda kind,system,*v: [not M.unproven(kind,system,version=x) for x in v]
-t("every system that was proven, as it writes its own version",all(ok("lxc","ubuntu","24.04","noble","22.04","jammy","26.04","resolute")+ok("vm","ubuntu","noble")+ok("lxc","rocky","9.6","9","10.1")+ok("lxc","alpine","3.22.1","3.23","3.24.0")))
-t("and no other: not a relative, not the version before or after it, not one that only looks like it",not any(ok("lxc","ubuntu","20.04","focal","24.10","24","","2.24.04")+ok("vm","ubuntu","jammy")+ok("lxc","rocky","8.10","11","90","")+ok("vm","rocky","9.7","10.1")+ok("lxc","alpine","3.2","3.21.4","3","edge","3.25.0")+ok("vm","alpine","3.22.1")
+t("every system that was proven, as it writes its own version",all(ok("lxc","ubuntu","24.04","noble","22.04","jammy","26.04","resolute")+ok("vm","ubuntu","noble")+ok("vm","rocky","9.6","9")+ok("lxc","rocky","9.6","9","10.1")+ok("lxc","alpine","3.22.1","3.23","3.24.0")))
+t("and no other: not a relative, not the version before or after it, not one that only looks like it",not any(ok("lxc","ubuntu","20.04","focal","24.10","24","","2.24.04")+ok("vm","ubuntu","jammy")+ok("lxc","rocky","8.10","11","90","")+ok("vm","rocky","8.10","10.1","90","")+ok("lxc","alpine","3.2","3.21.4","3","edge","3.25.0")+ok("vm","alpine","3.22.1")
     +[y for x in("rpm","almalinux","centos","rhel","ol","fedora","opensuse-leap","raspbian","linuxmint","devuan","arch","","debian ") for y in ok("lxc",x,None,"9.6","13","24.04")]))
 DB=lambda *n,v="trixie",k="lxc",s="debian": M.unproven(k,s,n,v)
 t("MariaDB and PostgreSQL where they were proven, by their package and their service",not any(DB(x) for x in("mariadb.service","mariadb-server","mariadb-server-core","mariadb-server-11.8","postgresql","postgresql-17","postgresql@17-main.service")) and not DB("mariadb.service","postgresql@17-main.service","nginx.service"))

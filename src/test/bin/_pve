@@ -23,7 +23,7 @@ def inroot(root,cmd,**k):
     if cmd[0]=="cat" and cmd[1].endswith("boot_id"): return subprocess.run(["/bin/bash","-c",f"cat {B} 2>/dev/null || echo 1"],**k)
     if cmd[-1]=="bootid": return subprocess.run(["/bin/bash","-c",f"cat {B} 2>/dev/null || echo 0"],**k)
     if cmd[0]=="powershell.exe": return subprocess.run([H+"/bin/_win",root]+cmd[1:],**k)
-    if "systemctl reboot" in cmd[-1]: n=int(open(B).read() or 0) if os.path.exists(B) else 0; open(B,"w").write(str(n+1)); s=json.load(open(root+"/state.json")); s["reboots"]=s.get("reboots",0)+1; s.update(s.get("naboot",{})); os.path.exists(root+"/var/run/reboot-required") and os.remove(root+"/var/run/reboot-required"); s.get("blijftuit") and open(F+"/status/"+root.rsplit("/",1)[1],"w").write("stopped"); json.dump(s,open(root+"/state.json","w")); cmd=["/bin/bash","-c","exit 0"]
+    if "systemctl reboot" in cmd[-1]: n=int(open(B).read() or 0) if os.path.exists(B) else 0; open(B,"w").write(str(n+1)); P=root+"/proc/sys/kernel/random/boot_id"; os.path.exists(P) and open(P,"w").write(f"boot-{n+1}\n"); s=json.load(open(root+"/state.json")); s["reboots"]=s.get("reboots",0)+1; s.update(s.get("naboot",{})); os.path.exists(root+"/var/run/reboot-required") and os.remove(root+"/var/run/reboot-required"); s.get("blijftuit") and open(F+"/status/"+root.rsplit("/",1)[1],"w").write("stopped"); json.dump(s,open(root+"/state.json","w")); cmd=["/bin/bash","-c","exit 0"]
     return subprocess.run(cmd,env=genv(root),**k)
 HB=f"{F}/hosts/{node}/bootid"; hb=lambda: int(open(HB).read()) if os.path.exists(HB) else 1
 if me=="sh" and "^VERSION = " in a[1]: v=C.get("night",{}).get(node); print(f'VERSION = "{v}"' if v else "none"); sys.exit()      # which Nightshift another node has: {"night": {"pve2": "5.41.0"}}

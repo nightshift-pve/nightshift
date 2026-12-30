@@ -7,7 +7,7 @@
 # Per system, by the name it gives itself, the versions, or True or False when there are none. A family is no system: that one is right says nothing about its relatives.
 # For databases the system it was proven on.
 PROOF = {"lxc debian": ("12", "13"), "vm debian": ("12", "13"),
-         "lxc ubuntu": ("22.04", "24.04", "26.04"), "vm ubuntu": ("24.04",), "lxc rocky": ("9", "10"), "vm rocky": False, "lxc alpine": ("3.22", "3.23", "3.24"), "vm alpine": False,
+         "lxc ubuntu": ("22.04", "24.04", "26.04"), "vm ubuntu": ("24.04",), "lxc rocky": ("9", "10"), "vm rocky": ("9",), "lxc alpine": ("3.22", "3.23", "3.24"), "vm alpine": False,
          "vm windows": False, "mariadb": ("lxc debian 13",), "postgresql": ("lxc debian 13",), "database": False, "domain": False}
 CODENAMES = {"bookworm": "12", "trixie": "13", "jammy": "22.04", "noble": "24.04", "resolute": "26.04"}
 PROOF_SIGNS = {"database": (re.compile(r"(mysqld?|mariadbd?|percona)([-.@].*server.*|@.*|-\d.*)?|(default-)?mysql-server.*|postgresql(@.*|-\d+)?|mongod|mongodb(-org)?(-server)?|(redis|valkey)(-server)?(@.*)?|influx(d|db2?)|"
@@ -64,7 +64,8 @@ class CopyLock(ClusterLock):
     @classmethod
     def acquire(cls, cluster, pid=None, run=""):
         with contextlib.suppress(OSError):          # the lock itself tells what is wrong
-            COPIES.mkdir(exist_ok=True)
+            if cluster.quorate and pve_there():
+                COPIES.mkdir(exist_ok=True)
         super().acquire(cluster, pid, run)
 
     @classmethod

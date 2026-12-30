@@ -9,7 +9,7 @@ export PATH LC_ALL
 unset ENV BASH_ENV CDPATH
 umask 022
 set -f
-L=$R/usr/local/lib/nightshift D=$R/var/lib/pve-update good=""
+L=$R/usr/local/lib/nightshift D=$R/var/lib/pve-update good="" old=""
 
 no() { echo "niet toegestaan met het beperkte account" >&2; exit 77; }
 agent() { exec sh "$D/agent.sh" "$@"; }
@@ -18,7 +18,7 @@ agent() { exec sh "$D/agent.sh" "$@"; }
 renew() {
   command -v openssl >/dev/null 2>&1 || { echo "openssl ontbreekt op de machine" >&2; exit 1; }
   mkdir -p "$D"
-  T=$(mktemp -d "$D/new.XXXXXX") || exit 1
+  T=$(mktemp -d "$L/new.XXXXXX") || exit 1      # next to the door: from another disk it would be copied, and a power cut leaves half a door
   trap 'rm -rf "${T:?}"' EXIT
   trap 'exit 1' HUP INT TERM
   IFS= read -r sig
@@ -34,11 +34,22 @@ renew() {
   # never back to an older one: that is signed too, with the mistakes that were in it
   printf '%s\n%s\n' "$(cat "$L/version")" "$new" | awk -F. 'NR == 1 {a = $1 + 0; b = $2 + 0; c = $3 + 0; next}
     {x = $1 + 0; y = $2 + 0; z = $3 + 0; ok = x > a || x == a && (y > b || y == b && z >= c)} END {exit !ok}' || { echo "dat is een oudere versie" >&2; exit 1; }
-  for x in AGENT_SH DOOR_SH; do
+  for x in AGENT_SH DOOR_SH SIGNER_KEYS; do
     awk -v from="$x = r" -v q="'" 'BEGIN {q = q q q} $0 == from q {on = 1; next} on && $0 == q {done = 1; exit} on {print} END {exit !done}' "$T/all" >"$T/$x" &&
-      [ -s "$T/$x" ] && sh -n "$T/$x" || { echo "onvolledig" >&2; exit 1; }
+      [ -s "$T/$x" ] && { [ $x = SIGNER_KEYS ] || sh -n "$T/$x"; } || { echo "onvolledig" >&2; exit 1; }
   done
-  mv -f "$T/AGENT_SH" "$D/agent.sh" && chmod 755 "$T/DOOR_SH" && mv -f "$T/DOOR_SH" "$L/door" && echo "$new" >"$L/version" || exit 1
+  # the keys as well: one that was added counts here from now on, and one that is gone does not any more
+  n=0
+  while IFS= read -r k; do
+    { echo "-----BEGIN PUBLIC KEY-----"; echo "$k" | fold -w 64; echo "-----END PUBLIC KEY-----"; } >"$T/$n.pub"
+    openssl rsa -pubin -in "$T/$n.pub" -noout 2>/dev/null || { echo "onvolledig" >&2; exit 1; }
+    n=$((n + 1))
+  done <"$T/SIGNER_KEYS"
+  mv -f "$T/AGENT_SH" "$D/agent.sh" && chmod 755 "$T/DOOR_SH" && mv -f "$T/DOOR_SH" "$L/door" || exit 1
+  set +f
+  for k in "$L"/*.pub; do [ -e "$T/${k##*/}" ] || old="$old ${k##*/}"; done
+  mv -f "$T"/*.pub "$L/" && for k in $old; do rm -f "$L/$k"; done && echo "$new" >"$T/version" && mv -f "$T/version" "$L/version" || exit 1
+  set -f
   echo "nightshift-door=$new"
 }
 

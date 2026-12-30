@@ -36,22 +36,26 @@ def forecast(rows, hist, cfg, start, reboot=False, until=None):
     rest = [r for r in guests if r not in first and r not in last]
     for part, most in ((first, par), (rest, par), (last, 0), ([r for r in rows if r["kind"] == "host"], 0)):
         waiting, busy = sorted(part, key=lambda r: (r["id"] or 0, r["name"])), []
+        on = dict.fromkeys((r["node"] for r in part), 0)        # how many are busy per node: with thousands of machines too many to count every time
         while waiting or busy:
             for r in list(waiting):
                 if until and now >= until:
                     waiting.remove(r)
                     out.append({"key": r["key"], "name": r["name"], "node": r["node"], "start": None, "end": None, "reboot": False})
                     continue
-                if most and sum(b[1]["node"] == r["node"] for b in busy) >= most or not most and busy:
+                if most and on[r["node"]] >= most or not most and busy:
                     continue
                 if any(set(b[1]["group"]) & set(r["group"]) for b in busy):
                     continue
                 sec, again = expected(r, hist, reboot)
                 waiting.remove(r)
                 busy.append((now + sec, r))
+                on[r["node"]] += 1
                 out.append({"key": r["key"], "name": r["name"], "node": r["node"], "start": now, "end": now + sec, "reboot": again})
             if busy:
                 now = min(b[0] for b in busy)
+                for b in busy:
+                    on[b[1]["node"]] -= b[0] <= now
                 busy = [b for b in busy if b[0] > now]
     return out
 
@@ -381,8 +385,10 @@ class Round:
         bad = [j for j in jobs if j["result"] in ("failed", "unhealthy", "rolledback")]
         left = [j for j in jobs if j["result"] is None or j["result"] == "skipped" and j["msg"].startswith("run ge")]
         done = [j["key"] for j in jobs if j["result"] in ("ok", "uptodate")]
-        held, state = "", "ok"
-        if not st and why:
+        held, state, rest = "", "ok", not st and why and (paused(load_config()) or round_state()["paused"])
+        if rest:
+            state = None                        # the pause began while it waited for another run: nothing happened, so it simply goes on later
+        elif not st and why:
             held, state = f"{WAVES[w]} kon niet beginnen: {re.sub(r'^(Fout|Mislukt): ', '', why)}", "bad"
         elif st and not st["done"] or not st and why is None:
             state = None                        # broken off because the node went down: carry on with the rest, but not endlessly
@@ -403,7 +409,7 @@ class Round:
             y = s["waves"].setdefault(w, {})
             y.update(state=state, end=time.time(), done=sorted({*y.get("done", []), *done}), bad=[j["key"] for j in bad],
                      left=[j["key"] for j in left], why=jobs[0]["msg"][:200] if state == "none" else "", runs=[*y.get("runs", []), *([st["run"]] if st else [])][-20:], run=st["run"] if st else None)
-            y["lost"] = y.get("lost", 0) + 1 if state is None else 0
+            y["lost"] = y.get("lost", 0) + (not rest) if state is None else 0
             y.pop("only", None)
             s["held"] = held or s["held"]
         now = round_state(change)
@@ -684,6 +690,7 @@ def round_changed(was, cfg=None):
 
 
 def cmd_round_tick(argv):
+    PATIENCE["most"] = 120      # a wave that updated the hosts restarts /etc/pve as well, and the timer only comes back tomorrow
     return Round().tick()
 
 

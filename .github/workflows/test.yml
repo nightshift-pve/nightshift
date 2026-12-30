@@ -135,6 +135,17 @@ jobs:
           curl -sfLo disk.qcow2 --retry 3 https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-genericcloud-amd64.qcow2
           bash src/test/real_vm.sh disk.qcow2 upgrade
 
+  docker:
+    name: Real Docker and Compose
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Projects of an ordinary user, unchanged and changed
+        run: sudo GITHUB_ACTIONS=true sh src/test/real_docker.sh
+
   app-vm:
     name: Real app in a real virtual machine
     runs-on: ubuntu-24.04

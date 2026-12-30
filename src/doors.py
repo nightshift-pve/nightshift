@@ -424,11 +424,18 @@ def door_agreed(g):
 
 
 def door_known(machines_, more=None):
-    """Remembers the sources of a machine; those of machines that do not use this any more are forgotten. So turning it off and on again agrees to new ones."""
+    """With door_lock, because it is read and written as a whole. Remembers the sources of a machine; those of machines that do not use this any more are forgotten. So turning it off and on again agrees to new ones."""
     old = read_json(DOORS / "sources.json", {})
     new = {**{k: v for k, v in old.items() if (machines_.get(k) or {}).get("gateway")}, **(more or {})}
     if new != old:
         write_atomic(DOORS / "sources.json", json.dumps(new))
+
+
+def door_forget(machines_, wait=180):
+    """After a change of the settings."""
+    if (DOORS / "sources.json").exists():
+        with door_lock(members(), wait):
+            door_known(machines_)
 
 
 # -- one way out
@@ -752,7 +759,7 @@ def door_set(key, on):
     def change(now):
         all_ = now.get("machines") or {}
         return {"machines": {**all_, key: {**{k: v for k, v in (all_.get(key) or {}).items() if k != "gateway"}, **({"gateway": True} if on else {})}}}
-    door_known(settings_write(change)[1].get("machines") or {})
+    door_forget(settings_write(change)[1].get("machines") or {})
 
 
 def cmd_through_host(argv):

@@ -3,7 +3,9 @@ def duration(text, name=""):
     m = re.fullmatch(r"\s*(\d+)\s*([smhdw]?)\s*", str(text))
     if not m:
         raise Usage(f"{name and name + ': '}ongeldige tijdsduur '{text}', gebruik bijvoorbeeld 30m, 24h of 7d")
-    return int(m[1]) * {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}[m[2]]
+    if len(m[1]) > 9 or (sec := int(m[1]) * {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}[m[2]]) > 3650 * 86400:
+        raise Usage(f"{name and name + ': '}te lange tijdsduur '{text}', hoogstens 3650d")
+    return sec
 
 
 def when(ts):
@@ -17,10 +19,16 @@ def clock(sec):
     return f"{sec // 3600:02d}:{sec % 3600 // 60:02d}:{sec % 60:02d}"
 
 
-def write_atomic(path, text):
+def write_atomic(path, text, sure=True):
+    """The old file or the new one, never half of it. sure: also when the power goes right after it; without that a file can come back empty, and an empty list of what is
+    held, turned off or paused looks just like: nothing."""
     tmp = path.with_name(f"{path.name}.{os.getpid()}-{threading.get_ident() % 100000}.tmp")       # two at the same time each have their own
     try:
-        tmp.write_text(text)
+        with tmp.open("w") as f:
+            f.write(text)
+            f.flush()
+            if sure:
+                os.fsync(f.fileno())
         os.replace(tmp, path)
     except BaseException:
         with contextlib.suppress(OSError):
@@ -28,11 +36,19 @@ def write_atomic(path, text):
         raise
 
 
+def there(path):
+    """When the service behind /etc/pve was killed the mount is still there but nobody answers, and up to Python 3.13 exists() then raises."""
+    try:
+        return path.exists()
+    except OSError:
+        return False
+
+
 def config_files():
     out = []
     for base in (ETC_PVE, ETC):
         new, old = base / "nightshift.toml", base / "pve-update.toml"
-        out.append(old if old.exists() and not new.exists() else new)
+        out.append(old if there(old) and not there(new) else new)
     return out
 
 
@@ -107,12 +123,45 @@ def load_config(instead=None):
         raise BadConfig(str(e)) from None
 
 
+def pve_there():
+    """Is the real /etc/pve there? Otherwise what is written lands in the empty folder underneath: it is gone after the mount, and Proxmox may not mount on it any more."""
+    return there(ETC_PVE / ".members")
+
+
+PATIENCE = {"most": 5, "until": 0}      # so many looks a second apart; and when it stayed away nobody waits for it again for ten seconds
+
+
+def settings_text(which):
+    """(file, what is in it), or None when there is no such file. The settings of the cluster are gone for a moment while Proxmox itself is updated;
+    without them a run would leave out the pause, the snapshot and every machine that is set apart, so no answer is never read as: no settings."""
+    why = ""
+    for n in range(PATIENCE["most"]):
+        if n:
+            if time.time() < PATIENCE["until"]:
+                break
+            time.sleep(min(POLL, 1))
+        was = which or pve_there()
+        path = config_files()[which]
+        try:
+            return path, path.read_bytes()
+        except FileNotFoundError:
+            if which or was and pve_there():
+                return path, None
+            why = f"{ETC_PVE} is er nu niet"
+        except OSError as e:
+            why = e.strerror
+    PATIENCE["until"] = time.time() + 10
+    raise Usage(f"{path}: de instellingen zijn niet te lezen, er is niets gedaan: {why}")
+
+
 def read_config(instead):
     cfg = dict(DEFAULTS)
-    for path in config_files():
-        try:
-            raw = instead[path].encode() if instead and path in instead else path.read_bytes()
-        except OSError:
+    for which, path in enumerate(config_files()):
+        if instead and path in instead:
+            raw = instead[path].encode()
+        else:
+            path, raw = settings_text(which)
+        if raw is None:
             continue
         try:
             data = one_test_days(toml(raw.decode()))

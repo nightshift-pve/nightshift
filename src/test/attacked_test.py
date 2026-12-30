@@ -103,6 +103,7 @@ def day(at,asked,**c):
     except Out: pass
     M.time=time; return len(heads)-n
 L=["debian:trixie","ubuntu:noble"]; z=[day(90000,L),day(3600,L),day(3600,L[:1]),day(90000,L,look_for_attacked=False)]; s.out=str(z); s.t("once a day, sooner for a new release, and not when it is off",z==[3,0,3,0])
+z=day(-400*86400,L); s.out=str(z); s.t("the last look was with a clock that ran a year ahead: looks again",z==3)
 shutil.rmtree(s.d+"/log/vrijgaven"); s.t("no Debian or Ubuntu seen: nobody is asked",day(90000,[])==0)
 # -- what gets updated does not change
 s=Cl("same"); s.g(101,"a",state={"up":["nginx","foo"],"inst":{"nginx":OLD},"src":{"nginx":V}}); s.pu("check","101"); M=mod(s); M.look_attacked(); time.sleep(1.1); s.pu("run","101"); s.t("after the update there is nothing left to mark",s.r(101)=="ok" and s.j["101"]["updated"]==2 and "AANGEVALLEN" not in s.out and M.machines(M.Runs().all())[2][3]["hot"]==0)

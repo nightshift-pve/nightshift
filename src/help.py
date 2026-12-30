@@ -240,7 +240,9 @@ HELP = {
   4  de kopie wordt weer weggehaald
  Welke machines
   containers               Debian 12 en 13, Ubuntu LTS, Rocky 9 en 10, Alpine
-  VM's                     Debian 12 en 13, Ubuntu 24.04
+  VM's                     Debian 12 en 13, Ubuntu 24.04, Rocky 9
+  - Rocky houdt in een VM de guest agent tegen, in /etc/sysconfig/qemu-ga en in
+    SELinux: sta hem daar eerst toe
   - van de rest zegt Nightshift dat het nog niet kan
  In de nachten voor elke patchronde, één voor één
   - vanzelf hoort bij Nightshift Business, en gaat daar aan

@@ -9,11 +9,13 @@ class Restart:
 
     def reboot_only(self, job):
         r = job.t.agent("prereboot", f"role={job.t.kind}", timeout=120)
-        d, _ = self.parse(r.out)
+        d, warns = self.parse(r.out)
         if d.get("busy"):
             raise Skip("er wordt in deze machine nog iets geïnstalleerd, daarom nu niet herstart")
         if "ready" not in d:
             raise no_answer(Fail(f"controle voor de herstart mislukt, niet herstart: {r.error}"), r)
+        for w in warns:
+            self.warn(job, w)
         if not d.get("reboot") and not self.cfg["always"] and job.t.key not in self.cfg.get("also", ()):
             self.set(job, result="uptodate", msg="herstart is niet nodig")
             return
@@ -136,6 +138,8 @@ class Restart:
         while True:
             d, warns = self.parse(t.agent("health", timeout=120).out)
             if d.get("health") == "ok":
+                for w in warns:         # everything runs, but still on the old kernel
+                    self.warn(job, w)
                 return self.works_after(job)
             if time.time() >= end:
                 break

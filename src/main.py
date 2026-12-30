@@ -42,6 +42,7 @@ import random
 import re
 import secrets
 import select
+import selectors
 import shlex
 import shutil
 import signal
@@ -67,7 +68,7 @@ import zlib
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait as wait_for
 from pathlib import Path
 
-VERSION = "5.43.0"
+VERSION = "5.44.0"
 OURS = r"nightshift|pve-update"         # the name up to and including 5.17
 ETC_PVE = Path(os.environ.get("PVU_ETC_PVE", "/etc/pve"))
 ETC = Path(os.environ.get("PVU_ETC", "/etc"))
@@ -108,7 +109,8 @@ SNAP_RE = re.compile(r"^pveupd-(\d{8}-\d{6})$")
 @@SETTINGS@@
 STUCK = re.compile(r"geen vangnet|geen backup bevestigd|het beperkte account|niet bereikbaar via SSH|geen verse backup|guest agent (reageert|staat)|(Windows )?moet eerst herstarten|node .*is offline|vergrendeld door|"
                    r"cluster heeft geen quorum|de guest agent in deze VM|status is|wacht op de testgroep: |wacht op jouw keuze: |teruggezet op |via de host: |niet aangeraakt, (?!want dit is een firewall)")
-BLIND = re.compile(r"^(repo (niet bereikbaar|bestaat niet|is verouderd)|sleutel van repo|de klok van deze machine loopt achter)")      # then "up to date" is only half true
+BLIND = re.compile(r"^(repo (niet bereikbaar|bestaat niet|is verouderd)|sleutel van repo|de klok van deze machine loopt achter)|^zoeken naar updates ging maar half goed|"
+                   r"^(vraagt (om invoer|akkoord)|virusdefinities niet bijgewerkt)")      # then "up to date" is only half true
 
 
 def stuck(j):
@@ -136,6 +138,10 @@ def no_answer(e, r=None):
     """The machine did not answer. An error that does not pass by itself does not count."""
     e.again = not (r and re.search(r"No space left|Read-only file system|Permission denied", r.err + r.out))
     return e
+
+
+class CutOff(Fail):
+    """The run itself dropped out halfway."""
 
 
 class Usage(Exception):
@@ -255,7 +261,7 @@ def main():
         if cmd in ("run", "check", "repair", "reboot", "remove") and os.environ.get("INVOCATION_ID") \
                 and not os.environ.get("PVU_BY") and not sys.stdin.isatty():
             try:
-                notify(load_config()["notify"], {"run": "", "jobs": []}, f"nightshift {' '.join(argv)}\n{e}")
+                notify(load_config()["notify"], {"run": "", "jobs": []}, f"nightshift {' '.join(argv)}\n{e}", **({"head": CUT_OFF} if isinstance(e, CutOff) else {}))
             except Exception as x:
                 print(f"melding versturen mislukt: {x}", file=sys.stderr)
     try:

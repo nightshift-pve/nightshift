@@ -7,7 +7,7 @@ def h(*a):
 rc,full,_=h("help")
 def eis(ok,wat):
     if not ok: bad.append(wat)
-opts=set(re.findall(r'add_argument\("(--[\w-]+)"',s)); run=set(re.findall(r'add_argument\("(--[\w-]+)"',s[s.index("def run_parser("):s.index("def cmd_worker(")]))-{"--always","--also","--containers","--restart"}
+opts=set(re.findall(r'add_argument\("(--[\w-]+)"',s))-{"--hold"}; run=set(re.findall(r'add_argument\("(--[\w-]+)"',s[s.index("def run_parser("):s.index("def cmd_worker(")]))-{"--always","--also","--containers","--restart"}
 cmds=set(re.findall(r'"(\w+)": lambda',s))-{"_worker","_backups","_round","_power","_hosts","_look","_ahead","_rehearsals","_copies"}; d=s[s.index("DEFAULTS = {"):]; keys=set(re.findall(r'^    "(\w+)":',d[:d.index("\n}")],re.M))
 eis(rc==0,"help returns an error"); [eis(re.search(re.escape(o)+r"(?![\w-])",full),"option "+o) for o in opts]; [eis(re.search(rf"^  {c}\b",full,re.M),"command "+c) for c in cmds]
 [eis(re.search(rf"^  {k} ",full,re.M),"setting "+k) for k in keys]; [eis(o in h("run","--help")[1],"run --help: "+o) for o in run]

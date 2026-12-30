@@ -1,0 +1,5 @@
+Contact: https://github.com/nightshift-pve/nightshift/security/advisories/new
+Expires: 2027-12-01T00:00:00Z
+Preferred-Languages: en, nl
+Canonical: https://nightshift-pve.app/.well-known/security.txt
+Policy: https://github.com/nightshift-pve/nightshift/security/policy

@@ -88,6 +88,12 @@ t("what there is to go back to, also for a node",[V(x) for x in re.findall(r'net
 t("a step is not the same as the outcome",V("controleren")=="checking" and V(m.LOOK["unhealthy"][2])=="check it",V("controleren"))
 t("names stay whole",m.T_all({"name":"klaar","t":"klaar","rows":[{"node":"mislukt","why":"mislukt"}]},("name","node"))=={"name":"klaar","t":"done","rows":[{"node":"mislukt","why":"failed"}]})
 t("what is already translated stays",V(m.Said("klaar"))=="klaar"); t("text without a translation stays the same",V("E: Unable to locate package foo")=="E: Unable to locate package foo")
+# A line from a machine, with hundreds of places to cut: each of them used to look at all that comes after it, and that took seconds per line of the log
+W=m.Lang.words; one,asked=W.one,[0]
+def counted(*a): asked[0]+=1; return one(*a)
+W.one=counted
+for cut in (": ",", ",". "," en "): V(cut.join(f"{i:x}q" for i in range(400))[:1990])
+W.one=one; t("a line full of separators costs little",asked[0]<100,asked[0]); t("and an ordinary list is still translated",V("web01: mislukt, web02: overgeslagen")=="web01: failed, web02: skipped",V("web01: mislukt, web02: overgeslagen"))
 # The setting itself
 s.g(101,"web01",state={"up":["a","b"]}); s.g(102,"klaar",state={"up":[]}); E0=s.env(); E0.pop("PVU_LANG",None); s.env=lambda: E0
 s.pu("list"); t("English without a setting",s.rc==0 and not nl(s.out.replace("klaar","")) and "klaar" in s.out,s.out)

@@ -4,7 +4,7 @@ class Apps:
     def app_list(self, job):
         """[(name, installed, newest, processors, memory)] that may be done now. A version that went wrong gets a rest of a week."""
         rows = [x.split("|") for x in job.apps.split(";") if x.count("|") == 4]
-        rows = [(n, a, b, int(c or 0) if (c or "0").isdigit() else 0, int(m or 0) if (m or "0").isdigit() else 0) for n, a, b, c, m in rows]
+        rows = [(n, a, b, int(c or 0) if (c or "0").isdigit() else 0, min(int(m or 0), 16384) if (m or "0").isdigit() else 0) for n, a, b, c, m in rows]       # the machine itself says how much, and may not claim the whole node
         if not by_itself(self.plan.get("by")):
             return rows
         out, was = [], app_notes().get(job.t.key, {})
@@ -159,7 +159,7 @@ class Apps:
 
     def app_back(self, job, snap):
         self.set(job, phase="terugdraaien")
-        job.patience = 1800
+        job.patience = 1800 + 3600 + 600
         do_rollback(job.t, snap, on=True)
         self.set(job, phase="wacht op de machine")
         self.wait_ready(job.t, 240)

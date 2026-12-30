@@ -77,6 +77,7 @@ try:
         except Uit: pass
         return len(heads)-n
     z=[dag(90000),dag(3600),dag(90000,look_for_new=False)]; s.out=str(z); s.t("looks once a day, and not when that is off",z==[1,0,0])
+    z=dag(-400*86400); s.out=str(z); s.t("the last look was with a clock that ran a year ahead: looks again",z==1)
 finally:
     for u in("nightshift-web.service","nightshift-gate.service","nightshift-do.service"):
         f=f"{s.d}/{u}.pid"

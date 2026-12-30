@@ -90,6 +90,21 @@ class Reach:
             with contextlib.suppress(Fail, Skip, OSError, ValueError):      # one that does not answer does not keep the others on
                 self.sleep_again(key, d)
 
+    def back_awake(self):
+        """What was running and went off to be put back, by a run that never got to turning it on again. After two days it is off because somebody wants that."""
+        for key, d in noted(BACK_ON).items():
+            g = next((g for g in self.cluster.guests if g.key == key), None)
+            with contextlib.suppress(Fail, Skip, OSError, ValueError, TypeError):
+                if g and (not g.node.online or g.conf.get("lock")):
+                    continue        # a next time
+                if g and time.time() - float(d.get("at") or 0) < 2 * 86400 and g.refresh_status() == "stopped":
+                    r = g.node.run([g.tool, "start", g.key], timeout=300)
+                    said = f"{g.name}: weer aangezet, stond nog uit van een run die bij het terugzetten is afgebroken" if r.rc == 0 else f"{g.name}: staat uit na afgebroken terugzetten, en aanzetten mislukt: {r.error}"
+                    self.log(None, said)
+                    with contextlib.suppress(Exception):
+                        notify(self.cfg["notify"], {"run": "", "jobs": []}, said, "Een machine stond nog uit")
+                back_on(key, False)
+
     def sleep_again(self, key, d):
         g = next((g for g in self.cluster.guests if g.key == key), None)
         if d.get("run") == self.dir.name or (g and not g.node.online):

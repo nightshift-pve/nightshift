@@ -268,6 +268,16 @@ W=World(); W.quorum(0); d=go("101"); t("without quorum nothing is opened",d["101
 W=World(src=["http://10.10.0.9:3142/debian"]); d=go("101",gateway_sources=["10.10.0.9:3142"]); t("a source inside that somebody chose, on that port only",d["101"]["result"]=="ok" and any(c.split(" && ")[0].endswith(" 10.10.0.9:3142") for c in W.did("_gateway")),(d,W.did("_gateway")))
 W=World(); go("101"); W.src.append("https://evil.example/x"); W.started.clear(); d=go("101"); t("a source that somebody inside added is no way out","nieuwe bron" in d["101"]["msg"] and "evil.example" in d["101"]["msg"] and not W.started,d)
 M.door_known({}); d=go("101"); t("until it was turned off and on again",d["101"]["result"]=="ok",d)
+W=World(); f=M.DOORS/"sources.json"; f.parent.mkdir(exist_ok=True); f.write_text('{"102":{"names":["a.example"],"marks":[]}}'); wa=M.write_atomic; mine={"101":{"gateway":True}}; second=[]
+def agree():
+    with M.door_lock(M.members()): M.door_known(mine,{"101":{"names":["deb.debian.org"],"marks":[]}})
+def between(*a):        # the settings are being saved, and right now another run has agreed to the sources of its machine
+    if a[0]==f and not second: second.append(threading.Thread(target=agree,daemon=True)); second[0].start(); second[0].join(1)
+    return wa(*a)
+M.write_atomic=between; sw,M.settings_write=M.settings_write,lambda change: ({},{"machines":mine})
+try: M.door_set("102",False)
+finally: M.write_atomic,M.settings_write=wa,sw
+second[0].join(20); t("settings saved while a run agrees to sources: what was agreed stays",sorted(json.loads(f.read_text()))==["101"],f.read_text())
 
 # ---------- in the middle of opening: whatever is not certain is taken away again
 def undone(name,word,who="201",**k):

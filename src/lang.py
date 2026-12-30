@@ -29,6 +29,8 @@ class Words:
 
     LEAD = re.compile(r"(Fout|Mislukt|mislukt|overgeslagen|teruggedraaid|klaar|LET OP|resultaat): (?=.)")
 
+    CUTS = re.compile("   | · |[.;:,] | en | of ")      # every place to cut looks at all that comes after it: a line from a machine with hundreds of them would take seconds
+
     def __init__(self, text):
         self.exact, self.forms, self.known, self.lines, self.names = {}, [], {}, {}, frozenset()
         for row in text.strip("\n").split("\n"):
@@ -43,8 +45,13 @@ class Words:
             # Few fixed words match almost anything: then the filled-in values may only be short
             self.forms.append((max(parts, key=len), parts, en, sum(map(len, parts)), 9999 if len(words) > 1 or ": " in nl else 3))
         self.forms.sort(key=lambda f: -f[3])
+        self.start = {k: [f for f in self.forms if f[1][0][:3] in (k, "") or len(f[1][0]) < 3 and k.startswith(f[1][0])] for k in {f[1][0][:3] for f in self.forms}}
+        self.short = [f for f in self.forms if len(f[1][0]) < 3]
         bits = sorted((x for x in self.exact if len(x) > 8 and " " in x), key=len, reverse=True)
-        self.bits = re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, bits)) + r")(?!\w)")
+        heads = {}              # together per first two letters: otherwise every place in a text is compared with all of them
+        for x in bits:
+            heads.setdefault(x[:2], []).append(re.escape(x[2:]))
+        self.bits = re.compile(r"(?<!\w)(?:" + "|".join(f"{re.escape(k)}(?:{'|'.join(v)})" for k, v in heads.items()) + r")(?!\w)")
 
     @staticmethod
     def fit(parts, text):
@@ -65,7 +72,7 @@ class Words:
         """One piece of text without the white space around it; None if there is no translation."""
         if not text or text in self.exact:
             return self.exact.get(text)
-        for need, parts_, en, _, most in self.forms:
+        for need, parts_, en, _, most in self.start.get(text[:3], self.short):      # only the sentences that begin like this one
             m = (most > 3 or not sure) and need in text and self.fit(parts_, text)
             if m and all(x.count(" ") < most and not re.match(r"[^(]*\)", x) for x in m):     # a bracket that closes first belongs to another sentence
                 got = [self.some(x) for x in m]
@@ -116,7 +123,7 @@ class Words:
             left, _, right = core[:-1].partition(" (")
             out = f"{self.some(left)} ({self.some(right)})"
             out = None if out == core else out
-        if out is None:         # in pieces: preferably where one of the two halves is a known sentence
+        if out is None and len(self.CUTS.findall(core)) <= 25:         # in pieces: preferably where one of the two halves is a known sentence
             rough = None
             for sep in ("   ", " · ", ". ", "; ", ": ", ", ", " en ", " of "):
                 left, found, right = core.partition(sep)

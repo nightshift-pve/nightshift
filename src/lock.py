@@ -42,12 +42,14 @@ class ClusterLock:
             else node.run(["ps", "-o", "command=", "-p", str(own["pid"])])
         if r.rc == 0:
             return own if re.search(cls.program, r.out) and (not own.get("born") or born(r.out) in ("", own["born"])) else None
-        return own if r.rc in (124, 255) else None
+        return None if r.rc == 1 else own       # only a process that is not there gives this; no connection, no memory or a killed ssh says nothing
 
     @classmethod
     def acquire(cls, cluster, pid=None, run=""):
         if not cluster.quorate:
             raise Usage("het cluster heeft geen quorum, er wordt niets gestart")
+        if not pve_there():
+            raise Busy(f"{ETC_PVE} is er nu niet, er wordt niets gestart")       # it comes back by itself, so a schedule waits for it
         cleared = False
         for _ in range(3):
             try:
@@ -108,13 +110,59 @@ def snapshot_time(name):
         return None
 
 
+def went_back(g):
+    """No answer to a rollback, but Proxmox may still be at it: waits until nothing is busy with it any more. True when the machine is free afterwards."""
+    end = time.time() + 3600 * min(POLL, 1)
+    busy = rf"(pct|qm) rollback[ ]{g.key}[ ]|rollback[:]{g.key}[:]"      # not our own 'nightshift rollback', nor the shell on the other side that has this pattern in its command
+    while time.time() < end:
+        if g.reload() and g.node.run(["pgrep", "-f", busy], timeout=30).rc == 1:
+            return g.reload() and not g.conf.get("lock")
+        time.sleep(POLL * 5)
+    return False
+
+
+BACK_ON = "terug-aan.json"
+
+
+def back_on(key, on):
+    """Remembers that this machine is only off because it is being put back. When Nightshift or its node goes down right then, a next run turns it on."""
+    LOGDIR.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with open(LOGDIR / "terug-aan.lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        d = noted(BACK_ON)
+        if on or key in d:
+            write_atomic(LOGDIR / BACK_ON, json.dumps({**{k: v for k, v in d.items() if k != key}, **({key: {"at": time.time()}} if on else {})}))
+
+
 def do_rollback(g, snap, on=False):
     """'on': it was running before the run began, so it has to run afterwards, also when it is off now because of the update."""
     g.reload()      # may have moved to another node in the meantime
     was = g.refresh_status()
+    if on or was == "running":
+        with contextlib.suppress(OSError):      # disk full: putting it back matters more
+            back_on(g.key, True)
+    try:
+        roll_back(g, snap, on, was)
+    except KeyboardInterrupt:       # it stays in the list: a next run looks whether it is still off
+        raise
+    except BaseException:
+        with contextlib.suppress(OSError):
+            back_on(g.key, False)
+        raise
+    with contextlib.suppress(OSError):
+        back_on(g.key, False)
+
+
+def roll_back(g, snap, on, was):
     r = g.node.run([g.tool, "rollback", g.key, snap], timeout=1800)
     if r.rc != 0:
-        raise Fail(f"rollback mislukt: {r.error}")
+        if r.rc not in (124, 255) or not went_back(g):
+            raise Fail(f"rollback mislukt: {r.error}")
+        now = g.refresh_status()        # Proxmox turns a machine off to put it back: still on means that nothing happened
+        if now == "running" or was != "running":
+            if on and now != "running":
+                g.node.run([g.tool, "start", g.key], timeout=300)
+            raise Fail(f"rollback mislukt: {r.error}")
     if (on or was == "running") and g.refresh_status() != "running":
         r = g.node.run([g.tool, "start", g.key], timeout=300)
         if r.rc != 0:

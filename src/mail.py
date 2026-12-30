@@ -240,9 +240,11 @@ def mail_facts(jobs, inv, hot=()):
     for text, js in why.items():
         need.append({"name": named([j["name"] for j in js]), "head": "is overgeslagen" if len(js) == 1 else "zijn overgeslagen", "bad": False,
                      "text": js[0]["msg"][:400] if len(js) == 1 else cap(text)})
-    if half:
-        need.append({"name": named([j["name"] for j in half]), "head": "kan niet alle updates zien" if len(half) == 1 else "kunnen niet alle updates zien", "bad": False,
-                     "text": "; ".join(dict.fromkeys(blind(j) for j in half))[:400]})
+    left_out = [j for j in half if re.match("vraagt|virus", blind(j))]
+    for js, one, many in (([j for j in half if j not in left_out], "kan niet alle updates zien", "kunnen niet alle updates zien"),
+                          (left_out, "heeft een update die niet is geplaatst", "hebben een update die niet is geplaatst")):
+        if js:
+            need.append({"name": named([j["name"] for j in js]), "head": one if len(js) == 1 else many, "bad": False, "text": "; ".join(dict.fromkeys(blind(j) for j in js))[:400]})
     if left:
         need.append({"name": count(len(left), "machine", "machines"), "head": "niet aan de beurt gekomen", "bad": False, "text": named([j["name"] for j in left])})
     for js, text in ((boot, "De updates staan erop, alleen de herstart moet nog."), (hosts, "Nightshift kan de hosts één voor één herstarten: kies op het overzicht Herstart nodig.")):
@@ -624,6 +626,8 @@ def hook_body(url, subject, text, m, extra):
     """Every chat service wants the message in its own form; everything else gets all data."""
     u = urllib.parse.urlsplit(url)
     host = u.hostname or ""
+    # What a machine says about itself is in this text: it may not call everybody (Mattermost), nor show a link under other words (Teams, Discord)
+    text = re.sub(r"(?i)@(?=(all|channel|here|everyone)(\b|_))", "@\u200b", text.replace("](", "] ("))
     if host == "hooks.slack.com" or host == "chat.googleapis.com":       # escaped: otherwise a text from a machine can call everybody
         return {"text": html.escape(f"*{subject}*\n{text}"[:3500], quote=False)}
     if host in ("discord.com", "discordapp.com"):

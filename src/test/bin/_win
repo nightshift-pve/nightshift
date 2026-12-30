@@ -28,13 +28,14 @@ elif v[0]=="start":
     if v[1] in("update","remove"): w["apps"]=[x for x in w.get("apps",[]) if x not in [y.split("|")[1] for y in P.get("drop",[])]]
     if A and v[1]!="repair": st["agents"]=" ".join(A)
     if v[1]=="remove": st=dict(phase="x",warn=[],result="ok" if A else "uptodate",msg="weg",**({"agents":" ".join(A)} if A else {}))
+    st.update(w.get("say",{}).get(v[1],{}))       # what this one answers instead, per task
     st["id"]="".join(x[3:] for x in v if x.startswith("id="))
     B=root+"/bootid"; n=int(open(B).read()) if os.path.exists(B) else 0
     if n and w.get("nogeens"): w["nogeens"]-=1; open(B,"w").write(str(n+1)); st={"state":"dead","warn":[],"id":st["id"]}     # Windows restarts once more by itself, the agent is gone
     if n and w.get("sneeft"): st={"state":"dead","warn":[],"id":st["id"]}
     s["st"]=st; save(); out("started")
 elif v[0]=="poll":
-    st=dict(s["st"]); warn=st.pop("warn"); log="Mise à jour cumulative é\n".encode()[int(v[1]):]
+    st=dict(s["st"]); warn=st.pop("warn"); log=("Mise à jour cumulative é\n"+w.get("log","")).encode()[int(v[1]):][:48000]
     t="\n".join(["state="+st.pop("state","done")]+[f"{k}={x}" for k,x in st.items()]+["warn="+x for x in warn]+["log="+base64.b64encode(log).decode()])
     b="b64="+base64.b64encode(t.encode()).decode(); [out(b[k:k+80]) for k in range(0,len(b),80)]
 elif v[0]=="prereboot": out("busy=1" if w.get("bezig") else "ready=1"+("\r\nreboot=1" if w.get("pend") or w.get("pre") else ""))

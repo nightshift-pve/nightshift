@@ -10,6 +10,9 @@ def series(t):
     return {f"{first[:m.start()]}#{m[2]}{dot}{domain}"}
 
 
+LOG_MOST, WARN_MOST = 10_000_000, 200       # what one machine may add to its log (characters) and to the report
+
+
 class Job:
     def __init__(self, target):
         self.t = target
@@ -40,6 +43,7 @@ class Job:
         self.by_host = False        # that last one was used
         self.way = None             # the way out through the central overview, see through.py
         self.tested = None          # {package: version} that went well on a copy: then only those
+        self.told = 0               # how much the machine itself wrote in the log
         self.d = {"key": target.key, "name": target.name, "node": target.node.name, "kind": target.kind,
                   "phase": "wacht", "pct": None, "result": None, "msg": "", "net": "", "btime": None, "backup": None, "warnings": [],
                   "updated": 0, "autoremoved": 0, "removed": [], "upremoved": [], "agents": [], "docker": None,
@@ -86,7 +90,7 @@ class Worker(Inside, SafetyNet, Works, Apps, Reach, Restart, GuestWork, Pairs):
         self.dir = Path(rundir)
         self.os_lock = threading.Lock()
         self.plan = json.loads((self.dir / "plan.json").read_text())
-        self.cfg, self.mode, self.run = self.plan["cfg"], self.plan["mode"], self.dir.name
+        self.cfg, self.mode, self.run = {**DEFAULTS, **self.plan["cfg"]}, self.plan["mode"], self.dir.name
         self.cluster = Cluster(self.cfg)
         self.jobs = [Job(t) for t in self.cluster.select([*self.plan["targets"], *self.plan["cfg"].get("also", [])], self.plan["not"])]
         self.lamps = threading.Semaphore(max(1, self.cfg["parallel"]))       # how many machines may be switched on at once for a check
@@ -121,7 +125,7 @@ class Worker(Inside, SafetyNet, Works, Apps, Reach, Restart, GuestWork, Pairs):
 
     def warn(self, job, text):
         with job.lock:
-            if text in job.d["warnings"]:
+            if text in job.d["warnings"] or len(job.d["warnings"]) >= 2 * WARN_MOST:      # the machine itself gets half, so there is always room for ours
                 return
             job.d["warnings"].append(text)
         self.log(job, f"LET OP: {text}")
@@ -149,7 +153,7 @@ class Worker(Inside, SafetyNet, Works, Apps, Reach, Restart, GuestWork, Pairs):
             if text == was:
                 continue
             try:
-                write_atomic(self.dir / "state.json", text)
+                write_atomic(self.dir / "state.json", text, sure=False)
                 was = text
             except OSError as e:        # disk full: the run itself goes on
                 with contextlib.suppress(OSError):
@@ -404,6 +408,7 @@ class Worker(Inside, SafetyNet, Works, Apps, Reach, Restart, GuestWork, Pairs):
                 self.give_back(g, lambda s, g=g: self.log(None, f"{g.name}: {s}"))
             with contextlib.suppress(Fail, Skip, OSError, ValueError):
                 self.back_to_sleep()
+                self.back_awake()
             with contextlib.suppress(Fail, Skip, OSError, ValueError):
                 settle_doors(self.cluster, lambda s: self.log(None, s))
             if self.mode == "check":
@@ -438,7 +443,8 @@ class Worker(Inside, SafetyNet, Works, Apps, Reach, Restart, GuestWork, Pairs):
                 write_atomic(self.dir / "state.json", json.dumps(st))
             except OSError as e:        # the message still has to go out
                 self.log(None, f"status bewaren mislukt: {e}")
-        bad = str(st["stop"] or "").startswith("interne fout") or any(j["result"] in ("failed", "unhealthy", "rolledback") or self.mode != "check" and (stuck(j) or blind(j)) for j in st["jobs"])
+        late = str(st["stop"] or "").startswith("eindtijd") and any(j["result"] == "skipped" and j["msg"].startswith("run gestopt") for j in st["jobs"])
+        bad = late or str(st["stop"] or "").startswith("interne fout") or any(j["result"] in ("failed", "unhealthy", "rolledback") or self.mode != "check" and (stuck(j) or blind(j)) for j in st["jobs"])
         if not self.plan.get("round") and {"run": self.mode in ("run", "reboot", "remove", "upgrade"), "problems": bad, "all": True}[self.cfg.get("notify_when", "run")]:
             try:
                 notify(self.cfg["notify"], st)
@@ -451,6 +457,9 @@ def prune_logs(keep, current=None):
         with contextlib.suppress(OSError):      # another clean-up may be going on
             if d.is_dir() and d != current and time.time() - d.stat().st_mtime > keep:
                 shutil.rmtree(d, ignore_errors=True)
+
+
+CUT_OFF = "Geplande run is halverwege gestopt"
 
 
 def notify(dest, st, text=None, head="Geplande run is niet begonnen"):

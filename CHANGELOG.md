@@ -1,5 +1,42 @@
 # Changes
 
+## 5.44.0
+
+All code was reviewed for security, reliability and speed. Update every node.
+
+**Safety of your cluster**
+
+- A pause now also stops a schedule or wave that was already waiting for another run to end
+- When the settings cannot be read for a moment, for instance while Proxmox itself is updated, nothing runs. Until now that run went on with the default settings
+- `rollback --from-backup` refuses when the machine has a disk that is not in that backup, because Proxmox would erase it, or disconnect it from a VM
+- A rollback that breaks off no longer leaves the machine off without a word: the next run on that host turns it on again and says so
+- Two runs can no longer start side by side when the node is short of memory or a connection drops
+
+**What a machine can do to the host**
+
+- What a machine answers, writes to its log or reports has a limit. A machine that was taken over could fill the memory or the disk of the host
+- An app in a container can no longer claim nearly all memory of the node
+- A Docker project that an ordinary user can change is only recreated when it is still the same as when it was made
+- Your own commands before and after an update no longer show in the list of processes, and small files of root are no longer readable for others in the machine
+- ssh never lends your keys or screen to a machine
+
+**Updates that were missed**
+
+- Docker: a container without a health check of its own is watched after its update again. When the new version does not keep running, the previous one comes back. Until now it was wrongly called ill beforehand, and left alone
+- Windows: cumulative updates that are security updates are now shown as such, and an update that was skipped because of a licence is reported
+- A new kernel that does not start, because the boot settings point at an old one, gives a warning instead of a restart every night
+- Fedora and Red Hat family: a warning when an earlier update broke off halfway
+- A clock that once ran ahead no longer stops the looks for new versions and attacked flaws
+
+**And also**
+
+- Nobody without an account can hold up the web interface any more with long addresses or silent connections
+- Large clusters: the overview loads faster and asks much less of the node
+- Large clusters again hear which machines have not been updated for a long time
+- Rehearsal: VMs with Rocky 9 too
+- Buttons on phones and tablets are easier to touch
+- Machines with the restricted account take over a new signing key as well, and in a cluster without internet they get new versions through Nightshift Business
+
 ## 5.43.0
 
 - `nightshift connect` links this cluster to a central overview of several clusters. Off until you connect it. The cluster calls out by itself, and only watching is allowed unless you choose otherwise

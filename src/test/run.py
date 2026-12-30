@@ -23,8 +23,9 @@ SPLIT = {
     "steady_test.py": "z_power z_reboot z_undo z_killed z_round z_hosts z_follow z_keys z_mail z_language z_secret",
     "sturdy_test.py": "u_error u_force u_hangup u_start u_slow u_sleep u_screen u_view u_small u_agent u_web u_mail u_hosts u_monitor u_waves u_haos u_windows u_rescue",
     "promises_test.py": "b_report b_at_once b_round b_wave b_end b_test b_cmk b_mail b_cli b_hold b_pair b_many",
-    "many_test.py": "m_nights m_size",
+    "many_test.py": "m_nights m_size m_past",
     "doubt_test.py": "d_users d_start d_snap d_members d_lock d_backups d_pair",
+    "core_test.py": "c_pause c_settings c_alone c_backup c_lost c_refused c_killed c_lock c_damaged c_other c_older",
 }
 
 
@@ -84,10 +85,13 @@ def main():
         at = words.index("--part")
         part = words[at + 1]
         del words[at:at + 2]
+    if gone := [w for w in words if not any(w in g for g in todo)]:       # a group that got another name would otherwise never run again, and all would seem well
+        sys.exit(f"no group with this in its name: {' '.join(gone)}")
     if words:
         todo = [g for g in todo if any(w in g for w in words)]
-    if not os.path.exists(os.path.join(HERE, OLD)):
-        todo = [g for g in todo if g != "migrate_test.py"]
+    if "migrate_test.py" in todo and not os.path.exists(os.path.join(HERE, OLD)):
+        print(f"skip {'migrate_test.py':34} needs {OLD}, which is not in the repository")
+        todo.remove("migrate_test.py")
     if "PWSH" not in os.environ:
         for g in [g for g in todo if g in PWSH]:
             print(f"skip {g:34} needs PowerShell (set PWSH)")

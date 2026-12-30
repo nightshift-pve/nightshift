@@ -40,10 +40,14 @@ echo done=1
 EXT_NO = {"root": "dat moet als root, of met een gebruiker die sudo mag zonder wachtwoord",
           "sudo": "sudo ontbreekt op de machine, installeer dat eerst",
           "taken": f"er is op de machine al een andere gebruiker {EXT_USER}"}
-# Takes the keys of these nodes away from the account that was used until now; other keys stay
+# Takes the keys of these nodes away from the account that was used until now; other keys stay. Also on a full disk: half a file would lock everybody out
 EXT_CLOSE = r"""f=$HOME/.ssh/authorized_keys
 [ -f "$f" ] || exit 0
-cp -p "$f" "$f.nightshift" && awk -v k="@@KEYS@@" 'BEGIN {n = split(k, w, " ")} {for (i = 1; i <= n; i++) if (index($0, w[i])) next; print}' "$f.nightshift" >"$f"
+[ ! -L "$f" ] || f=$(readlink -f "$f")
+rest() { awk -v k="@@KEYS@@" 'BEGIN {n = split(k, w, " ")} {for (i = 1; i <= n; i++) if (index($0, w[i])) next; print}' "$f"; }
+cp -p "$f" "$f.nightshift" && cp -p "$f" "$f.new" && rest >"$f.new" && [ "$(rest)" = "$(cat "$f.new")" ] && mv -f "$f.new" "$f" && exit 0
+rm -f "$f.new"
+exit 1
 """
 
 
@@ -107,7 +111,8 @@ def own_release():
     with contextlib.suppress(OSError):
         if signed(raw, sig := OWN_SIG.read_bytes()):
             return raw, sig
-    code, _, sig = from_github(f"download/v{VERSION}/nightshift.sig", GitHubHop, 1000)
+    with own_way((RELEASES, *GITHUB_NAMES), "version"):
+        code, _, sig = from_github(f"download/v{VERSION}/nightshift.sig", GitHubHop, 1000)
     if code != 200 or not signed(raw, sig):
         raise Fail(f"versie {VERSION} op deze node heeft geen handtekening")
     with contextlib.suppress(OSError):
@@ -138,7 +143,7 @@ def ext_ssh(text, command, data):
     """By hand, at the keyboard: ssh may ask for a password here."""
     to, _, port, _ = outside(text)
     try:
-        r = subprocess.run(["ssh", "-T", "-o", "ConnectTimeout=10", "-o", "StrictHostKeyChecking=accept-new", *(["-p", port] if port else []), to, command],
+        r = subprocess.run(["ssh", "-a", "-x", "-T", "-o", "ConnectTimeout=10", "-o", "StrictHostKeyChecking=accept-new", *(["-p", port] if port else []), to, command],
                            input=data, stdout=subprocess.PIPE, text=True, errors="replace", timeout=600)
     except subprocess.TimeoutExpired:
         raise Fail("de machine antwoordt niet") from None

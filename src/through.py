@@ -61,12 +61,14 @@ class WayOut:
         return self.open and set(names) <= set(self.names)
 
     def done(self):
-        """Tells that it is over. Returns {name: bytes}, or None when that did not get through; then it ends over there by itself."""
+        """Tells that it is over. Returns {name: bytes}, or None when that did not get through; then it ends over there by itself.
+        Only names that were asked for, and amounts that can be: this comes from outside, and whatever is in it, the update is what it was."""
         if self.open:
             self.open = False
-            with contextlib.suppress(Fail, KeyError, ValueError, TypeError, AttributeError):
+            with contextlib.suppress(Fail):
                 code, a = link_talk(self.conf, "/1/done", {"id": self.id})
-                self.came = {str(k): int(v) for k, v in a["names"].items()} if code == 200 else None
+                if code == 200 and isinstance(came := a.get("names"), dict):
+                    self.came = {k: came[k] for k in self.names if type(came.get(k)) is int and 0 <= came[k] < 1 << 50}
         return self.came
 
 
