@@ -84,6 +84,7 @@ deze versie ({}) krijgt nog updates tot {}: plan een upgrade|this version ({}) g
 geen antwoord binnen {} seconden|no answer within {} seconds
 {}: onleesbaar antwoord van pvesh|{}: unreadable answer from pvesh
 kan geen commando's uitvoeren: {}|cannot run commands: {}
+SELinux in deze VM houdt de guest agent tegen (virt_qemu_ga_t); sta het daar toe, of zet een adres onder [ssh] in de instellingen|SELinux in this VM holds back the guest agent (virt_qemu_ga_t); allow it there, or put an address under [ssh] in the settings
 kan geen PowerShell uitvoeren: {}|cannot run PowerShell: {}
 agent kwam onvolledig aan in Windows ({} van {} tekens)|agent arrived incomplete in Windows ({} of {} characters)
 de guest agent in deze VM staat geen commando's toe (guest-exec is uitgezet); sta het daar toe, of zet voor een Linux-VM een adres onder [ssh] in de instellingen|the guest agent in this VM does not allow commands (guest-exec is disabled); allow it there, or for a Linux VM add an address under [ssh] in the settings
@@ -776,6 +777,8 @@ De patchronde staat uit. Aanzetten: nightshift round on|The patch round is off. 
 staat stil: {}|on hold: {}
 {}, {} {} tot {} {}|{}, {} {} to {} {}
 Stand: {}|Status: {}
+Akkoord van {}, {}|Approved by {}, {}
+Akkoord via het centraal overzicht van {}, {}|Approved through the central overview by {}, {}
 ging mis|went wrong
 niet alles op tijd|not everything in time
 geen machines|no machines
@@ -801,6 +804,7 @@ klaar|done
 nodig|needed
 geen|none
 snapshot|snapshot
+/etc bewaard|/etc kept
 Herstart|Restart
 herstart|restarted
 mislukt|failed
@@ -1777,6 +1781,78 @@ Werkt niet meer sinds de update|No longer works since the update
 Hoort te werken, maar doet het niet|Should work, but does not
 Hoort te werken, maar is hier niet na te kijken|Should work, but cannot be checked here
 Kijk in de machine waarom dit niet meer werkt, of ga terug naar de snapshot als die er is|Look in the machine why this no longer works, or go back to the snapshot if there is one
+
+## Central overview
+alleen meekijken|view only
+meekijken, controleren en bijwerken|view, check and update
+gekoppeld aan het centraal overzicht op {}: {}|connected to the central overview at {}: {}
+ontkoppeld van het centraal overzicht|disconnected from the central overview
+het centraal overzicht mag nu: {}|the central overview may now: {}
+stopt na wat nu bezig is|stops after what is busy now
+gestart|started
+in de wachtrij|in the queue
+dit kan niet via het centraal overzicht|this is not possible from the central overview
+deze machines kunnen niet via het centraal overzicht|these machines cannot be used from the central overview
+deze machine is hier uitgesloten van bijwerken|this machine is excluded from updating here
+de gegevens van dit cluster zijn te groot voor het centraal overzicht|the data of this cluster is too large for the central overview
+het centraal overzicht geeft geen goed antwoord ({})|the central overview does not give a proper answer ({})
+het centraal overzicht antwoordt niet op tijd|the central overview does not answer in time
+het certificaat van het centraal overzicht wordt niet vertrouwd|the certificate of the central overview is not trusted
+het certificaat is een ander dan in de koppelcode, er is niets verstuurd|the certificate differs from the one in the pairing code, nothing was sent
+dit cluster is al gekoppeld, verbreek dat eerst|this cluster is already connected, disconnect that first
+dit cluster is niet gekoppeld|this cluster is not connected
+deze koppelcode klopt niet, kopieer hem nog een keer helemaal|this pairing code is not right, copy all of it once more
+deze koppelcode is al gebruikt of verlopen, maak een nieuwe|this pairing code was already used or has expired, create a new one
+daar is dit cluster losgekoppeld|this cluster was disconnected over there
+centraal overzicht: {}|central overview: {}
+weer contact|contact again
+er is hier niemand om dit aan te vragen, zet er --yes achter als het goed is|there is nobody here to ask, add --yes if it is right
+zo werkt dat niet, zie: nightshift help connect|it does not work like that, see: nightshift help connect
+koppelen gaat via de webinterface, zet die eerst aan: nightshift web on|connecting goes through the web interface, turn that on first: nightshift web on
+Adres:    {}|Address:  {}
+Mag:      {}|May:      {}
+Sinds:    {}|Since:    {}
+Contact:  {}|Contact:  {}
+Contact:  nog niet|Contact:  not yet
+Contact:  loopt via node {}|Contact:  runs from node {}
+Let op:   {}|Note:     {}
+Van de instellingen alleen: eerst op een kopie proberen, aan of uit.|Of the settings only: trying on a copy first, on or off.
+Hosts, instellingen, terugzetten en uitzetten kan daar nooit.|Hosts, settings, restoring and powering off are never possible there.
+Dit cluster hieraan koppelen?|Connect this cluster to it?
+Er is niets veranderd.|Nothing was changed.
+Daar is dat niet aangekomen. Haal dit cluster daar zelf ook weg.|That did not get through. Remove this cluster over there yourself too.
+Niet gekoppeld aan een centraal overzicht. Koppelen: nightshift connect CODE|Not connected to a central overview. To connect: nightshift connect CODE
+het centraal overzicht regelen kan alleen root@pam|only root@pam can manage the central overview
+het centraal overzicht mag hier alleen meekijken|the central overview may only view here
+akkoord gegeven|approved
+de patchronde is van een andere maand|the patch round is of another month
+de patchronde vraagt nu niet om akkoord|the patch round does not ask for approval now
+de uitslag van de testgroep is intussen anders, kijk eerst opnieuw|the result of the test group has changed since, look again first
+onbekend hoe dit afliep, kijk op het cluster zelf|unknown how this ended, look on the cluster itself
+geweigerd: {} opdrachten te veel in één keer|refused: {} tasks too many at once
+geweigerd: een opdracht zonder geldig nummer|refused: a task without a valid number
+geweigerd: opdracht {} is hier al geweest|refused: task {} was here before
+geweigerd: opdracht {}, {}|refused: task {}, {}
+deze opdracht is verlopen, of de klok van dit cluster loopt voor|this task has expired, or the clock of this cluster is ahead
+deze opdracht is te lang geldig, of de klok van dit cluster loopt achter|this task is valid for too long, or the clock of this cluster is behind
+een van de machines bestaat hier niet|one of the machines does not exist here
+deze run gaat ook over andere machines|this run is about other machines too
+het cluster is gepauzeerd, er wordt niets bijgewerkt|the cluster is paused, nothing is updated
+wat nu loopt is alleen op het cluster zelf te stoppen|what runs now can only be stopped on the cluster itself
+dit adres klopt niet, geef bijvoorbeeld 192.0.2.20 of 192.0.2.20:8443|this address is not right, use for example 192.0.2.20 or 192.0.2.20:8443
+dit is al het adres|this already is the address
+het oude adres blijft staan: {}|the old address stays: {}
+daar is dit cluster niet bekend|this cluster is not known there
+de koppeling is net ergens anders gewijzigd, probeer het opnieuw|the link was just changed somewhere else, try again
+nieuw adres van het centraal overzicht: {}|new address of the central overview: {}
+nog {} keer iets geweigerd, niet apart opgeschreven|refused something {} more times, not written down one by one
+geweigerd: een opdracht gaf een fout ({})|refused: a task gave an error ({})
+geweigerd: opdracht {} gaf een fout ({})|refused: task {} gave an error ({})
+deze node heeft het net overgenomen, probeer het over een kwartier nog een keer|this node has just taken over, try again in fifteen minutes
+er staan al {} opdrachten van het centraal overzicht in de wachtrij|there are already {} tasks of the central overview in the queue
+niet onthouden sinds wanneer updates wachten: {}|did not remember since when updates are waiting: {}
+geweigerd: gegevens van een run die niet bestaat of er al is|refused: details of a run that does not exist or was already sent
+geweigerd: gegevens van een run gaven een fout ({})|refused: details of a run gave an error ({})
 ## pausing the whole cluster
 Het cluster is gepauzeerd tot en met {}|The cluster is paused through {}
 Het cluster is gepauzeerd tot iemand hervat|The cluster is paused until someone resumes
@@ -1841,6 +1917,279 @@ Het cluster is gepauzeerd {}|The cluster is paused {}
 de updatedag van Microsoft|Microsoft's update day
 , en hosts met HA-machines starten zelf opnieuw op|, and hosts with HA machines restart themselves
 Reden|Reason
+## rehearsing on a copy
+backup voor een proef op een kopie: hoe oud|backup for a rehearsal on a copy: how old
+eigen bronnen daarvoor: apt.lan:3142|own sources for that: apt.lan:3142
+in de nachten ervoor eerst op een kopie proberen, zie rehearse.py|in the nights before, try on a copy first, see rehearse.py
+die nachten vanaf|those nights from
+en tot|and until
+[round]: rehearse_from en rehearse_until zijn gelijk|[round]: rehearse_from and rehearse_until are the same
+rehearse_sources: '{}' klopt niet, geef naam:poort in kleine letters|rehearse_sources: '{}' is not correct, give name:port in lower case
+Op een kopie geprobeerd|Tried on a copy
+Alles daarover|All about that
+wacht op jou|waits for you
+nog niet|not yet
+gaat zonder mee|goes along without
+niet te beoordelen|cannot be judged
+kan niet|not possible
+gaat zonder proef mee|goes along without a rehearsal
+wacht op jouw keuze|waits for your choice
+Wacht op jouw keuze, na een proef op een kopie|Waits for your choice, after a rehearsal on a copy
+wacht op jouw keuze: op een kopie ging het mis. {}|waits for your choice: it went wrong on a copy. {}
+op een kopie ging het mis. {}|it went wrong on a copy. {}
+wacht op jouw keuze: de proef op een kopie is niet te beoordelen. {}|waits for your choice: the rehearsal on a copy cannot be judged. {}
+de proef op een kopie is niet te beoordelen. {}|the rehearsal on a copy cannot be judged. {}
+wacht op jouw keuze: niet te zien of alles wat klaarstaat op een kopie is geprobeerd|waits for your choice: no way to tell whether everything that is ready was tried on a copy
+niet te zien of alles wat klaarstaat op een kopie is geprobeerd|no way to tell whether everything that is ready was tried on a copy
+wacht op jouw keuze: er staan updates klaar die niet op een kopie zijn geprobeerd. {}|waits for your choice: updates are ready that were not tried on a copy. {}
+er staan updates klaar die niet op een kopie zijn geprobeerd. {}|updates are ready that were not tried on a copy. {}
+niet op een kopie geprobeerd|not tried on a copy
+niet op een kopie geprobeerd: {}|not tried on a copy: {}
+niet op een kopie geprobeerd, dat heeft iemand zo gekozen|not tried on a copy, somebody chose that
+, dat heeft iemand zo gekozen|, somebody chose that
+nog niet op een kopie geprobeerd|not tried on a copy yet
+de laatste proef is te lang geleden|the last rehearsal is too long ago
+kan nog niet bij een databaseserver|not possible yet with a database server
+kan nog niet bij deze databaseserver|not possible yet with this database server
+kan nog niet bij een domeincontroller|not possible yet with a domain controller
+kan nog niet bij dit systeem|not possible yet with this system
+kan alleen bij machines van Proxmox|only possible with machines of Proxmox
+niet in de backup: {}|not in the backup: {}
+niet in de kopie: {}|not in the copy: {}
+de schijven staan op meer dan één opslag|the disks are on more than one storage
+een proef op een kopie gaat met precies één container of VM: geef het ID of de naam|a rehearsal on a copy takes exactly one container or VM: give the ID or the name
+er loopt al een proef op een kopie ({}) op node {}|a rehearsal on a copy ({}) is already active on node {}
+er loopt al een proef op een kopie van {}|a rehearsal on a copy of {} is already active
+er loopt een proef op een kopie van {}, wacht die af of stop hem eerst: nightshift rehearse --stop|a rehearsal on a copy of {} is active, wait for it or stop it first: nightshift rehearse --stop
+er loopt geen proef op een kopie|no rehearsal on a copy is active
+gebruik: nightshift rehearse, rehearse ID, rehearse ID --go of rehearse --stop|usage: nightshift rehearse, rehearse ID, rehearse ID --go or rehearse --stop
+geef het ID of de naam van één machine|give the ID or the name of one machine
+De proef stopt en ruimt eerst op.|The rehearsal stops, and cleans up first.
+Nu bezig met een kopie van {}|Busy now with a copy of {}
+Kopie {} op {} staat er nog: {}|Copy {} on {} is still there: {}
+kopie {} op {} staat er nog: {}|copy {} on {} is still there: {}
+Er is nog niets op een kopie geprobeerd. Zie: nightshift help rehearse|Nothing was tried on a copy yet. See: nightshift help rehearse
+{} mag zonder proef worden bijgewerkt.|{} may be updated without a rehearsal.
+{} wacht nergens op|{} is not waiting for anything
+Proef op een kopie van {}|Rehearsal on a copy of {}
+proef op een kopie: {}|rehearsal on a copy: {}
+proef op een kopie gestart: {}|rehearsal on a copy started: {}
+proef op een kopie gestopt|rehearsal on a copy stopped
+eerst op een kopie proberen|try on a copy first
+eerst op een kopie proberen stond al aan|trying on a copy first was on already
+eerst op een kopie proberen stond al uit|trying on a copy first was off already
+eerst op een kopie proberen uitgezet|trying on a copy first switched off
+eerst op een kopie proberen aangezet, vanaf patchronde {}|trying on a copy first switched on, from patch round {} on
+ontkoppeld van het centraal overzicht, eerst op een kopie proberen uitgezet|disconnected from the central overview, trying on a copy first switched off
+, let op: eerst op een kopie proberen staat nog aan bij de patchronde|, note: trying on a copy first is still on at the patch round
+ontkoppeld van het centraal overzicht, let op: eerst op een kopie proberen staat nog aan bij de patchronde|disconnected from the central overview, note: trying on a copy first is still on at the patch round
+daar losgekoppeld, eerst op een kopie proberen uitgezet|disconnected over there, trying on a copy first switched off
+daar losgekoppeld, let op: eerst op een kopie proberen staat nog aan bij de patchronde|disconnected over there, note: trying on a copy first is still on at the patch round
+vanzelf proberen voor elke ronde hoort bij Nightshift Business en zet je daar aan. Met de hand kan altijd: nightshift rehearse ID|trying by itself before every round is part of Nightshift Business and is switched on there. By hand is always possible: nightshift rehearse ID
+mag zonder proef worden bijgewerkt: {}|may be updated without a rehearsal: {}
+er staat nog een kopie waarop updates worden geprobeerd. Kijk met: nightshift rehearse|there still is a copy on which updates are tried. Look with: nightshift rehearse
+opgeruimd|cleaned up
+blijft staan: {}|stays: {}
+kijken of het kan|seeing whether it is possible
+gesloten netwerk maken|making the closed network
+kopie terugzetten|restoring the copy
+kopie starten|starting the copy
+1 pakket bijgewerkt en herstart, alles werkt nog|1 package updated and restarted, everything still works
+{} pakketten bijgewerkt en herstart, alles werkt nog|{} packages updated and restarted, everything still works
+er was niets bij te werken, na een herstart werkt alles nog|there was nothing to update, after a restart everything still works
+werkt niet meer na de update: {}|does not work any more after the update: {}
+werkt niet na de herstart: {}|does not work after the restart: {}
+nog niet aan de beurt bij het opstarten: {}|its turn to start has not come yet: {}
+werkt vooraf: {}|works beforehand: {}
+werkte na de eerste herstart niet, na de tweede wel: {}|did not work after the first restart, but did after the second: {}
+werkte in de kopie vooraf al niet: {}|did not work in the copy beforehand either: {}
+de update lukte pas de tweede keer: {}|the update only worked the second time: {}
+de update is niet uitgevoerd: {}|the update was not carried out: {}
+de update gaf geen antwoord|the update gave no answer
+de update wilde naar een plek die niet op de lijst staat: {}|the update wanted to go to a place that is not on the list: {}
+een bron gaf geen antwoord: {}|a source gave no answer: {}
+niet te zien wat er is bijgewerkt|no way to tell what was updated
+niet geprobeerd: {}|not tried: {}
+niet geprobeerd: je eigen opdracht voor of na een update|not tried: your own command before or after an update
+er worden hosts herstart|hosts are being restarted
+staat uit, dan is niet te zien waar zijn updates vandaan komen|powered off, so there is no way to tell where its updates come from
+geen bruikbare backup: {}|no usable backup: {}
+geen bruikbare backup van de laatste {}|no usable backup from the last {}
+niet na te gaan of de backup echt van deze machine is|no way to tell whether the backup really is of this machine
+de backup is niet te lezen: {}|the backup cannot be read: {}
+de backup is niet terug te zetten: {}|the backup cannot be restored: {}
+de machine heeft geen netwerkkaart|the machine has no network card
+niet te zien wat er op de machine draait|no way to tell what runs on the machine
+niet te zien waar de updates vandaan komen: {}|no way to tell where the updates come from: {}
+bron staat niet op de lijst: {}|source is not on the list: {}
+de machine heeft geen bronnen voor updates|the machine has no sources for updates
+op {} loopt nu een backup|a backup is running on {} now
+niet te zien hoe groot schijf {} is|no way to tell how big disk {} is
+te weinig vrije ruimte op opslag {}, nodig is {} GB|too little free space on storage {}, needed is {} GB
+niet te zien hoe vol opslag {} is|cannot see how full storage {} is
+opslag {} zou met de kopie voor {}% vol zijn, dat mag tot {}%|storage {} would be {}% full with the copy, up to {}% is allowed
+de machine krijgt zijn updates via de host, maar er is nog niets over zijn bronnen afgesproken. Kijk hem eerst een keer na|the machine gets its updates through the host, but nothing was agreed about its sources yet. Check it once first
+nieuwe bron sinds de vorige keer: {}. Klopt dat, zet updates via de host voor deze machine dan uit en weer aan|new source since the last time: {}. If that is right, turn updates through the host off and on again for this machine
+draait op de echte machine, maar niet in de kopie: {}|runs on the real machine, but not in the copy: {}
+niet geprobeerd, want het start niet vanzelf: {}|not tried, because it does not start by itself: {}
+na de update was niet alles goed: {}|not everything was fine after the update: {}
+dit nummer was eerst van een andere machine. Klopt dat, zet updates via de host voor deze machine dan uit en weer aan|this number belonged to another machine before. If that is right, turn updates through the host off and on again for this machine
+niet te zien of deze VM aan staat|cannot see whether this VM is on
+Proxmox is nog bezig de machines te starten|Proxmox is still starting the machines
+{} staat uit na een stroomstoring tijdens het bijwerken. Hij staat in HA, zet hem daar weer aan|{} is off after a power failure during the update. It is in HA, turn it on again there
+{} stond uit na een stroomstoring tijdens het bijwerken en gaat niet aan: {}|{} was off after a power failure during the update and does not start: {}
+{} stond uit na een stroomstoring tijdens het bijwerken en is weer aangezet|{} was off after a power failure during the update and has been turned on again
+Een VM bleef uit na een stroomstoring|A VM stayed off after a power failure
+te weinig vrij geheugen op {}, nodig is {} MB|too little free memory on {}, needed is {} MB
+geen vrij nummer voor een kopie|no free number for a copy
+node {} geeft geen antwoord|node {} gives no answer
+de aantekening over de kopie is niet bewaard|the note about the copy was not saved
+de instellingen van de kopie zijn niet bewaard|the settings of the copy were not saved
+niet alle schijven van de kopie zijn van de kopie zelf, daarom niet gestart|not all disks of the copy are its own, therefore not started
+te langzaam: de kopie was niet op tijd teruggezet|too slow: the copy was not restored in time
+te langzaam: de proef duurde te lang|too slow: the rehearsal took too long
+de kopie start niet: {}|the copy does not start: {}
+de kopie geeft geen antwoord: {}|the copy gives no answer: {}
+de kopie was na {} minuten nog aan het opstarten|the copy was still starting after {} minutes
+de kopie heeft geen netwerkkaart meer|the copy has no network card any more
+de kopie kan de doorgang niet bereiken|the copy cannot reach the gateway
+de kopie is niet op het gesloten netwerk te zetten: {}|the copy cannot be put on the closed network: {}
+de kopie zegt niet wat er werkt|the copy does not say what works
+de kopie zegt niet wat er na de herstart werkt|the copy does not say what works after the restart
+de kopie kwam na de herstart niet terug|the copy did not come back after the restart
+in de kopie draait niets om te vergelijken|nothing runs in the copy that can be compared
+dit nummer was al van een echte machine|this number already belonged to a real machine
+er zijn meer machines met dit nummer|there is more than one machine with this number
+er staat nu een andere machine met dit nummer|there is another machine with this number now
+er hangt iets aan dat niet van de kopie is: {}|something is attached that is not part of the copy: {}
+het merkteken van de kopie ontbreekt|the mark of the copy is missing
+Proxmox is er nog mee bezig|Proxmox is still busy with it
+niet te zien welke machines er zijn: {}|no way to tell which machines there are: {}
+opslag {} is nu niet te lezen: {}|storage {} cannot be read now: {}
+schijf {} is niet weg te halen: {}|disk {} cannot be taken away: {}
+weghalen mislukt: {}|taking away failed: {}
+het gesloten netwerk staat er nog: {}|the closed network is still there: {}
+opruimen is niet voor te bereiden op {}: {}|cleaning up cannot be prepared on {}: {}
+Nightshift past niet op {}: {}|Nightshift does not fit on {}: {}
+de node geeft geen antwoord|the node gives no answer
+{} staat op {}|{} is set to {}
+de host heeft een adres op het netwerk|the host has an address on the network
+op het netwerk zit iets anders: {}|something else is on the network: {}
+een netwerkkaart hangt aan een ander netwerk|a network card is attached to another network
+de doorgang heeft een andere weg naar buiten: {}|the gateway has another way out: {}
+de doorgang draait niet|the gateway is not running
+de regels van de firewall zijn weg of anders|the rules of the firewall are gone or different
+onleesbaar adres van een bron: {}|unreadable address of a source: {}
+op {} ontbreekt nft, zonder dat is er geen gesloten netwerk|nft is missing on {}, without it there is no closed network
+op {} staat al een gesloten netwerk|there already is a closed network on {}
+niet te zien wat de doorgang heeft doorgelaten|no way to tell what the gateway passed on
+het netwerk is niet zeker gesloten: {}|the network is not certainly closed: {}
+het netwerk was niet zeker meer gesloten: {}|the network was not certainly closed any more: {}
+het gesloten netwerk op {} lukt niet: {}|the closed network on {} does not work: {}
+te langzaam: bij het downloaden kwam er {} minuten niets binnen|too slow: while downloading, nothing came in for {} minutes
+Windows neemt de doorgang niet aan: {}|Windows does not take the gateway: {}
+er kwam niets binnen, dus dit zegt niets over de update|nothing came in, so this says nothing about the update
+misschien van een ander: schijf {}|maybe of somebody else: disk {}
+niet te zien wanneer de backup van alle machines begint|cannot see when the backup of all machines begins
+om {} begint de backup van alle machines, daarna is er te weinig tijd over|at {} the backup of all machines begins, and after that there is too little time left
+wachten: om {} begint de backup van alle machines|waiting: at {} the backup of all machines begins
+wachten: op {} loopt nu een backup|waiting: a backup is running on {} now
+tijdens de proef liep er een backup. Staat er nu een van nummer {}, dan blijft die staan|a backup ran during the rehearsal. If there is one of number {} now, it stays
+tijdens de proef liep er een backup: {}|a backup ran during the rehearsal: {}
+het nummer is niet vast te leggen op opslag {}: {}|the number cannot be taken on storage {}: {}
+Proxmox op {} is te oud voor een kopie van een VM, nodig is 7.2|Proxmox on {} is too old for a copy of a VM, 7.2 is needed
+de kopie hangt niet aan het gesloten netwerk|the copy is not on the closed network
+weg naar buiten openen|opening a way out
+er staat voor deze machine nog een weg naar buiten open|a way out is still open for this machine
+de vorige keer is nog niet opgeruimd: {}|the previous time has not been cleaned up yet: {}
+er staan al te veel wegen naar buiten open|too many ways out are open already
+dat kan niet bij {}, zet gateway uit voor deze machine|that is not possible with {}, turn gateway off for this machine
+een bron geeft alleen een lijst met servers ({}), zet er in de machine een vast adres in (baseurl)|a source only gives a list of servers ({}), put a fixed address in it inside the machine (baseurl)
+deze bron is niet openbaar: {}. Mag hij toch, zet hem dan als naam:poort in de instelling gateway_sources|this source is not public: {}. If it is allowed anyway, put it as name:port in the setting gateway_sources
+deze machine heeft geen bronnen op internet|this machine has no sources on the internet
+er loopt een backup op {}, die zou de tijdelijke netwerkkaart meenemen|a backup is active on {}, it would take the temporary network card along
+binnen tien minuten begint een backup, die zou de tijdelijke netwerkkaart meenemen|a backup starts within ten minutes, it would take the temporary network card along
+de VM veranderde net in Proxmox|the VM just changed in Proxmox
+de tijdelijke netwerkkaart kan er niet in: {}|the temporary network card cannot be added: {}
+door de tijdelijke netwerkkaart veranderde het netwerk van de VM|the temporary network card changed the network of the VM
+Proxmox onthoudt niet dat de tijdelijke netwerkkaart weg moet: {}|Proxmox does not remember that the temporary network card has to go: {}
+het netwerk was niet zeker meer gesloten, daarom dichtgezet: {}|the network was no longer certainly closed, so it was shut: {}
+de weg naar buiten is dicht, maar nog niet alles is weg: {}. Dat wordt vanzelf opnieuw geprobeerd|the way out is closed, but not everything is gone yet: {}. That is tried again by itself
+opruimen lukte nu niet: {}. Dat wordt vanzelf opnieuw geprobeerd|cleaning up did not work now: {}. That is tried again by itself
+in snapshot {} van zojuist zit de tijdelijke netwerkkaart {}, haal die weg als je daarnaar teruggaat|snapshot {} from just now holds the temporary network card {}, remove it when you go back to that
+tijdens het bijwerken begon een backup, daar kan de tijdelijke netwerkkaart {} in zitten|a backup started during the update, it can hold the temporary network card {}
+via de host niet doorgelaten: {}|not let through by the host: {}
+via de host doorgelaten: {}|let through by the host: {}
+via de host geweigerd: {}|refused by the host: {}
+via de host geen antwoord van: {}|through the host no answer from: {}
+via de host, alleen naar: {}|through the host, only to: {}
+via de host: {}|through the host: {}
+via de host|through the host
+gaat niet via de host: {}|does not go through the host: {}
+niet via de host|not through the host
+niet doorgelaten|not let through
+via de host: kijk even na|through the host: have a look
+snapshot met tijdelijke kaart|snapshot with temporary card
+In een snapshot zit een tijdelijke netwerkkaart|A snapshot holds a temporary network card
+Bijwerken via de host|Updating through the host
+Bijwerken via de host kan nu niet|Updating through the host is not possible now
+Niet doorgelaten bij het bijwerken via de host|Not let through while updating through the host
+Gaat niet mee bij bijwerken via de host|Not included when updating through the host
+in Proxmox is intussen iets anders veranderd aan deze VM: {}|something else about this VM changed in Proxmox in the meantime: {}
+in deze VM ontbreekt het programma ip|the program ip is missing in this VM
+dit systeem onthoudt elke netwerkkaart die het ziet|this system remembers every network card it sees
+cloud-init stelt in deze VM elke nieuwe netwerkkaart in, haal daar hotplug weg bij updates, network, when|cloud-init sets up every new network card in this VM, remove hotplug there from updates, network, when
+deze VM gebruikt de adressen van de doorgang zelf al|this VM already uses the addresses of the gateway itself
+de VM ziet de tijdelijke netwerkkaart niet|the VM does not see the temporary network card
+de naam van de tijdelijke netwerkkaart staat al in de netwerkinstellingen van de VM|the name of the temporary network card is already in the network settings of the VM
+de tijdelijke netwerkkaart is in de VM niet in te stellen|the temporary network card cannot be set up in the VM
+iets in de VM ging de tijdelijke netwerkkaart zelf instellen|something in the VM started to set up the temporary network card itself
+bij deze VM staat hotplug voor het netwerk uit in Proxmox, en ervoor herstarten doet Nightshift niet|hotplug for the network is off in Proxmox for this VM, and Nightshift does not restart it for that
+bij deze VM staat hotplug voor cloud-init aan in Proxmox, dan ziet de VM een andere cloud-init|hotplug for cloud-init is on in Proxmox for this VM, then the VM sees another cloud-init
+er zit nog een tijdelijke netwerkkaart in ({}), waarschijnlijk uit een backup of een kloon. Haal die in Proxmox weg|there is still a temporary network card in it ({}), probably from a backup or a clone. Remove it in Proxmox
+er wacht in Proxmox nog een wijziging van het netwerk van deze VM|a change of the network of this VM is still waiting in Proxmox
+er is geen plaats voor nog een netwerkkaart|there is no room for another network card
+Proxmox is nog bezig met deze VM|Proxmox is still busy with this VM
+de VM laat de tijdelijke netwerkkaart niet los|the VM does not let go of the temporary network card
+de VM geeft geen antwoord: {}|the VM does not answer: {}
+in de VM staat nog een instelling van de tijdelijke netwerkkaart|a setting for the temporary network card is still in the VM
+niet te zien welke gesloten netwerken er zijn op {}: {}|cannot see which closed networks there are on {}: {}
+niet te zien waar deze container draait: {}|cannot see where this container runs: {}
+{} is er niet|{} is not there
+de doorgang start niet in deze container. Heeft hij een eigen netwerk, en laat zijn firewall verkeer naar zichzelf toe?|the gateway does not start in this container. Does it have a network of its own, and does its firewall allow traffic to itself?
+opruimen op {}: {}|cleaning up on {}: {}
+{}: de weg naar buiten was open gebleven, nu dicht|{}: the way out had stayed open, closed now
+{}: de weg naar buiten was open gebleven, dicht, maar nog niet alles is weg: {}|{}: the way out had stayed open, closed, but not everything is gone yet: {}
+er staat nog een weg naar buiten open voor een machine. Die gaat vanzelf dicht, probeer het over een paar minuten|a way out is still open for a machine. It closes by itself, try again in a few minutes
+{}gateway kan alleen per machine van Proxmox, onder [machines.NUMMER]|{}gateway is only possible per machine of Proxmox, under [machines.NUMBER]
+gateway_sources: '{}' klopt niet, geef naam:poort in kleine letters|gateway_sources: '{}' is not correct, give name:port in lower case
+updates via de host, per machine|updates through the host, per machine
+Geen enkele machine krijgt zijn updates via de host. Aanzetten: nightshift gateway ID on|No machine gets its updates through the host. To turn it on: nightshift gateway ID on
+nu open, |open now, 
+geef één machine, op nummer of naam|give one machine, by number or name
+dat kan alleen bij een Linux-machine van Proxmox|that is only possible with a Linux machine of Proxmox
+{} krijgt zijn updates via de host.|{} gets its updates through the host.
+{} krijgt zijn updates zelf van internet.|{} gets its updates from the internet by itself.
+Alleen de pakketten van het systeem. Docker, Snap, Flatpak en apps gaan zo niet mee.|Only the packages of the system. Docker, Snap, Flatpak and apps do not go along this way.
+{}: updates via de host aan|{}: updates through the host on
+{}: updates via de host uit|{}: updates through the host off
+de VM kan de doorgang niet bereiken, misschien houdt zijn eigen firewall dat tegen|the VM cannot reach the gateway, maybe its own firewall stops that
+onbekend in de instellingen en overgeslagen: {}. Werk Nightshift op deze node bij, of haal het weg uit {}|unknown in the settings and skipped: {}. Update Nightshift on this node, or remove it from {}
+node {} heeft nog Nightshift {} en kent dit niet, werk Nightshift daar eerst bij|node {} still has Nightshift {} and does not know this, update Nightshift there first
+node {} geeft geen antwoord, dus niet te zien of Nightshift daar nieuw genoeg is voor deze instelling|node {} does not answer, so nobody can tell whether Nightshift there is new enough for this setting
+iemand anders past net de instellingen aan, probeer het zo nog eens|somebody else is changing the settings right now, try again in a moment
+het cluster heeft geen quorum, instellingen zijn nu niet te bewaren|the cluster has no quorum, settings cannot be saved now
+deze instelling is ondertussen ergens anders veranderd, kijk nog eens en bewaar opnieuw|this setting was changed somewhere else in the meantime, look again and save again
+# Let op: {}|# Note: {}
+onbekende instelling voor deze machine: {}|unknown setting for this machine: {}
+{}: onbekende instelling '{}', bedoel je {}?|{}: unknown setting '{}', do you mean {}?
+onbekende instelling '{}'|unknown setting '{}'
+van het cluster blijven staan, want Nightshift staat ook op {}|of the cluster stay, because Nightshift is on {} too
+van het cluster blijven staan, want niet te zien of Nightshift ook staat op {}|of the cluster stay, because nobody can tell whether Nightshift is also on {}
+overzicht|overview
+weet dat dit cluster weg is|knows that this cluster is gone
+gaf geen antwoord, haal dit cluster daar zelf ook weg|did not answer, remove this cluster there yourself too
+er wordt nog een machine op een kopie geprobeerd, wacht dat af|a machine is still being tried on a copy, wait for that
 kan niet alle updates zien|cannot see all updates
 kunnen niet alle updates zien|cannot see all updates
 Wat helpt: minstens drie monitors die allemaal draaien|What helps: at least three monitors that are all running
@@ -1858,4 +2207,46 @@ niet te zien hoe vol thin pool {} is|no way to tell how full thin pool {} is
 gaat misschien nog aan, een volgende run zet hem dan weer uit|may still come on, a next run then turns it off again
 de snapshot is na lang wachten nog niet klaar, daarom niet bijgewerkt|the snapshot is still not ready after a long wait, so not updated
 niet te zien of de snapshot klaar is, daarom niet bijgewerkt|no way to tell whether the snapshot is ready, so not updated
-deze instelling is ondertussen ergens anders veranderd, kijk nog eens en bewaar opnieuw|this setting was changed somewhere else in the meantime, look again and save again
+via het centraal overzicht: {}|through the central overview: {}
+via het centraal overzicht, {}|through the central overview, {}
+het centraal overzicht|the central overview
+de host|the host
+de weg via het centraal overzicht hield op: {}|the way through the central overview ended: {}
+via het centraal overzicht, nummer {}|through the central overview, number {}
+via het centraal overzicht, nummer {}: {}|through the central overview, number {}: {}
+geen antwoord meer van daar|no answer from there any more
+niets opgehaald|nothing was fetched
+daar moet iemand eerst akkoord gaan met: {}|somebody over there has to agree first to: {}
+Nightshift Business is daar te oud voor|Nightshift Business is too old for that
+een van de bronnen kan daar nooit|one of the sources is never possible there
+geen goed antwoord ({})|not a proper answer ({})
+daar staat dat niet aan voor dit cluster|it is not switched on there for this cluster
+de hoeveelheid van vandaag is daar op|the amount of today is used up there
+daar lopen te veel updates tegelijk|too many updates are going on there at once
+de weg naar buiten daar geeft geen antwoord|the way out over there does not answer
+daar is het te druk|it is too busy there
+te veel verbindingen tegelijk|too many connections at once
+daar is deze update afgebroken|this update was cut off there
+een bron wijst daar niet naar een openbaar adres|a source does not lead to a public address there
+een bron geeft daar geen antwoord|a source does not answer there
+een bron staat daar niet op de lijst|a source is not on the list there
+geen verbinding met het centraal overzicht|no connection with the central overview
+hier uitgezet|turned off here
+de doorgang start niet op {}|the gateway does not start on {}
+de doorgang op {} is niet helemaal weg: {}|the gateway on {} is not completely gone: {}
+een kopie van Windows kan zijn updates niet via het centraal overzicht halen|a copy of Windows cannot get its updates through the central overview
+dat gaat niet: deze koppeling loopt via een proxy met een openbaar certificaat. Koppel rechtstreeks aan Nightshift Business|that is not possible: this connection goes through a proxy with a public certificate. Connect directly to Nightshift Business
+updates ophalen via het centraal overzicht: aan|fetching updates through the central overview: on
+updates ophalen via het centraal overzicht: uit|fetching updates through the central overview: off
+Zet het daar ook aan voor dit cluster. Elke bron gaat pas open als daar iemand akkoord gaf.|Switch it on there too for this cluster. A source only opens after somebody agreed to it there.
+Updates:  {}|Updates:  {}
+worden daar opgehaald|are fetched there
+daar nog niet aangezet voor dit cluster|not switched on there yet for this cluster
+nog niet bekend of dat daar kan|not known yet whether that is possible there
+worden daar niet opgehaald|are not fetched there
+Updates daar ophalen staat uit. Dat zet je apart aan: nightshift connect --through on|Fetching updates there is off. You switch that on separately: nightshift connect --through on
+updates|updates
+worden niet meer via het centraal overzicht opgehaald|are no longer fetched through the central overview
+ontkoppeld van het centraal overzicht, updates worden daar niet meer opgehaald|disconnected from the central overview, updates are no longer fetched there
+ontkoppeld van het centraal overzicht, updates worden daar niet meer opgehaald, eerst op een kopie proberen uitgezet|disconnected from the central overview, updates are no longer fetched there, trying on a copy first switched off
+ontkoppeld van het centraal overzicht, updates worden daar niet meer opgehaald, let op: eerst op een kopie proberen staat nog aan bij de patchronde|disconnected from the central overview, updates are no longer fetched there, note: trying on a copy first is still on at the patch round

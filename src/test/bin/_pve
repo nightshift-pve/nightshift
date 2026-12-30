@@ -26,6 +26,7 @@ def inroot(root,cmd,**k):
     if "systemctl reboot" in cmd[-1]: n=int(open(B).read() or 0) if os.path.exists(B) else 0; open(B,"w").write(str(n+1)); s=json.load(open(root+"/state.json")); s["reboots"]=s.get("reboots",0)+1; s.update(s.get("naboot",{})); os.path.exists(root+"/var/run/reboot-required") and os.remove(root+"/var/run/reboot-required"); s.get("blijftuit") and open(F+"/status/"+root.rsplit("/",1)[1],"w").write("stopped"); json.dump(s,open(root+"/state.json","w")); cmd=["/bin/bash","-c","exit 0"]
     return subprocess.run(cmd,env=genv(root),**k)
 HB=f"{F}/hosts/{node}/bootid"; hb=lambda: int(open(HB).read()) if os.path.exists(HB) else 1
+if me=="sh" and "^VERSION = " in a[1]: v=C.get("night",{}).get(node); print(f'VERSION = "{v}"' if v else "none"); sys.exit()      # which Nightshift another node has: {"night": {"pve2": "5.41.0"}}
 if me=="sh" and "MemAvailable" in a[-1]: print(f"MemAvailable:   {C.get('vrij',16)*1024*1024} kB\ncpus={C.get('kernen',8)}"); sys.exit()
 if me=="sh" and "boot_id" in a[-1]: print(hb()); sys.exit()
 if me=="sh" and "/sys/class/net" in a[-1]: print("\n".join(["lo",*C.get("nets",{}).get(node,["vmbr0"])])+"\n\nmodel name\t: "+C.get("cpus",{}).get(node,"EPYC")); sys.exit()
@@ -147,6 +148,7 @@ elif me in("pct","qm"):
             if a[3]=="get-osinfo": print(json.dumps({"id":C.get("osid",{}).get(id,"debian"),"pretty-name":"Home Assistant OS 16.3" if C.get("osid",{}).get(id)=="haos" else "X OS"}))
             sys.exit(0)
         if id in map(str,C.get("noexec",[])): die("Agent error: Command guest-exec has been disabled: the command is not allowed")
+        if id in map(str,C.get("selinux",[])) and "pve-update" in " ".join(a): print(json.dumps({"exited":1,"exitcode":1,"err-data":"mkdir: cannot create directory '/var/lib/pve-update': Permission denied\n"})); sys.exit(0)
         if a[1]=="exec-status":
             q=f"{root}/pid-{a[3]}"; x=json.load(open(q)); x["n"]-=1; json.dump(x,open(q,"w")); print(json.dumps(x["r"] if x["n"]<0 else {"exited":0})); sys.exit(0)
         if "--synchronous" in a:

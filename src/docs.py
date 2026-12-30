@@ -12,7 +12,7 @@ E = html.escape
 PAGE = [("Start", ["INSTALL", "WEB INTERFACE", "TARGET", "COMMANDS", "EXAMPLES"]),
         ("Updating", ["OPTIONS", "PROXMOX TAGS", "RESTART", "RESTARTING HOSTS", "PATCH ROUND", "REMOVE", "NEW MAJOR VERSION"]),
         ("Systems", ["SYSTEMS", "WINDOWS", "DOCKER", "APPS", "GUEST AGENT", "MACHINES OUTSIDE PROXMOX"]),
-        ("Setting up", ["SETTINGS", "MAIL AND NOTIFICATIONS", "CHECKMK", "API"]),
+        ("Setting up", ["SETTINGS", "MAIL AND NOTIFICATIONS", "CHECKMK", "API", "CENTRAL OVERVIEW"]),
         ("More", ["OPTIONS OF OTHER COMMANDS", "DURING A RUN"])]
 NAMES = {"INSTALL": "Installing", "TARGET": "Choosing machines", "RESTART": "Restarting machines", "OPTIONS": "Options for a run", "OPTIONS OF OTHER COMMANDS": "Options of other commands",
          "API": "API", "CHECKMK": "Checkmk", "PROXMOX TAGS": "Proxmox tags", "MACHINES OUTSIDE PROXMOX": "Machines outside Proxmox", "GUEST AGENT": "Guest agent"}

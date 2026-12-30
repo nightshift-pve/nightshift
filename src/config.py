@@ -118,9 +118,11 @@ def read_config(instead):
             data = one_test_days(toml(raw.decode()))
         except ValueError as e:
             raise Usage(f"{path}: {e}")
+        if path == config_files()[0]:       # a newer Nightshift on another node may have written something in it, that is no reason to stop
+            data = too_new(data)[0]
         for k, v in data.items():
             if k not in DEFAULTS:
-                raise Usage(f"{path}: onbekende instelling '{k}'")
+                raise Usage(f"{path}: onbekende instelling '{k}'" + (f", bedoel je {near}?" if (near := like(k, DEFAULTS)) else ""))
             if type(v) is not type(DEFAULTS[k]):
                 raise Usage(f"{path}: '{k}' heeft het verkeerde type")
             if k in ("machines", "ssh", "external"):        # per machine: the node adds to the cluster
@@ -148,7 +150,7 @@ def outside(text):
 
 
 def check_config(cfg):
-    for k in ("backup_max_age", "snapshot_keep", "log_keep", "timeout", "stall", "lock_wait", "wait_users_max"):
+    for k in ("backup_max_age", "snapshot_keep", "log_keep", "timeout", "stall", "lock_wait", "wait_users_max", "rehearse_age"):
         duration(cfg[k], k)
     for k, least, text in (("stall", 60, "1m"), ("timeout", 300, "5m")):
         if POLL >= 1 and duration(cfg[k]) < least:
@@ -184,8 +186,14 @@ def check_config(cfg):
                 raise Usage(f"{where}{k} is te lang of bevat een vreemd teken")
         if c.get("must_work") and not where:
             raise Usage("must_work kan alleen per machine, onder [machines.NUMMER]")
+        if c.get("gateway") and not where[10:-3].isdigit():
+            raise Usage(f"{where}gateway kan alleen per machine van Proxmox, onder [machines.NUMMER]")
         work_check(c.get("must_work", []), where)
     round_check(cfg["round"])
+    if wrong := [str(x) for x in cfg["rehearse_sources"] if not isinstance(x, str) or ":" not in x or not GATE_NAME.fullmatch(x)]:
+        raise Usage(f"rehearse_sources: '{wrong[0]}' klopt niet, geef naam:poort in kleine letters")
+    if wrong := [str(x) for x in cfg["gateway_sources"] if not isinstance(x, str) or ":" not in x or not GATE_NAME.fullmatch(x)]:
+        raise Usage(f"gateway_sources: '{wrong[0]}' klopt niet, geef naam:poort in kleine letters")
     if not 0 <= cfg["test_days"] <= 60:
         raise Usage("test_days moet tussen 0 en 60 liggen")
     if not 0 <= cfg["retries"] <= 10:

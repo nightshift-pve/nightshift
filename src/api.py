@@ -12,7 +12,7 @@ API_MOST = 50                           # this many keys
 # What the executing part accepts from a key. The second group is about the whole cluster and does not fit a key for a few machines
 API_OPS = {"start", "stop", "queue", "power", "rollback", "release", "tag"}
 API_WHOLE = {"plan", "plandel", "roundact", "configset", "hostgo", "hoststop", "hostplan", "pause"}
-API_NEVER = {"proxmox_roles", "mail", "notify", "ssh", "external", "before", "after", "must_work", "machines"}     # who may come in, where messages go, commands of your own and what the host asks
+API_NEVER = {"proxmox_roles", "mail", "notify", "ssh", "external", "before", "after", "must_work", "machines", "gateway_sources", "rehearse_sources"}     # who may come in, where messages go, commands of your own and what the host asks or lets through
 
 
 def api_conf():
@@ -49,12 +49,14 @@ def role_of(user):
     if is_api(user):
         k = api_key(user)
         return k["role"] if k else 0
+    if is_link(user):
+        return link_role()
     return access_list().get(user, 0)
 
 
 def by_itself(by):
     """Not started by a person: then the rest period and 'wait until I release it' apply."""
-    return by in ("planning", ROUND_BY) or is_api(by)
+    return by in ("planning", ROUND_BY) or is_api(by) or is_link(by)
 
 
 def api_scope(k, inv):
@@ -121,7 +123,7 @@ def api_machine(m):
     return {"id": m["key"], "name": m["name"], "node": m["node"], "type": API_TYPE[m["kind"]], "os": "proxmox" if m["os"] == "host" else m["os"] if m["os"] != "onbekend" else "unknown",
             "system": m["sys"], "state": "off" if off else "no_agent" if m["t"].startswith("guest agent") else API_STATE.get(m["s"], "unknown"), "updates": m["u"],
             "security_updates": m["sec"], "attacked_updates": m["hot"], "docker_updates": len(d.get("new") or []) + len(d.get("solo") or []) if d.get("n") else None, "restart_needed": m["reboot"],
-            "held": bool(m.get("held")), "text": T(m["t"]), "reason": T(m["why"]), "checked": stamp(m["at"]), "backup": stamp(m["backup"]), "snapshot": stamp(m["snap"]), "tags": m["tags"]}
+            "held": bool(m.get("held")), "gateway": bool(m.get("gw")), "text": T(m["t"]), "reason": T(m["why"]), "checked": stamp(m["at"]), "backup": stamp(m["backup"]), "snapshot": stamp(m["snap"]), "tags": m["tags"]}
 
 
 def api_run(st, mine=None, rows=False):

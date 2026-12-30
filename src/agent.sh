@@ -15,7 +15,7 @@ unset LANGUAGE
 
 D=$R/var/lib/pve-update
 W=$D/work
-ALPINE="" PM=""
+ALPINE="" PM="" VIA="" FIXED=""
 APTO="-y -q -o DPkg::Lock::Timeout=300 -o Acquire::Retries=3 -o Dpkg::Use-Pty=0 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
 LISTO=""
 LOCKWAIT=${PVU_LOCKWAIT:-10}
@@ -138,7 +138,8 @@ own_cmd() { # code in base64
     return 1
   fi
   [ -s "$W/eigen.sh" ] || return 0
-  if have timeout; then limit 900 sh "$W/eigen.sh"; else sh "$W/eigen.sh"; fi
+  ([ -z "$VIA" ] || no_proxy_       # that way out is for the updates alone
+  if have timeout; then limit 900 sh "$W/eigen.sh"; else sh "$W/eigen.sh"; fi)
 }
 before_cmd() { # once, just before the first real change
   [ -z "$BEGUN" ] && [ -n "$PRE$POST" ] || return 0
@@ -868,6 +869,136 @@ repair() {
 }
 
 # ---------- package lists ----------
+by_proxy() { # address: everything goes through there, whatever the machine itself has set. For this one task, and nothing of it is kept. See rehearse.py and doors.py
+  VIA=$1
+  http_proxy=$1 https_proxy=$1 HTTP_PROXY=$1 HTTPS_PROXY=$1
+  export http_proxy https_proxy HTTP_PROXY HTTPS_PROXY
+  unset no_proxy NO_PROXY all_proxy ALL_PROXY
+  APTO="$APTO -o Acquire::http::Proxy=$1 -o Acquire::https::Proxy=$1 -o Acquire::http::Proxy-Auto-Detect=/bin/true -o Acquire::https::Proxy-Auto-Detect=/bin/true"
+  rp_kind
+  FIXED=""
+  [ "$PM" = dnf ] && (umask 077; rm -rf "$W/repos"; mkdir -p "$W/repos" && for f in "$R"/etc/yum.repos.d/*.repo; do if [ -f "$f" ]; then fixed_places "$f" >"$W/repos/${f##*/}" || exit 1; fi; done) && FIXED=$W/repos
+  :
+}
+fixed_places() { # a file with sources of dnf. In place of a list of mirrors, which can name any place, the address that its makers put in a remark next to it: Rocky and AlmaLinux do
+  awk 'function out(  i) {
+      for (i=1;i<=n;i++) if (!(list[i] && (own || place!=""))) print l[i]
+      if (lists && !own && place!="") print "baseurl=" place
+      n=own=lists=0; place=""
+    }
+    /^[ \t]*\[/ {out()}
+    {l[++n]=$0; list[n]=0}
+    /^[ \t]*(mirrorlist|metalink)[ \t]*=[ \t]*[^ \t]/ {list[n]=lists=1}
+    /^[ \t]*baseurl[ \t]*=/ {own=1}
+    /^[ \t]*#[ \t]*baseurl[ \t]*=[ \t]*https?:\/\/[A-Za-z0-9.-]+\// && !/:\/\/[^\/]*[.]example\// {place=$0; sub(/^[^=]*=[ \t]*/,"",place); sub(/[ \t\r]+$/,"",place)}
+    END {out()}' "$1"
+}
+no_proxy_() { unset http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY; }
+all_sources() { # the same question for every kind of system. 'mirrors:' in front: only a list that names other places
+  rp_kind
+  if is_alpine; then cat "$R/etc/apk/repositories" "$R"/etc/apk/repositories.d/*.list 2>/dev/null | sed -nE 's/^[[:space:]]*(@[^[:space:]]+[[:space:]]+)?([a-z]+:[^[:space:]]*).*/\2/p'
+  elif [ "$PM" = pacman ]; then pacman-conf --repo-list 2>/dev/null | while IFS= read -r x; do pacman-conf --repo="$x" Server 2>/dev/null; done
+  elif [ "$PM" = dnf ]; then
+    for f in "$R"/etc/yum.repos.d/*.repo; do if [ -f "$f" ]; then fixed_places "$f"; echo; echo '[]'; fi; done | awk '
+      function done_() { if (on) { if (list!="") print "mirrors:" list; else { n=split(base,a,/[ \t,]+/); for (i=1;i<=n;i++) if (a[i]!="") print a[i] } } on=1; list=base=key="" }
+      BEGIN {on=0}
+      /^[ \t]*[#;]/ {next}
+      /^\[/ {done_(); if ($0=="[]") on=0; next}
+      /^[ \t]+[^ \t]/ {if (key=="baseurl") base=base " " $0; next}
+      {i=index($0,"="); if (!i) next; key=tolower(substr($0,1,i-1)); gsub(/[ \t]/,"",key); v=substr($0,i+1); gsub(/^[ \t]+|[ \t\r]+$/,"",v)
+       if (key=="baseurl") base=v; else if (key ~ /^(mirrorlist|metalink)$/ && v!="") list=v; else if (key=="enabled") on=(tolower(v) ~ /^(1|yes|true|on)$/)}'
+  elif have apt-get; then sources; fi | sort -u
+}
+# A network card that is only in this VM for one update, see doors.py. Nothing in here outlives a restart, and nobody else may set that card up
+door_card() { # mac: its name
+  for i in "$R"/sys/class/net/*; do
+    [ -e "$i/address" ] && [ ! -e "$i/master" ] && [ "$(tr 'A-F' 'a-f' <"$i/address")" = "$1" ] && { echo "${i##*/}"; return 0; }
+  done
+  return 1
+}
+door_state() { # mac: the ways out and the name servers, without that card
+  n=$(door_card "$1") || n=-
+  { ip -4 route show default; ip -6 route show default; } 2>/dev/null | grep -vE "dev $n( |\$)" | sed -E 's/ (expires|metric|pref|proto|hoplimit) [^ ]+//g; s/ +$//' | sort -u
+  cat "$R/etc/resolv.conf" 2>/dev/null
+}
+door_hook() { # cloud-init sets up new cards here. It hears of one in only one way: by this rule of udev, which it writes itself when its configuration asks for that
+  for f in "$R"/etc/udev/rules.d/*cloud-init*hotplug.rules "$R"/run/udev/rules.d/*cloud-init*hotplug.rules "$R"/usr/lib/udev/rules.d/*cloud-init*hotplug.rules "$R"/lib/udev/rules.d/*cloud-init*hotplug.rules; do
+    [ -e "$f" ] && return 0
+  done
+  return 1
+}
+door_main() { # before|in|out mac place gate port
+  what=$1 mac=$(echo "$2" | tr 'A-F' 'a-f') place=$3 gate=$4 port=$5 net=${3%.*}
+  rules=$R/run/udev/rules.d; rule=$rules/00-nightshift-door.rules units=$R/run/systemd/network; unit=$units/00-nightshift-door.network
+  case $what in
+    before)
+      have ip || { echo no=ip; return; }
+      for d in etc run lib usr/lib; do
+        [ -e "$R/$d/udev/rules.d/75-persistent-net-generator.rules" ] && { echo no=keeps; return; }
+      done
+      ip -4 -o addr show 2>/dev/null | grep -qF " $net." && { echo no=address; return; }
+      ip -4 route show table all 2>/dev/null | grep -qF "$net." && { echo no=address; return; }
+      # NetworkManager and the network service of systemd are told that this card is not theirs. The file is for when that service restarts in the middle
+      if have udevadm && [ -d "$R/run/udev" ]; then
+        mkdir -p "$rules"
+        {
+          echo "ACTION!=\"remove\", SUBSYSTEM==\"net\", ATTR{address}==\"$mac\", ENV{NM_UNMANAGED}=\"1\", ENV{ID_NET_MANAGED_BY}=\"nightshift\"$(door_hook && echo ', RUN:="/bin/true"')"
+          # With := no later rule can start anything for this card any more. That holds when it goes as well, and then this file goes along
+          if door_hook; then echo "ACTION==\"remove\", SUBSYSTEM==\"net\", ENV{ID_NET_MANAGED_BY}==\"nightshift\", RUN:=\"/bin/rm -f $rule\""; fi
+        } >"$rule"
+        if ! udevadm control --reload >/dev/null 2>&1 && door_hook; then rm -f "$rule"; echo no=cloud; return; fi
+      elif door_hook; then echo no=cloud; return; fi
+      [ -d "$R/run/systemd/system" ] && mkdir -p "$units" && printf '[Match]\nMACAddress=%s\n\n[Link]\nUnmanaged=yes\n' "$mac" >"$unit" && chmod 644 "$unit"
+      ;;
+    in)
+      n=$(door_card "$mac") || { echo no=card; return; }
+      if door_hook; then      # did udev really apply that rule to this card?
+        udevadm settle --timeout=10 >/dev/null 2>&1
+        udevadm info --query=property "/sys/class/net/$n" 2>/dev/null | grep -qx 'ID_NET_MANAGED_BY=nightshift' || { echo no=cloud; return; }
+      fi
+      grep -rqswF -e "$n" "$R/etc/network/interfaces" "$R/etc/network/interfaces.d" "$R/etc/netplan" "$R/etc/systemd/network" "$R/etc/NetworkManager/system-connections" && { echo no=named; return; }
+      [ -e "$R/etc/sysconfig/network-scripts/ifcfg-$n" ] && { echo no=named; return; }
+      have nmcli && nmcli dev set "$n" managed no >/dev/null 2>&1
+      [ -e "$R/proc/sys/net/ipv6/conf/$n/disable_ipv6" ] && echo 1 >"$R/proc/sys/net/ipv6/conf/$n/disable_ipv6"
+      ip link set "$n" up && { ip -4 addr show dev "$n" | grep -qF " $place/" || ip addr add "$place/24" dev "$n"; } || { echo no=set; return; }
+      # Somebody else gave this card an address or a way of its own
+      ip -4 -o addr show dev "$n" | grep -vqF " $place/" && { echo no=route; return; }
+      { ip -4 route show table all dev "$n"; ip -6 route show default dev "$n"; } 2>/dev/null | grep -vE "^((local|broadcast) )?$(echo "$net" | sed 's/[.]/[.]/g')[.][0-9/]+( |\$)" | grep -q . && { echo no=route; return; }
+      # Any answer of the gateway will do, also that it does not pass this on
+      if have bash; then bash -c 'exec 3<>"/dev/tcp/$1/$2"' bash "$gate" "$port" 2>/dev/null & x=$!; k=0
+        while kill -0 $x 2>/dev/null && [ $k -lt 5 ]; do sleep 1; k=$((k + 1)); done
+        kill $x 2>/dev/null; if wait $x 2>/dev/null; then echo reach=1; else echo reach=0; fi
+      elif have nc; then if nc -w 5 "$gate" "$port" </dev/null >/dev/null 2>&1; then echo reach=1; else echo reach=0; fi
+      else echo 'reach=?'; fi
+      ;;
+    out)
+      # An earlier question that took too long may still be running, and would write its files again after this
+      for p in $(grep -lF "$2" "$R"/proc/[0-9]*/cmdline 2>/dev/null); do p=${p%/cmdline}; [ "${p##*/}" = $$ ] || kill "${p##*/}" 2>/dev/null; done
+      n=$(door_card "$mac") && { ip addr flush dev "$n"; ip link set "$n" down; } >/dev/null 2>&1
+      if grep -qsF "$mac" "$unit"; then rm -f "$unit"; fi
+      # For cloud-init the rule has to be there until the card is gone and udev is done with that. Then it takes itself away, or this does
+      if grep -qsF "$mac" "$rule" && { [ -z "$n" ] || ! door_hook; }; then
+        door_hook && udevadm settle --timeout=10 >/dev/null 2>&1
+        rm -f "$rule"; udevadm control --reload >/dev/null 2>&1
+      fi
+      if grep -qsF "$mac" "$unit" "$rule"; then echo left=1; fi
+      ;;
+  esac
+  echo "state=$(door_state "$mac" | cksum | tr ' ' -)"
+  echo ok=1
+}
+sources() { # where the updates come from, one address on every line. A list of mirrors in a file is read as well
+  # shellcheck disable=SC2016
+  # Without that option only sources of which something was fetched before are named: not a new one, and none at all in a machine that never fetched anything
+  apt-get indextargets -o APT::Get::IndexTargets::ReleaseInfo=false --format '$(REPO_URI)' 2>/dev/null | sort -u | while IFS= read -r u; do
+    case $u in
+      mirror+file:*) f=${u#mirror+file:}; f=/${f#"${f%%[!/]*}"}
+        while [ -n "$f" ] && [ ! -f "$R$f" ]; do f=${f%/*}; done        # what follows the name of the file belongs to the source
+        if [ -n "$f" ]; then sed -n 's/^[[:space:]]*\([a-z+]*:[^[:space:]]*\).*/\1/p' "$R$f"; else echo "$u"; fi ;;
+      *) echo "$u" ;;
+    esac
+  done | sort -u
+}
 refresh() {
   extra=""
   for try in 1 2 3; do
@@ -917,7 +1048,7 @@ refresh() {
 
 # ---------- what must work according to the owner ----------
 web_code() { # address: the code it answers with, nothing without an answer, ? when there is no way to ask
-  unset http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY
+  no_proxy_
   if have curl; then curl -q -gks -m 10 -o /dev/null -w '%{http_code}' "$1" 2>/dev/null </dev/null | sed 's/^000$//'
   elif have wget; then
     { if have timeout; then limit 15 wget -S -O /dev/null -T 10 --no-check-certificate "$1"; else wget -S -O /dev/null -T 10 --no-check-certificate "$1"; fi; } 2>&1 </dev/null |
@@ -1771,6 +1902,7 @@ docker_update() {
 }
 
 extras_check() {
+  [ -z "$VIA" ] || return 0       # those come from other places than the sources of the packages
   dk=""
   app_step
   for x in docker snap flatpak; do
@@ -2594,7 +2726,7 @@ rp_kind() { # sets PM: dnf, pacman, pkg or nothing. Debian can have dnf installe
 }
 is_rp() { rp_kind; [ "$PM" != - ]; }
 is_apt() { ! is_alpine && ! is_rp; }
-dnf_() { COLUMNS=400 dnf '--setopt=*.skip_if_unavailable=True' "$@"; }
+dnf_() { COLUMNS=400 dnf '--setopt=*.skip_if_unavailable=True' ${VIA:+"--setopt=proxy=$VIA" "--setopt=*.proxy=$VIA"} ${FIXED:+"--setopt=reposdir=$FIXED"} "$@"; }
 pac_() { # shellcheck disable=SC2086
   pacman --noconfirm --noprogressbar --color never $PACX "$@"; }
 fpkg() { ASSUME_ALWAYS_YES=yes BATCH=yes pkg "$@"; }
@@ -3445,6 +3577,7 @@ main() {
       hold=*) HOLD=${a#*=} ;; drop=*) DROP=${a#*=} ;; need=*) NEED=${a#*=} ;; needi=*) NEEDI=${a#*=} ;;
       appoff=*) APPOFF=${a#*=} ;; only=*) ONLY=${a#*=} ;; cure=*) CURE=${a#*=} ;; same=*) SAME=${a#*=} ;;
       pre=*) PRE=${a#*=} ;; post=*) POST=${a#*=} ;;
+      proxy=*) by_proxy "${a#*=}" ;;
       naam=*) PVU_NAAM=${a#*=}; export PVU_NAAM ;; nr=*) PVU_NUMMER=${a#*=}; export PVU_NUMMER ;;
     esac
   done
@@ -3809,7 +3942,8 @@ case $1 in
     ;;
   packs)          # r= is ready, d= has changed, s= source package of what is ready, rel= which Debian or Ubuntu
     for x in r d; do [ -f "$W/pk$x" ] && { echo "$x="; head -n 2000 "$W/pk$x" | sed "s/^/$x=/"; }; done
-    [ -s "$W/pks" ] && { (ID="" VERSION_CODENAME=""; . "$R/etc/os-release" && echo "rel=$ID:$VERSION_CODENAME") 2>/dev/null; head -n 2000 "$W/pks" | sed 's/^/s=/'; }
+    if [ -s "$W/pks" ] || [ -s "$W/pkd" ]; then (ID="" VERSION_CODENAME=""; . "$R/etc/os-release" && echo "rel=$ID:$VERSION_CODENAME") 2>/dev/null; fi
+    [ -s "$W/pks" ] && head -n 2000 "$W/pks" | sed 's/^/s=/'
     echo eof=1
     ;;
   users)          # who is signed in and did something in the past hour?
@@ -3841,18 +3975,47 @@ case $1 in
     reboot_needed && echo reboot=1
     echo ready=1
     ;;
-  pulse)          # what runs here now, to compare later: ports and services
+  pulse)          # what runs here now, to compare later: ports and services. And what is broken, still starting, or not meant to run all the time
     mkdir -p "$D"
     rp_kind
     snap_health pulse
     sed 's/^/port=/' "$D/ports.pulse"
+    sed 's/^/failed=/' "$D/failed.pulse"
     if have systemctl; then
       systemctl list-units --type=service --state=running --plain --no-legend 2>/dev/null | awk '{print $1}' |
-        grep -vE '^(user|[a-z-]*getty|session)[@-]|^(systemd-|packagekit|polkit|udisks2|upower|fwupd|apt-|dbus|nightshift|pve-update)' | sed 's/^/unit=/'
+        grep -vE '^(user|[a-z-]*getty|session)[@-]|^(systemd-|packagekit|polkit|udisks2|upower|fwupd|apt-|dbus|nightshift|pve-update)' >"$D/units.pulse"
+      sed 's/^/unit=/' "$D/units.pulse"
+      systemctl list-units --type=service --state=activating --plain --no-legend 2>/dev/null | awk '{print $1}' >"$D/busy.pulse"
+      sed 's/^/busy=/' "$D/busy.pulse"
+      systemctl list-jobs --plain --no-legend 2>/dev/null | awk '$3 == "start" && $4 == "waiting" && $2 ~ /[.]service$/ {print "wait=" $2}'
+      # Ran since the start, ended well by itself, and its socket is open: it comes back as soon as somebody asks for it, like snapd without snaps
+      # shellcheck disable=SC2046
+      set -- $(systemctl list-units --all --type=service --state=inactive --plain --no-legend 2>/dev/null | awk '{print $1}')
+      [ $# = 0 ] || systemctl show -p Id -p Result -p TriggeredBy -p ExecMainExitTimestampMonotonic -- "$@" 2>/dev/null | awk -F= '
+        function say() {if (v["Result"] == "success" && v["ExecMainExitTimestampMonotonic"] + 0 > 0 && v["TriggeredBy"] ~ /[.]socket/) print v["Id"], v["TriggeredBy"]; split("", v)}
+        /^$/ {say()} {v[$1] = $2} END {say()}' | while read -r u x; do
+        for y in $x; do case $y in *.socket) systemctl is-active --quiet "$y" </dev/null && { echo "rest=$u"; break; } ;; esac; done
+      done
+      # shellcheck disable=SC2046
+      systemctl show -p Id -p Type -p TriggeredBy -p UnitFileState -p NRestarts -- $(cat "$D/units.pulse" "$D/busy.pulse" "$D/failed.pulse") 2>/dev/null | awk -F= '
+        function say() {
+          if (v["Id"] != "") {
+            if (v["TriggeredBy"] ~ /[.]timer/ || v["Type"] == "dbus" && v["UnitFileState"] == "static") print "job=" v["Id"]
+            else if (v["UnitFileState"] ~ /^(disabled|transient)?$/) print "hand=" v["Id"]
+            if (v["NRestarts"] + 0 > 0) print "again=" v["NRestarts"] + 0 " " v["Id"]
+          }
+          split("", v)
+        }
+        /^$/ {say()} {v[$1] = $2} END {say()}'
     elif have rc-status; then rc-status -a 2>/dev/null | awk '/started/{print "unit=" $1}' | sort -u; fi
-    rm -f "$D/ports.pulse" "$D/failed.pulse"
+    rm -f "$D"/*.pulse
     echo pulse=1
     ;;
+  sources)        # where the updates come from
+    all_sources | head -n 200 | sed 's/^/src=/'
+    echo eof=1
+    ;;
+  door) shift; door_main "$@" ;;
   works)          # one line for every word: a code, yes, no, or ? when there is no way to tell
     shift
     rp_kind
@@ -3873,6 +4036,6 @@ case $1 in
       [ -n "$P" ] && echo "warn=poort luistert niet meer na reboot: $P"
     fi
     ;;
-  *) echo "gebruik: agent.sh probe|start|poll|users|prereboot|pulse|works|health" >&2; exit 2 ;;
+  *) echo "gebruik: agent.sh probe|start|poll|users|prereboot|pulse|sources|door|works|health" >&2; exit 2 ;;
 esac
 exit 0

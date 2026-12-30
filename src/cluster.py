@@ -4,6 +4,10 @@ def printable(text):
     return re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]", "", text)
 
 
+USAGE = re.compile(r"\s*(USAGE: |(qm|pct|pvesh|pvesm|pveum|vzdump|ha-manager|pvecm|pvenode)\b.*(<[\w-]+>|OPTIONS\]))")
+PARAMS = re.compile(r"(\d{3} )?Parameter verification failed\.\s*$")
+
+
 class Result:
     def __init__(self, rc, out="", err=""):
         self.rc, self.out, self.err = rc, out, err
@@ -17,12 +21,22 @@ class Result:
         if any("+ FullyQualifiedErrorId" in x for x in lines):       # and says first what is wrong, then where
             end = next(i for i, x in enumerate(lines) if re.match(r"\s*\+ |.*:\d+ \S+:\d+$", x))
             lines = [" ".join(x.strip() for x in lines[:end])] if end else lines
-        return printable(lines[-1])[:300] if lines else f"foutcode {self.rc}"
+        # Proxmox says what is wrong, and prints how to use the command after it
+        said = lines[:next((i for i in range(len(lines), 0, -1) if not USAGE.match(lines[i - 1])), 0)]
+        if said and len(said) < len(lines):
+            at = next((i for i in range(len(said) - 1, -1, -1) if PARAMS.match(said[i])), None)       # one line for every option that is wrong
+            lines = ["; ".join(x.strip() for x in said[at + 1:])] if at is not None and at + 1 < len(said) else said
+        if not lines:
+            return f"foutcode {self.rc}"
+        # The command that starts a VM is thousands of characters, and why it failed stands behind it
+        last = re.sub(r"command '.*' failed: ", "", lines[-1]) if "command '/usr/bin/kvm " in lines[-1] or len(lines[-1]) > 300 else lines[-1]
+        return printable(last)[:300]
 
 
 class Node:
     def __init__(self, name, ip=None, local=False, online=True):
         self.name, self.ip, self.local, self.online = name, ip, local, online
+        self.inner = None
 
     def argv(self, argv):
         if self.local:
@@ -69,6 +83,26 @@ class Node:
             return Result(124, "", f"geen antwoord binnen {timeout} seconden")
         except OSError as e:
             return Result(127, "", str(e))
+
+    @property
+    def virtual(self):
+        """Is this node a virtual machine itself? Asked once. When it cannot be seen: no."""
+        if self.inner is None and (r := self.run(["grep", "-qw", "hypervisor", CPUINFO], timeout=20)).rc in (0, 1):
+            self.inner = r.rc == 0
+        return bool(self.inner)
+
+    def guest_exec(self, key, argv, data=None, timeout=60):
+        """A command in a VM, through the guest agent."""
+        r = self.run(["qm", "guest", "exec", key, "--timeout", str(int(timeout)), *(["--pass-stdin", "1"] if data is not None else []), "--", *argv], data, timeout + 20)
+        if r.rc != 0:       # Proxmox got no answer. Its own code can be anything then, and says nothing about the command
+            return Result(124 if r.rc == 124 else 255, r.out, r.err)
+        try:
+            d = json.loads(r.out)
+        except ValueError:
+            return Result(1, "", "onleesbaar antwoord van de guest agent")
+        if not d.get("exited"):
+            return Result(124, "", "commando in de guest duurt te lang")
+        return Result(int(d.get("exitcode", 1)), d.get("out-data", ""), d.get("err-data", ""))
 
     def api(self, path, *args, timeout=120):
         r = self.run(["pvesh", "get", path, *args, "--output-format", "json"], timeout=timeout)
@@ -217,6 +251,22 @@ def parse_conf(text):
     return conf, snaps
 
 
+def conf_marks(conf):
+    """What tells this machine from another one with the same number: the addresses of its cards and its uuid. The temporary card of doors.py is not its own."""
+    text = " ".join(v for k, v in conf.items() if re.fullmatch(r"net\d+|smbios1", k) and ",bridge=nsdoor" not in v).lower()
+    return set(re.findall(r"\b(?:[0-9a-f]{2}:){5}[0-9a-f]{2}\b|uuid=[0-9a-f-]{36}", text))
+
+
+def marks_now(keys):
+    """{number: conf_marks} of the machines that are there now."""
+    out = {}
+    for f in (ETC_PVE / "nodes").glob("*/*/*.conf"):
+        if f.stem in keys and f.parent.name in ("lxc", "qemu-server"):
+            with contextlib.suppress(OSError):
+                out[f.stem] = conf_marks(parse_conf(f.read_text(errors="replace"))[0])
+    return out
+
+
 def snap_times(text):
     """{snapshot: when}, including snapshots someone made by hand; not half-finished or temporary ones (from vzdump)."""
     out, name, half = {}, None, set()
@@ -231,6 +281,12 @@ def snap_times(text):
     return {k: t for k, t in out.items() if k not in half}
 
 
+def vm_pace(node, conf):
+    """How many times as long everything about this VM may take. Without hardware help it is about ten times as slow, and on a node that is a virtual machine itself
+    that help is worth little."""
+    return 4 if conf.get("kvm") == "0" or node.virtual else 1
+
+
 class Target:
     """Something the agent can run on: a guest or a host."""
     node = None
@@ -238,6 +294,8 @@ class Target:
     win = False         # True as soon as it is certain that Windows runs on it
     win_file = ""
     fw = False          # pfSense or OPNsense: never without a safety net
+    copy = False        # made to rehearse on, see rehearse.py
+    pace = 1            # how many times as long everything may take here, see vm_pace
     door = None         # which version of the restricted account we came in through, see external.py
 
     def agent(self, *args, timeout=None):
@@ -257,6 +315,8 @@ class Target:
             r = self.exec(["sh", "-c", f"mkdir -p /var/lib/pve-update && cat > {AGENT}.new && mv -f {AGENT}.new {AGENT}"], agent_source())
             if r.rc != 0:
                 self.exec_blocked(r)
+                if self.kind == "vm" and not self.ssh and "Permission denied" in r.err + r.out:       # it is root there, so this is a rule of SELinux: Rocky and its relatives have it on
+                    raise Skip("SELinux in deze VM houdt de guest agent tegen (virt_qemu_ga_t); sta het daar toe, of zet een adres onder [ssh] in de instellingen")
                 raise no_answer(Fail(f"kan geen commando's uitvoeren: {r.error}"), r)
             return
         text = AGENT_PS1.strip("\n")
@@ -368,6 +428,10 @@ class Guest(Target):
         return self.cluster.cfg["ssh"].get(self.key) if self.kind == "vm" else None
 
     @property
+    def pace(self):
+        return vm_pace(self.node, self.conf) if self.kind == "vm" else 1
+
+    @property
     def agent_on(self):
         a = self.conf.get("agent", "0").split(",")
         return a[0] in ("1", "enabled=1") or "enabled=1" in a
@@ -375,24 +439,14 @@ class Guest(Target):
     def exec(self, argv, data=None, timeout=60):
         if self.kind == "lxc":
             return self.node.run(["pct", "exec", self.key, "--", *argv], data, timeout)
+        timeout *= self.pace
         if self.ssh and not self.win:
             sudo = [] if self.ssh.startswith("root@") or "@" not in self.ssh else ["sudo", "-n"]
             return self.cluster.local.run(
                 ["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
                  "-o", "StrictHostKeyChecking=accept-new", self.ssh.replace("[", "").replace("]", ""), shlex.join([*sudo, *argv])],
                 data, timeout)
-        extra = ["--pass-stdin", "1"] if data is not None else []
-        r = self.node.run(["qm", "guest", "exec", self.key, "--timeout", str(int(timeout)),
-                           *extra, "--", *argv], data, timeout + 20)
-        if r.rc != 0:       # Proxmox got no answer. Its own code can be anything then, and says nothing about the command
-            return Result(124 if r.rc == 124 else 255, r.out, r.err)
-        try:
-            d = json.loads(r.out)
-        except ValueError:
-            return Result(1, "", "onleesbaar antwoord van de guest agent")
-        if not d.get("exited"):
-            return Result(124, "", "commando in de guest duurt te lang")
-        return Result(int(d.get("exitcode", 1)), d.get("out-data", ""), d.get("err-data", ""))
+        return self.node.guest_exec(self.key, argv, data, timeout)
 
 
 class Outside(Guest):
@@ -458,7 +512,8 @@ class Cluster:
         self.read_members()
         self.local = next(n for n in self.nodes.values() if n.local)
         rows, self.seen_os = self.local.api("/cluster/resources", "--type", "vm"), recognised()
-        self.guests = sorted((Guest(self, r) for r in rows if r.get("type") in ("lxc", "qemu")),
+        copies = hidden_copies()
+        self.guests = sorted((Guest(self, r) for r in rows if r.get("type") in ("lxc", "qemu") and int(r["vmid"]) not in copies),
                              key=lambda g: g.id)
         self.guests += [Outside(self, n, x) for n, x in sorted(cfg["external"].items())]
         Lang.names = frozenset([*self.nodes, *(g.name for g in self.guests)])
@@ -631,11 +686,7 @@ class Cluster:
             else:
                 self.origin[vol] = kept
         conf = self.origin[vol]
-
-        def marks(c):
-            text = " ".join(v for k, v in c.items() if re.fullmatch(r"net\d+|smbios1", k)).lower()
-            return set(re.findall(r"\b(?:[0-9a-f]{2}:){5}[0-9a-f]{2}\b|uuid=[0-9a-f-]{36}", text))
-        old, new = marks(conf), marks(g.conf)
+        old, new = conf_marks(conf), conf_marks(g.conf)
         if old and new:
             return bool(old & new)
         name = conf.get("hostname") or conf.get("name")
@@ -670,12 +721,8 @@ class Cluster:
             info = now.get(store, {})
             if info.get("type") == "lvmthin":
                 if thin is None:
-                    r = g.node.run(["lvs", "--reportformat", "json", "-o",
-                                    "vg_name,lv_name,data_percent,metadata_percent",
-                                    "--select", "segtype=thin-pool"])
-                    try:
-                        thin = json.loads(r.out)["report"][0]["lv"]
-                    except (ValueError, LookupError):
+                    thin = self.thin_pools(g.node)
+                    if thin is None:
                         return f"niet te zien hoe vol thin pool {store} is"
                 vg, pool = self.thin_names(store)
                 for lv in thin:
@@ -686,6 +733,16 @@ class Cluster:
             elif float(info.get("used_fraction") or 0) >= 0.95:
                 return f"storage {store} is {float(info['used_fraction']) * 100:.0f}% vol"
         return None
+
+    @staticmethod
+    def thin_pools(node):
+        """None when the node does not say."""
+        r = node.run(["lvs", "--reportformat", "json", "--units", "b", "--nosuffix", "-o",
+                      "vg_name,lv_name,data_percent,metadata_percent,lv_size,lv_metadata_size,chunk_size", "--select", "segtype=thin-pool"])
+        try:
+            return json.loads(r.out)["report"][0]["lv"]
+        except (ValueError, LookupError, TypeError):
+            return None
 
     @staticmethod
     def thin_names(store):

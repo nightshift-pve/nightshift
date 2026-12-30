@@ -22,15 +22,17 @@ HELP_EN = {
   cleanup                  remove old own snapshots and logs
   timer                    set up a run on fixed days
   pause, resume            pause the whole cluster, and go on again
-  round                    patch round: one weekend a month, in waves
+  round, rehearse          monthly patch round; trying on a copy first
   config                   active settings
   external                 machines outside Proxmox: backup and access
+  gateway                  updates for a machine without internet
   mail                     set up a mail server and send a test message
   install                  install or update on this node
   self-update              place the latest version (--check: only look)
   uninstall                remove everything again
   web                      web interface (on, off)
   api                      let other programs in (on, off)
+  connect                  let a central overview look along
   checkmk                  updates of all machines in Checkmk (on, off)
   version                  version number
   help [TOPIC]             everything, or one topic
@@ -211,6 +213,11 @@ HELP_EN = {
   --ahead on|off           a message the day before about what is in the way
                            [default: on]
   --mail end|waves         message at the end or after each wave [default: end]
+  --rehearse off           no longer try them on a copy first in the nights
+                           before; by itself is part of Nightshift Business, and
+                           switched on there. By hand: rehearse ID
+  --rehearse-from  --rehearse-until HH:MM
+                           those nights from and until [default: 01:00 and 06:00]
  Choose
   round ok                 approve after the test group
   round again              retry what went wrong
@@ -219,6 +226,62 @@ HELP_EN = {
   round pause  resume      put on hold and continue
   round skip  unskip       not this month, or yes after all
   round move 2027-01-23    another Saturday this time
+""",
+    "proef": """ Trying on a copy first, before the real machine gets the updates
+  rehearse                 the latest result of every machine
+  rehearse ID              try now, one machine at a time
+  rehearse ID --go         this one may be updated without a rehearsal
+  rehearse --stop          stop, the copy is cleaned up first
+ What happens
+  1  the newest backup is restored under a number from 990001 up
+  2  that copy starts in a closed network: it can only reach the sources of its
+     updates, and nothing can reach it
+  3  it is updated and restarted, and compared with itself from before
+  4  the copy is taken away again
+ Which machines
+  containers               Debian 12 and 13, Ubuntu LTS, Rocky 9 and 10, Alpine
+  VMs                      Debian 12 and 13, Ubuntu 24.04
+  - of the others Nightshift says that it cannot do that yet
+ In the nights before every patch round, one by one
+  - by itself is part of Nightshift Business, and switched on there
+  - by hand is always possible: nightshift rehearse ID
+  - you can always switch it off here: nightshift round set --rehearse off
+ Result
+  good                     updated, and what worked still works
+  went wrong               the update or something that worked, twice in a row
+  cannot be judged         everything else, with the reason
+  - in the patch round the last two wait until you choose
+  - good holds for 14 days, for the versions that were tried
+  - data outside the backup, like a folder of the host, is not there: then
+    good is not possible
+  - nor when a service of the real machine never runs in the copy
+  - Docker, apps and your own commands are not tried
+ Needed
+  nft on the host, a backup no older than rehearse_age, and enough free
+  memory. The storage may get up to 90% full with the copy on it
+  A source in your own network goes in rehearse_sources
+ Exit code
+  0 good   1 went wrong   3 cannot be judged
+""",
+    "gateway": """ Updates through the host, for a machine without internet
+  gateway                  which machines use this, and their sources
+  gateway ID on            turn it on, or off
+ What happens
+  - only while updating or checking there is a way out, and only to the
+    package sources that are in the machine itself
+  - a container: the gateway listens inside the container on 127.0.0.1
+  - a VM: a temporary second network card, without a route and without DNS
+  - after that everything goes away again, also when Nightshift or the node
+    fails
+ Good to know
+  - a source that is added later only works once you turn this off and on
+    again: otherwise whoever is in the machine chooses a way out
+  - a source in your own network goes in gateway_sources, as name:port
+  - with https only the name is looked at, nothing is opened
+  - the VM has to accept a network card while it runs (hotplug)
+  - no update of a VM begins while a backup is going on
+  - Docker, Snap, Flatpak, apps and Windows do not go along this way
+  - the host itself does need internet, and for a VM also nft
 """,
     "tags": """PROXMOX TAGS (on a guest)
   noupdate                 skip, unless you name it yourself
@@ -472,6 +535,35 @@ CHECKMK (through piggyback)
   - what a key does is in the log under its name
   - while the cluster is paused, the API only checks
 """,
+    "koppelen": """CENTRAL OVERVIEW (more clusters on one screen)
+  connect                  is it connected, and what may it do
+  connect CODE             connect with a code that you create over there
+    --allow-updates        also check, update, stop and approve the
+                           patch round from there, and switch trying on a
+                           copy first on or off
+    --yes                  do not ask whether it is right
+  connect --allow-updates  allow that afterwards
+  connect --view-only      only view again
+  connect --address ADDR   the same server at another address: 192.0.2.20 or
+                           192.0.2.20:8443 [default: port 8443]
+  connect --through on     fetch updates over there, for a cluster that reaches
+                           nothing else; off turns it off again
+  connect off              disconnect
+  - this cluster does the calling, no port has to be open
+  - an IP address is enough, no name resolution is needed
+  - you decide here what it may do, and every task is checked against it
+  - hosts, restoring, powering off and other settings are never possible there
+  - per run it is told which security updates were installed, since when they
+    were waiting and which attacked flaws they close
+  - also how the patch round is going, whether the cluster is paused, and the
+    results of trying on a copy
+  - fetching there: the packages of your hosts, of machines with gateway on, the
+    lists of attacked flaws and a new Nightshift. Only from names somebody
+    agreed to over there. Every host has to reach it at port 8443 and 8444.
+    Messages do not go along, and neither do Docker and apps
+  - no passwords, keys, accounts or logs are sent
+  - every task is in the log here, also a refused one
+""",
     "voorbeelden": """EXAMPLES
  Look first
   nightshift check all host                 all machines and Proxmox hosts
@@ -483,14 +575,12 @@ CHECKMK (through piggyback)
   nightshift run all                        Linux and Windows
  Skip machines
   nightshift run all --not 105              everything except one
-  nightshift run linux --not 105 106 110    everything except a few
  Update Proxmox hosts
   nightshift run host:pve1                  one host
   nightshift run host                       all hosts
  Restart where needed
   nightshift reboot 103 105                 these machines
   nightshift reboot all                     Linux and Windows
-  nightshift reboot --not 105 106           everything except these
   nightshift run windows --reboot           update and then restart
  More
   nightshift run all --security-only        security updates only

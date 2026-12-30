@@ -24,7 +24,9 @@ class Job:
         self.touched = False        # something has already changed: do not start all over again
         self.unsure = False         # it went wrong halfway: nobody knows what is running there now
         self.tries, self.later, self.outcome = 0, 0.0, None     # no answer: attempts, next time, result so far
+        self.took = 0               # how many seconds its last start took, when somebody looked: a slow machine gets more time after a restart
         self.patience = 0           # this step may be silent for this many seconds, a backup for example
+        self.pace = 1               # how many times as long everything may take there, see vm_pace. Asked when it begins: whoever keeps watch must not wait for a node
         self.placed = set()         # Windows: updates from the last round
         self.apps = ""              # apps that have a new version, as the agent reports them
         self.beat = None            # CPU time of Windows Update: shows that it is still going, even without a log
@@ -34,6 +36,10 @@ class Job:
         self.early = []             # said before it began: stays when the look beforehand is wiped
         self.saved = 0              # last backup of a machine outside Proxmox, according to the machine itself
         self.works = None           # what must work and did before anything changed: {thing: where that was asked}
+        self.proxy = ""             # the way out of a copy, see rehearse.py, or of a machine without internet, see doors.py
+        self.by_host = False        # that last one was used
+        self.way = None             # the way out through the central overview, see through.py
+        self.tested = None          # {package: version} that went well on a copy: then only those
         self.d = {"key": target.key, "name": target.name, "node": target.node.name, "kind": target.kind,
                   "phase": "wacht", "pct": None, "result": None, "msg": "", "net": "", "btime": None, "backup": None, "warnings": [],
                   "updated": 0, "autoremoved": 0, "removed": [], "upremoved": [], "agents": [], "docker": None,
@@ -89,6 +95,7 @@ class Worker(Inside, SafetyNet, Works, Apps, Reach, Restart, GuestWork, Pairs):
         self.started = time.time()
         self.done = False
         self.dirty = threading.Event()
+        self.door_nodes = {}        # where a way out was opened, see doors.py
         self.until = None
         if self.cfg.get("until"):
             self.until = self.plan.get("ends") or clock_after(self.cfg["until"], self.started)
@@ -97,7 +104,7 @@ class Worker(Inside, SafetyNet, Works, Apps, Reach, Restart, GuestWork, Pairs):
         name = "run" if job is None else job.d["key"].replace(":", "-")
         with contextlib.suppress(OSError), (self.dir / f"{name}.log").open("a") as f:       # disk full: the run itself goes on
             for line in text.splitlines():
-                f.write(f"{time.strftime('%F %T')} {line}\n")
+                f.write(f"{time.strftime('%F %T')} {printable(line)}\n")
 
     def set(self, job, **kw):
         with job.lock:
@@ -249,6 +256,8 @@ class Worker(Inside, SafetyNet, Works, Apps, Reach, Restart, GuestWork, Pairs):
             if job.t.kind != "host" and self.spare(job):
                 self.set(job, phase="wacht op de andere van het paar")
                 return True
+            if job.t.kind == "vm" and job.t.node.online:
+                job.pace = job.t.pace
             (self.host if job.t.kind == "host" else self.guest)(job)
         except (Skip, Fail) as e:
             res, msg = "skipped" if isinstance(e, Skip) else "failed", str(e)
@@ -259,6 +268,7 @@ class Worker(Inside, SafetyNet, Works, Apps, Reach, Restart, GuestWork, Pairs):
                     job.outcome = (res, msg)
                     job.later = time.time() + 10 * job.tries * min(POLL, 1)
                     self.log(job, msg)
+                    way_done(self, job)
                     self.set(job, phase=f"opnieuw proberen, {job.tries} van {most}")
                     return True
                 if job.tries > 1:
@@ -267,9 +277,12 @@ class Worker(Inside, SafetyNet, Works, Apps, Reach, Restart, GuestWork, Pairs):
         except Exception as e:  # an error at one guest must not touch the rest
             self.log(job, traceback.format_exc())
             self.set(job, result="failed", msg=f"interne fout: {e}")
+        way_done(self, job)
         if self.mode == "run" and job.d["result"] in ("ok", "uptodate") and job.t.key in held():    # someone chose this by hand and it went well
             with contextlib.suppress(OSError):
                 hold_back(lambda d: d.pop(job.t.key, None))
+        if job.by_host and job.d["result"] in ("ok", "uptodate"):
+            self.set(job, msg=f"{job.d['msg']}, via {'het centraal overzicht' if job.t.kind == 'host' else 'de host'}")
         with contextlib.suppress(Fail, Skip, OSError, ValueError):
             self.fine(job)
         self.set(job, end=time.time(), phase="klaar", stalled=False)
@@ -300,7 +313,7 @@ class Worker(Inside, SafetyNet, Works, Apps, Reach, Restart, GuestWork, Pairs):
             """No progress for too long already?"""
             limit = duration(self.cfg["stall"])
             limit = (min(limit, 300) if self.mode == "check" else limit) * (2 if j.t.win else 1)
-            return time.monotonic() - j.seen > max(times * limit, j.patience)
+            return time.monotonic() - j.seen > max(times * limit * j.pace, j.patience)
 
         def judge(job):
             bad = [j for j in self.jobs if j.d["result"] in ("failed", "unhealthy", "rolledback")]
@@ -391,6 +404,8 @@ class Worker(Inside, SafetyNet, Works, Apps, Reach, Restart, GuestWork, Pairs):
                 self.give_back(g, lambda s, g=g: self.log(None, f"{g.name}: {s}"))
             with contextlib.suppress(Fail, Skip, OSError, ValueError):
                 self.back_to_sleep()
+            with contextlib.suppress(Fail, Skip, OSError, ValueError):
+                settle_doors(self.cluster, lambda s: self.log(None, s))
             if self.mode == "check":
                 self.phase(guests + hosts, self.cfg["parallel_check"])
             else:
@@ -409,6 +424,7 @@ class Worker(Inside, SafetyNet, Works, Apps, Reach, Restart, GuestWork, Pairs):
                 if not j.d["result"]:
                     self.set(j, phase="klaar", end=j.d["start"] and time.time(), **({"result": "failed", "msg": f"interne fout: {e}"} if j.d["start"] else {"result": "skipped", "msg": f"run gestopt: {self.stop_reason}"}))
         finally:
+            doors_done(self)
             self.done = True
             self.dirty.set()
             saver.join(2)

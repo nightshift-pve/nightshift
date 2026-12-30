@@ -62,7 +62,8 @@ class Pairs:
                 r = g.agent("pulse", timeout=60)
         if r.rc or "pulse=1" not in r.out:
             return None
-        return {k: sorted(set(re.findall(rf"^{k}=(\S+)", r.out, re.M))) for k in ("port", "unit")}
+        said = "\n".join(printable(x) for x in r.out.splitlines())          # these names come from inside the machine
+        return {k: sorted({x[:120] for x in re.findall(rf"^{k}=(\S+)", said, re.M)}) for k in ("port", "unit")}
 
     def remember(self, key, change):
         with self.pulses:
@@ -86,7 +87,7 @@ class Pairs:
             if g.ha or g.kind == "vm" and not g.agent_on and not g.ssh:
                 return "", True
             return ("geeft geen antwoord", False) if old else ("", True)
-        gone = {k: [x for x in old.get(k, []) if x not in now[k]] for k in now}
+        gone = {k: [x for x in old.get(k, []) if x not in now[k] and x == printable(x)[:120]] for k in now}
         if not any(gone.values()):
             # Only what was there twice counts: some programs take another port every time
             self.remember(g.key, lambda o: {k: sorted({*o.get(k, []), *(set(now[k]) & set(o.get(f"{k}2", [])))}) for k in now} | {f"{k}2": now[k] for k in now})

@@ -22,15 +22,17 @@ HELP = {
   cleanup                  oude eigen snapshots en logs verwijderen
   timer                    run op vaste dagen instellen
   pause, resume            het hele cluster pauzeren, en weer verder
-  round                    patchronde: elke maand één weekend, in golven
+  round, rehearse          patchronde per maand; eerst proberen op een kopie
   config                   actieve instellingen
   external                 machines buiten Proxmox: backup en toegang
+  gateway                  updates voor een machine zonder internet
   mail                     mailserver instellen en een testbericht sturen
   install                  installeren of bijwerken op deze node
   self-update              nieuwste versie plaatsen (--check: alleen kijken)
   uninstall                alles weer weghalen
   web                      webinterface (on, off)
   api                      andere programma's toegang geven (on, off)
+  connect                  meekijken vanaf een centraal overzicht
   checkmk                  updates van alle machines in Checkmk (on, off)
   version                  versienummer
   help [ONDERWERP]         alles, of één onderwerp
@@ -211,6 +213,11 @@ HELP = {
   --ahead on|off           de dag ervoor een mail met wat er in de weg staat
                            [standaard: on]
   --mail end|waves         bericht na afloop of na elke golf [standaard: end]
+  --rehearse off           niet meer in de nachten ervoor eerst proberen op een
+                           kopie; vanzelf hoort bij Nightshift Business, en
+                           gaat daar aan. Met de hand: rehearse ID
+  --rehearse-from  --rehearse-until UU:MM
+                           die nachten van en tot [standaard: 01:00 en 06:00]
  Kiezen
   round ok                 akkoord na de testgroep
   round again              opnieuw proberen wat misging
@@ -219,6 +226,61 @@ HELP = {
   round pause  resume      stilzetten en weer verder
   round skip  unskip       deze maand niet, of toch wel
   round move 2027-01-23    deze keer een andere zaterdag
+""",
+    "proef": """ Eerst proberen op een kopie, voor de echte machine de updates krijgt
+  rehearse                 de laatste uitslag van elke machine
+  rehearse ID              nu proberen, één machine tegelijk
+  rehearse ID --go         deze mag zonder proef worden bijgewerkt
+  rehearse --stop          stoppen, de kopie wordt eerst opgeruimd
+ Wat er gebeurt
+  1  de nieuwste backup wordt teruggezet onder een nummer vanaf 990001
+  2  die kopie start in een gesloten netwerk: hij kan alleen bij de bronnen
+     van zijn updates, en niets kan bij hem
+  3  hij wordt bijgewerkt en herstart, en vergeleken met zichzelf van ervoor
+  4  de kopie wordt weer weggehaald
+ Welke machines
+  containers               Debian 12 en 13, Ubuntu LTS, Rocky 9 en 10, Alpine
+  VM's                     Debian 12 en 13, Ubuntu 24.04
+  - van de rest zegt Nightshift dat het nog niet kan
+ In de nachten voor elke patchronde, één voor één
+  - vanzelf hoort bij Nightshift Business, en gaat daar aan
+  - met de hand kan altijd: nightshift rehearse ID
+  - uitzetten kan hier altijd: nightshift round set --rehearse off
+ Uitslag
+  goed                     bijgewerkt, en wat werkte werkt nog
+  ging mis                 de update of iets wat werkte, twee keer achter elkaar
+  niet te beoordelen       al het andere, de reden staat erbij
+  - in de patchronde wachten de laatste twee tot jij kiest
+  - goed geldt 14 dagen, voor de versies die zijn geprobeerd
+  - gegevens buiten de backup, zoals een map van de host, zijn er niet bij:
+    dan is goed niet mogelijk
+  - ook niet als een service van de echte machine in de kopie nooit draait
+  - Docker, apps en je eigen opdrachten worden niet geprobeerd
+ Nodig
+  nft op de host, een backup van hooguit rehearse_age oud, en genoeg vrij
+  geheugen. De opslag mag met de kopie erbij tot 90% vol raken
+  Een bron in je eigen netwerk zet je in rehearse_sources
+ Exitcode
+  0 goed   1 ging mis   3 niet te beoordelen
+""",
+    "gateway": """ Updates via de host, voor een machine zonder internet
+  gateway                  welke machines dit gebruiken, en hun bronnen
+  gateway ID on            aanzetten, of off
+ Wat er gebeurt
+  - alleen tijdens het bijwerken of controleren is er een weg naar buiten, en
+    alleen naar de pakketbronnen die in de machine zelf staan
+  - een container: de doorgang luistert in de container op 127.0.0.1
+  - een VM: een tijdelijke tweede netwerkkaart, zonder route en zonder DNS
+  - daarna gaat alles weer weg, ook als Nightshift of de node uitvalt
+ Goed om te weten
+  - een bron die er later bij komt, werkt pas als je dit uit en weer aan zet:
+    anders kiest wie in de machine zit zelf een weg naar buiten
+  - een bron in je eigen netwerk zet je in gateway_sources, als naam:poort
+  - bij https wordt alleen naar de naam gekeken, er wordt niets opengemaakt
+  - in de VM moet het netwerk er tijdens het draaien bij kunnen (hotplug)
+  - er begint geen update van een VM terwijl er een backup loopt
+  - Docker, Snap, Flatpak, apps en Windows gaan zo niet mee
+  - de host zelf heeft wel internet nodig, en voor een VM ook nft
 """,
     "tags": """PROXMOX-TAGS (op een guest)
   noupdate                 overslaan, behalve als je hem zelf noemt
@@ -472,6 +534,35 @@ CHECKMK (via piggyback)
   - wat een sleutel laat doen staat met zijn naam in het logboek
   - is het cluster gepauzeerd, dan doet de API alleen controles
 """,
+    "koppelen": """CENTRAAL OVERZICHT (meer clusters op één scherm)
+  connect                  staat de koppeling, en wat mag het
+  connect CODE             koppelen met een code die je daar maakt
+    --allow-updates        vandaar ook controleren, bijwerken, stoppen en
+                           de patchronde goedkeuren, en eerst proberen op
+                           een kopie aan- of uitzetten
+    --yes                  niet vragen of het klopt
+  connect --allow-updates  dat alsnog toestaan
+  connect --view-only      weer alleen meekijken
+  connect --address ADRES  dezelfde server op een ander adres: 192.0.2.20 of
+                           192.0.2.20:8443 [standaard: poort 8443]
+  connect --through on     updates daar ophalen, voor een cluster dat verder
+                           nergens bij kan; off zet het weer uit
+  connect off              verbreken
+  - dit cluster belt zelf, er hoeft geen poort open
+  - een IP-adres is genoeg, er is geen naam of DNS nodig
+  - wat het mag bepaal je hier, en dat wordt bij elke opdracht nagekeken
+  - hosts, terugzetten, uitzetten en andere instellingen kan daar nooit
+  - per run gaat mee welke beveiligingsupdates zijn geplaatst, sinds wanneer
+    die wachtten en welke aangevallen lekken ze dichten
+  - ook hoe de patchronde ervoor staat, of het cluster gepauzeerd is, en de
+    uitslag van het proberen op een kopie
+  - daar ophalen: de pakketten van je hosts, van machines met gateway aan, de
+    lijsten van aangevallen lekken en een nieuwe Nightshift. Alleen van namen
+    waar daar iemand akkoord op gaf. Elke host moet er bij poort 8443 en 8444
+    kunnen. Meldingen gaan niet mee, en Docker en apps ook niet
+  - er gaan geen wachtwoorden, sleutels, accounts of logboeken heen
+  - elke opdracht staat hier in het logboek, ook een geweigerde
+""",
     "voorbeelden": """VOORBEELDEN
  Eerst kijken
   nightshift check all host                 alle machines en Proxmox-hosts
@@ -483,14 +574,12 @@ CHECKMK (via piggyback)
   nightshift run all                        Linux en Windows
  Machines overslaan
   nightshift run all --not 105              alles behalve één
-  nightshift run linux --not 105 106 110    alles behalve een paar
  Proxmox-hosts bijwerken
   nightshift run host:pve1                  één host
   nightshift run host                       alle hosts
  Herstarten waar nodig
   nightshift reboot 103 105                 deze machines
   nightshift reboot all                     Linux en Windows
-  nightshift reboot --not 105 106           alles behalve deze
   nightshift run windows --reboot           bijwerken en daarna herstarten
  Meer
   nightshift run all --security-only        alleen beveiligingsupdates
@@ -534,4 +623,4 @@ HELP_FOR = {    # command or topic -> parts of the help
     "power": ("commando's", "doel"), "changes": ("doel",),
     "list": ("doel", "overig"), "software": ("verwijderen",),
     **dict.fromkeys(("watch", "stop", "report", "rollback", "cleanup", "timer", "pause", "resume"), ("overig",)),
-    "round": ("ronde",), "ronde": ("ronde",), "mail": ("mail",), "api": ("api",), "notify": ("mail",), **dict.fromkeys(("install", "uninstall", "self-update", "version"), ("installeren",)), "web": ("web",), "checkmk": ("web",), "config": ("config",), "tags": ("tags",), "docker": ("docker",), "windows": ("windows",)}
+    "round": ("ronde",), "rehearse": ("proef",), "gateway": ("gateway",), "ronde": ("ronde",), "mail": ("mail",), "api": ("api",), "connect": ("koppelen",), "notify": ("mail",), **dict.fromkeys(("install", "uninstall", "self-update", "version"), ("installeren",)), "web": ("web",), "checkmk": ("web",), "config": ("config",), "tags": ("tags",), "docker": ("docker",), "windows": ("windows",)}

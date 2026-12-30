@@ -55,6 +55,11 @@ class Restart:
             self.set(job, hold="herstart nodig, niet te zien of er nog iemand werkt" if n is None else "herstart nodig, er werkt nog iemand" if n == 1 else f"herstart nodig, er werken nog {n} mensen")
         return n != 0
 
+    @staticmethod
+    def gets(job):
+        """How many seconds a machine without Windows gets to come back: ten minutes, and a slow one three times its last start. See vm_pace as well."""
+        return min(1800, max(600, round(job.took * 3))) * job.t.pace
+
     def reboot(self, job, first=False, itself=False):
         """Restarts and checks. Returns 'unhealthy' on problems, otherwise None.
         itself: ask for nothing, only look whether Windows is restarting once more by itself. False when it is not."""
@@ -90,14 +95,14 @@ class Restart:
             if t.win and r.rc:      # right after a big update Windows may be too busy to answer: it restarts after all, or is asked again below
                 self.log(job, f"geen antwoord op de vraag om te herstarten: {r.error}")
         # Windows may restart one extra time while processing updates
-        limit, settle = (5400, 60 if POLL >= 1 else 0.3) if t.win else (600, 0)
+        limit, settle = (5400 * t.pace, 60 if POLL >= 1 else 0.3) if t.win else (self.gets(job), 0)
         job.patience = limit + 900
         end, seen, since = time.time() + limit, "", 0.0
         nudge = time.time() + (60 if POLL >= 1 else 1)
-        again = time.time() + 180 * min(POLL, 1)
+        again = time.time() + 180 * t.pace * min(POLL, 1)
         while time.time() < end:
             time.sleep(max(POLL, 1) * 2)
-            r = t.agent("bootid", timeout=60 if t.win else 15)
+            r = t.agent("bootid", timeout=60 if t.win else 30)
             now = r.out.strip() if r.rc == 0 else ""
             if not now and time.time() > nudge and t.kind != "host":
                 nudge = time.time() + 60
@@ -108,7 +113,7 @@ class Restart:
             if itself and now == old and time.time() - away > 60 * min(POLL, 1):
                 return False
             if now and now == old and time.time() > again and not t.ha:     # still simply running: the command was lost on the way
-                again = time.time() + 300 * min(POLL, 1)
+                again = time.time() + 300 * t.pace * min(POLL, 1)
                 self.log(job, "de herstart is niet begonnen, nog een keer vragen")
                 ask()
             if now != seen:
@@ -127,7 +132,7 @@ class Restart:
         if first:
             return None     # no baseline to compare with yet
         # Services with a delayed start only come up after a few minutes in Windows
-        end = time.time() + ((600 if t.win or t.ha else 180) if POLL >= 1 else 0)
+        end = time.time() + ((600 if t.win or t.ha else 180) * t.pace if POLL >= 1 else 0)
         while True:
             d, warns = self.parse(t.agent("health", timeout=120).out)
             if d.get("health") == "ok":

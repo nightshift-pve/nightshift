@@ -52,6 +52,13 @@ def f_catchup():
 def f_round():
     s=cl("rondehaal"); s.g(101,"a"); s.g(102,"b",status="stopped"); M0=mod(s); nu(s,M0); MSG.clear(); tik(s); n=len(MSG); M,D,F=start(s); zet(s,102,"running"); time.sleep(1.1); F.step(); time.sleep(1.1); F.step(); s.out+=str(D.log)
     s.t("missed in the patch round: caught up within the weekend",json.load(open(s.d+"/guests/102/state.json"))["up"]==[] and D.log[-1][1]=="patchronde"); s.t("with a message of its own",len(MSG)==n+1)
+def f_late():
+    """Catching up belongs to the round: what went wrong on a copy, or was not tried, still waits for somebody."""
+    s=cl("telaat"); s.g(101,"a","pve3"); [s.g(i,n,status="stopped") for i,n in((102,"b"),(103,"c"))]; s.c["nodes"]["pve3"]["online"]=0; s.save(); s.members(); M0=mod(s); nu(s,M0,rehearse=True); M0.round_state(lambda z: z.update(copies="2020-01")); now=time.time()
+    M0.keep_rehearsal(lambda d: d.update({"101":{"at":now,"s":"bad","why":"nginx"},"102":{"at":now,"s":"good","why":"","tested":{"x":"1"}},"103":{"at":now,"s":"unknown","why":"","go":now}}))
+    tik(s); M,D,F=start(s); [zet(s,i,"running") for i in(102,103)]; s.c["nodes"]["pve3"]["online"]=1; s.save(); s.members(); [(time.sleep(1.1),F.step()) for _ in range(3)]; s.out+=str(D.log); U=lambda i: json.load(open(f"{s.d}/guests/{i}/state.json"))["up"]
+    p=rr(s)[-1]; j={x["key"]:x for x in json.load(open(sorted(glob.glob(s.d+"/log/20*"))[-1]+"/state.json"))["jobs"]}; s.out+=str(p)+str(j)
+    s.t("caught up in a round that rehearses: it still holds there",p["caught"] and p["late"] and not p["round"] and U(101)==["a","b"]!=[] and U(102)==["a","b"] and "op een kopie" in j["101"]["msg"] and "wacht op jouw keuze" in j["102"]["msg"]); s.t("what somebody chose goes on",U(103)==[] and j["103"]["result"]=="ok")
 def f_ahead():
     s=cl("voor"); s.g(101,"web"); s.g(102,"vol"); s.g(103,"uit",status="stopped"); s.g(104,"kaal",backup=None); s.g(201,"win","pve2","vm"); s.c["vol"]={"102":2.98e10}; s.save(); M,D,F=start(s)
     b=time.time()+20*3600; t=time.localtime(b); mon=time.strftime("%Y-%m",t); L="".join([f'from = "{time.strftime("%H:%M",t)}"\n','to = "12:00"\ntest_days = 0\n']); s.toml(L); M.round_state(lambda z:z.update(moved={mon:time.strftime("%Y-%m-%d",t)},since=0)); MSG.clear(); M.AHEAD_AT=0

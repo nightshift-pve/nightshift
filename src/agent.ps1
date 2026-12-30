@@ -465,6 +465,84 @@ function Get-ProxyServer {
     return ''
 }
 
+# ---------- one way out for the whole Windows ----------
+# Searching listens to netsh, downloading to the settings of whoever is signed in. So it is set for the machine as a whole, and what was there is
+# written down first: Restore-WayOut puts back exactly that, and takes away what was not there. Used for a copy, see rehearse.py; there it never has to go back.
+$WayFile = Join-Path $BaseDir 'way.json'
+$WayNet = 'Microsoft\Windows\CurrentVersion\Internet Settings'
+function Get-WayValue([string]$Address) {
+    return @(
+        @{ Key = "SOFTWARE\Policies\$WayNet"; Name = 'ProxySettingsPerUser'; Kind = 'DWord'; Value = 0 },
+        @{ Key = "SOFTWARE\$WayNet"; Name = 'ProxyEnable'; Kind = 'DWord'; Value = 1 },
+        @{ Key = "SOFTWARE\$WayNet"; Name = 'ProxyServer'; Kind = 'String'; Value = $Address },
+        @{ Key = "SOFTWARE\$WayNet"; Name = 'ProxyOverride'; Kind = 'String'; Value = '<local>' },
+        @{ Key = 'SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization'; Name = 'DODownloadMode'; Kind = 'DWord'; Value = 99 },
+        @{ Key = "SOFTWARE\$WayNet\Connections"; Name = 'WinHttpSettings'; Kind = '' },          # netsh writes these two itself
+        @{ Key = "SOFTWARE\Wow6432Node\$WayNet\Connections"; Name = 'WinHttpSettings'; Kind = '' })
+}
+function Save-WayOut {
+    if (Test-Path -LiteralPath $WayFile) { return }       # set twice: what was there before the first time counts
+    $was = foreach ($item in (Get-WayValue '')) {
+        $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($item.Key)
+        $row = @{ Key = $item.Key; Name = $item.Name; HadKey = [bool]$key; Had = $false; Kind = ''; Value = '' }
+        if ($key) {
+            if ($key.GetValueNames() -contains $item.Name) {
+                $value = $key.GetValue($item.Name, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+                $row.Had = $true
+                $row.Kind = "$($key.GetValueKind($item.Name))"
+                if ($row.Kind -eq 'Binary') { $value = [Convert]::ToBase64String($value) }
+                $row.Value = $value
+            }
+            $key.Dispose()
+        }
+        $row
+    }
+    Write-Shared $WayFile (ConvertTo-Json @{ Was = @($was) } -Depth 4) $false
+}
+function Restart-WayService {
+    foreach ($name in 'wuauserv', 'DoSvc', 'BITS') {
+        $on = "$((Get-Service -Name $name -ErrorAction SilentlyContinue).Status)" -eq 'Running'
+        Stop-Bounded $name
+        if ($on) { try { Start-Service $name } catch { Write-Log "service $name start niet: $($_.Exception.Message)" } }
+    }
+}
+function Set-WayOut([string]$Address) {
+    if ($Address -notmatch '^[\w.-]+:\d{2,5}$') { throw 'way: geef adres:poort' }
+    Save-WayOut
+    try {
+        foreach ($item in (Get-WayValue $Address)) {
+            if (-not $item.Kind) { continue }
+            $key = [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey($item.Key)
+            $key.SetValue($item.Name, $item.Value, [Microsoft.Win32.RegistryValueKind]$item.Kind)
+            $key.Dispose()
+        }
+        if (Invoke-Native 'netsh.exe' @('winhttp', 'set', 'proxy', $Address, '<local>')) { throw 'netsh weigert de proxy' }
+    } catch {
+        Restore-WayOut
+        throw
+    }
+    Restart-WayService
+}
+function Restore-WayOut {
+    if (-not (Test-Path -LiteralPath $WayFile)) { return }
+    foreach ($row in (Read-SharedText $WayFile | ConvertFrom-Json).Was) {
+        $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($row.Key, $true)
+        if ($row.Had) {
+            if (-not $key) { $key = [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey($row.Key) }
+            $value = $row.Value
+            if ($row.Kind -eq 'Binary') { $value = [Convert]::FromBase64String($value) }
+            $key.SetValue($row.Name, $value, [Microsoft.Win32.RegistryValueKind]$row.Kind)
+        } elseif ($key) { $key.DeleteValue($row.Name, $false) }
+        if ($key) {
+            $empty = -not $key.ValueCount -and -not $key.SubKeyCount
+            $key.Dispose()
+            if ($empty -and -not $row.HadKey) { [Microsoft.Win32.Registry]::LocalMachine.DeleteSubKey($row.Key, $false) }
+        }
+    }
+    Remove-Item -LiteralPath $WayFile -Force
+    Restart-WayService
+}
+
 # ---------- DISM and its source ----------
 # A Windows ISO in a CD drive or on a disk, of the same version as this Windows
 function Find-ImageSource {
@@ -1329,6 +1407,10 @@ switch ($verb) {
         Get-RunningServices | ForEach-Object { Write-Raw "unit=$($_ -replace '\s', '_')" }
         Write-Raw 'pulse=1'
     }
+    'way' {             # set ADDRESS:PORT, or back
+        if ($AgentArgs[1] -eq 'set') { Set-WayOut $AgentArgs[2] } else { Restore-WayOut }
+        Write-Raw 'way=1'
+    }
     # One line for every thing: a code, yes, no, or ? when there is no way to tell
     'works' {
         foreach ($item in @(ConvertFrom-Packed $AgentArgs[1])) {
@@ -1354,6 +1436,6 @@ switch ($verb) {
             exit 1
         }
     }
-    default { Write-Raw 'gebruik: agent.ps1 probe|start|poll|users|prereboot|works|health|reboot'; exit 2 }
+    default { Write-Raw 'gebruik: agent.ps1 probe|start|poll|users|prereboot|pulse|way|works|health|reboot'; exit 2 }
 }
 exit 0

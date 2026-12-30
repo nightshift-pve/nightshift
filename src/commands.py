@@ -161,11 +161,14 @@ def cmd_run(mode, argv, proof=False):
         Cluster(cfg).select([*a.targets, *also], [x for part in a.no for x in part.split(",") if x])
         return 0
     now = mode != "check" and paused(cfg)
-    if now and (by == "planning" or is_api(by)):
+    if now and (by == "planning" or is_api(by) or is_link(by)):
         print(Said(T(f"Rustperiode {now[0]}..{now[1]}: er is niets gedaan.") + (f" {T('Reden')}: {now[2]}" if now[2] else "")))
         return 0
     if now:
         print(Said(f"{rest_line(now)} {T('Dit is met de hand gestart en gaat gewoon door.')}"))
+    if odd := odd_line():
+        print(f"Let op: {odd}", flush=True)
+    cfg["odd"] = odd_machines()
     no = [x for part in a.no for x in part.split(",") if x]
     cluster = Cluster(cfg)
     if by == "planning":
@@ -218,7 +221,7 @@ def cmd_run(mode, argv, proof=False):
         (d / "plan.json").write_text(json.dumps(
             {"cfg": cfg, "named": [] if os.environ.get("PVU_GROUP") else [w if w.isdigit() else t.key for w in [*a.targets, *also] for t in jobs
                                    if w.lower() in (t.key.lower(), t.name.lower())], "mode": mode, "targets": a.targets, "not": no, "title": title,
-             "argv": argv, "caught": bool(only), "by": by, "ends": ends, "label": os.environ.get("PVU_LABEL"), "round": os.environ.get("PVU_ROUND"), "task": os.environ.get("PVU_TASK")}))
+             "argv": argv, "caught": bool(only), "by": by, "ends": ends, "label": os.environ.get("PVU_LABEL"), "round": os.environ.get("PVU_ROUND"), "late": os.environ.get("PVU_LATE"), "task": os.environ.get("PVU_TASK")}))
         with (d / "worker.log").open("w") as log:
             w = subprocess.Popen([sys.executable, os.path.abspath(__file__), "_worker", str(d)],
                                  stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
@@ -539,6 +542,9 @@ def cmd_rollback(argv):
             r = g.node.run(argv, timeout=12 * 3600)
             if r.rc != 0:
                 raise Fail(f"terugzetten mislukt, {g.name} staat nu uit: {r.error}")
+            g.reload()
+            for card in stray_cards(g.conf) if g.kind == "vm" else ():      # made while an update went through the host: without its network the VM does not start
+                g.node.run(["qm", "set", g.key, "--delete", card], timeout=120)
             if was == "running":
                 r = g.node.run([g.tool, "start", g.key], timeout=300)
                 if r.rc != 0:
@@ -621,6 +627,8 @@ def cmd_software(argv):
 
 def cmd_config(argv):
     cfg = load_config()
+    if odd := odd_line():
+        print(f"# Let op: {odd}")
     print("# Actieve instellingen. Aanpassen kan in (tweede gaat voor):")
     for f in config_files():
         print(f"#   {f}{'' if f.exists() else '  (bestaat niet)'}")

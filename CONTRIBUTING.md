@@ -12,7 +12,7 @@ python3 src/test/run.py mail api   # only groups with these words
 
 The tests imitate a Proxmox cluster with its guests. They need Python 3.9+, Node.js and OpenSSL, and never touch a real cluster. Set `PWSH` to a PowerShell 7 binary to include the Windows groups.
 
-On GitHub every change also runs on real systems: `src/test/real_linux.sh` updates throwaway containers of Debian, Ubuntu, Alpine, Fedora, Rocky, AlmaLinux, CentOS Stream and Arch, `src/test/real_upgrade.sh` takes Debian and Ubuntu to their next version, `src/test/real_cluster.sh` builds a Proxmox VE cluster of three nodes and lets Nightshift update it and restart every host, and `src/test/real_windows.ps1` updates Windows Server with Windows PowerShell 5.1. Ruff, ShellCheck, ESLint and PSScriptAnalyzer check the sources.
+On GitHub every change also runs on real systems: `src/test/real_linux.sh` updates throwaway containers of Debian, Ubuntu, Alpine, Fedora, Rocky, AlmaLinux, CentOS Stream and Arch, `src/test/real_upgrade.sh` takes Debian and Ubuntu to their next version, `src/test/real_cluster.sh` builds a Proxmox VE cluster of three nodes and lets Nightshift update it and restart every host, and `src/test/real_windows.ps1` updates Windows Server with Windows PowerShell 5.1. `src/test/real_rehearse.sh` is for whoever changes something about rehearsing on a copy: it installs a Proxmox VE with a container and a VM, lets Nightshift try updates on a copy, kills it and takes the power away halfway, and looks whether the answer is right and nothing is left. `src/test/real_gateway.sh` does the same for updating machines without internet through their host: is there only that one way out, only during the update, and is it gone after the program was killed or the power went? `src/test/real_through.sh` does it for a whole cluster without internet that is updated through a central overview (`docs/link.md`), and needs a program that plays the other side. All three need a throwaway computer with KVM. Ruff, ShellCheck, ESLint and PSScriptAnalyzer check the sources.
 
 ## How it fits together
 
@@ -20,11 +20,15 @@ On GitHub every change also runs on real systems: `src/test/real_linux.sh` updat
 |---|---|
 | `src/main.py` | the frame: version, start, and the place of every part |
 | `src/cluster.py`, `src/lock.py` | nodes, guests and how to reach them; one run at a time, back to a snapshot |
+| `src/shared.py` | writing the settings that all nodes share: one writer at a time, and nothing an older node does not know |
 | `src/worker.py` | carries out a run: order, pairs, test group, when to stop |
 | `src/guest.py`, `src/inside.py` | one guest from start to finish, and talking to the agent in it |
 | `src/pairs.py` | whether the other of a pair is well before one is touched |
 | `src/net.py`, `src/restart.py`, `src/reach.py` | the way back, restarting and looking whether all is well, getting into a machine |
 | `src/works.py` | what must work on a machine, before and after |
+| `src/rehearse.py` | trying the updates on a copy first: from choosing the backup to good, bad or cannot be judged, and taking away the copy and nothing else |
+| `src/doors.py` | updating a machine without internet through its host: what is possible, opening one way out for one task, and closing it again whatever happens |
+| `src/closed.py` | a closed network on a node, with a gateway that only lets through what is on a list; every use has a name of its own |
 | `src/apps.py` | apps from community-scripts |
 | `src/settings.py`, `src/config.py`, `src/software.py` | settings and their explanation, reading and checking them, names of software |
 | `src/commands.py`, `src/report.py`, `src/help.py` | command line, what a run looks like, help |

@@ -30,6 +30,20 @@ for f in sorted(x for x in os.listdir(B) if x.endswith(".py") and x not in ("bui
             n+=1
             if nl(V(r)): over.append((f,x.lineno,r.strip(),V(r).strip()))
 t("all texts of the command in English",n>500 and not over,"\n".join(map(str,over[:90])))
+# A message goes through more than one place: the live line, the table and the report, that leave out its beginning or put something in front. With a piece of text in it that nobody
+# knows beforehand, such as an error of Proxmox, it has to be English in every one of them
+FREE="unable to add device 'net1', got timeout after 5 s"; over=[]; n=0
+for f in("doors.py","rehearse.py","closed.py"):
+    for x in ast.walk(ast.parse(open(B+"/"+f).read())):
+        if not(isinstance(x,ast.Raise) and x.exc or isinstance(x,ast.Return) and x.value or isinstance(x,ast.Call) and getattr(x.func,"attr",getattr(x.func,"id","")) in("warn","tell","say","insert","append") or isinstance(x,(ast.Assign,ast.IfExp,ast.BoolOp,ast.Tuple))): continue
+        for y in ast.walk(x):
+            if not isinstance(y,ast.JoinedStr): continue
+            z="".join(v.value if isinstance(v,ast.Constant) else FREE for v in y.values)
+            if FREE not in z or not nl(z) or re.search(r"\[Unit\]|\bsh\b|https?://|\|\|",z): continue
+            n+=1; body=re.sub("^via de host: ","",z); ways={z,body,"via de host: "+body,"overgeslagen: "+z}
+            for w in list(ways): ways|={q for tab in(m.NOTES,m.SKIPS) for q in m.explain(w,tab)[1:]}
+            over+=[(f,y.lineno,w,V(w)) for w in ways if nl(V(w).replace(FREE,""))]
+over=sorted(set(over)); t("messages with an unknown piece of text in them are English everywhere",n>80 and not over,f"{n} {len(over)}\n"+"\n".join(map(str,over[:40])))
 mis=[]
 for f in ("agent.sh","agent.ps1","door.sh"):
     for x in re.findall(r'(?:warn|note|die|step|klaar|Write-Warn|Add-Warning|Write-Log|Set-Phase|return|Complete-Agent .\w+.)\s+"((?:[^"\\$`]|\\.|\$\w+|\$\{\w+\})*)"|UPWHY="([^"]+)"',open(B+"/"+f).read()):
@@ -70,6 +84,7 @@ left=[(x,V(x)) for x in short if x not in SAME and (V(x)==x or nl(V(x)) or re.se
 for a,b in (("Stand: gepland","Status: planned"),("do 21 jan 22:00, klaar rond 22:03","Thu 21 Jan 22:00, finished around 22:03"),("za 30 jan 22:00, klaar rond 22:03","Sat 30 Jan 22:00, finished around 22:03"),("Patchronde gepauzeerd","Patch round paused"),("Patchronde hervat","Patch round resumed"),
     ("Goedgekeurd: patchronde mei","Approved: patch round May"),("dag 1 en 15 van de maand en de laatste dag","day 1 and 15 and the last day of the month"),("ma","Mon"),("beveiliging","security"),("geen, zo ingesteld","none, set that way"),("2 schema's","2 schedules"),("weg","removed"),("backup gemaakt","backup made"),
     ("Fout: de run is niet gestart, zie /x/worker.log","Error: the run did not start, see /x/worker.log"),("instellingen","settings"),("klaar: 1 updates beschikbaar","done: 1 update available"),("van Debian 12 naar 13, 300 pakketten","from Debian 12 to 13, 300 packages"),("app teruggezet, pakketten zijn bijgewerkt: x start niet","app put back, packages are updated: x does not start"),("niet bereikbaar (4x geprobeerd)","not reachable (tried 4x)")): t("in English: "+b[:40],V(a)==b,V(a))
+t("what there is to go back to, also for a node",[V(x) for x in re.findall(r'net="([^"]+)"',open(B+"/worker.py").read())]==["/etc kept"],re.findall(r'net="([^"]+)"',open(B+"/worker.py").read()))
 t("a step is not the same as the outcome",V("controleren")=="checking" and V(m.LOOK["unhealthy"][2])=="check it",V("controleren"))
 t("names stay whole",m.T_all({"name":"klaar","t":"klaar","rows":[{"node":"mislukt","why":"mislukt"}]},("name","node"))=={"name":"klaar","t":"done","rows":[{"node":"mislukt","why":"failed"}]})
 t("what is already translated stays",V(m.Said("klaar"))=="klaar"); t("text without a translation stays the same",V("E: Unable to locate package foo")=="E: Unable to locate package foo")

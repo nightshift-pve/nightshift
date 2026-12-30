@@ -170,7 +170,7 @@ class Follow:
             done[d.name] = [*seen, *missed]
             write_atomic(CAUGHT_FILE, json.dumps(dict(sorted(done.items())[-50:])))
             self.unit = self.doer.launch(["run", *plan["argv"], *(["--plain"] if "--plain" not in plan["argv"] else [])], plan["by"], "inhalen", ends=plan["ends"],
-                                         env={"PVU_ONLY": ",".join(missed)})
+                                         env={"PVU_ONLY": ",".join(missed), **({"PVU_LATE": plan["round"]} if plan.get("round") else {})})      # what the round asks of a machine, it still asks
             print(f"inhalen: {', '.join(rows[k]['name'] for k in missed)}", flush=True)
             return
 

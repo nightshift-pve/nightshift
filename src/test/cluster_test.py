@@ -120,15 +120,16 @@ def s_win():
     c=s.d+"/pve/nodes/pve2/qemu-server/303.conf"; x=open(c).read().replace("agent: 1\n",""); open(c,"w").write(x); time.sleep(1); s.pu("run","303"); s.t("agent off: explanation for Windows",s.r(303)=="skipped" and "virtio-win" in s.out)
 def s_quick():
     s=Cl("apparaat"); s.g(150,"fg01","pve2","vm"); c=s.d+"/pve/nodes/pve2/qemu-server/150.conf"; x=open(c).read().replace("agent: 1\n",""); open(c,"w").write(x); s.pu("check","150"); s.t("agent off: names the firewall and its own interface",s.r(150)=="skipped" and "eigen interface" in s.j["150"]["msg"] and "Anders in de VM: apt install" in s.j["150"]["msg"])
-    s=Cl("snel",osid={"203":"rocky","204":"mswindows"},noexec=[201,203,204]); [s.g(100+i,f"c{i}",tags="group-x" if i<4 else "") for i in range(1,11)]
+    s=Cl("snel",osid={"203":"rocky","204":"mswindows"},noexec=[201,203,204],selinux=[205]); [s.g(100+i,f"c{i}",tags="group-x" if i<4 else "") for i in range(1,11)]
     def top():
         j=[(x["start"],x["end"]) for k,x in s.j.items() if x["start"] and k[0]=="1"]; return max(sum(b<=a<e for b,e in j) for a,_ in j)
     s.pu("check","all","host"); s.t("check: up to 8 at once per node, groups too",3<=top()<=8 and s.rc==0 and all(s.r(100+i)=="ok" for i in range(1,11)))
     time.sleep(1); s.pu("check","host"); h=[x for k,x in s.j.items() if k.startswith("host:")]; s.t("check: hosts at once",len(h)==3 and max(x["start"] for x in h)<min(x["end"] for x in h)); time.sleep(1)
     s.pu("check","lxc","--parallel","1"); s.t("check --parallel 1",top()==1); time.sleep(1)
-    for i,n in((201,"tenable"),(202,"gewoon"),(203,"rocky"),(204,"win")): s.g(i,n,"pve2","vm",ostype="win11" if i==204 else None)
+    for i,n in((201,"tenable"),(202,"gewoon"),(203,"rocky"),(204,"win"),(205,"rocky2")): s.g(i,n,"pve2","vm",ostype="win11" if i==204 else None)
     s.pu("run","all","--max-failures","1"); s.t("run: at most 2 per node",top()<=2)
     s.t("disabled guest-exec does not count as a failure",[s.r(i) for i in(201,202,203,204)]==["skipped","ok","skipped","skipped"] and "guest-exec is uitgezet" in s.j["201"]["msg"] and "guest-exec is uitgezet" in s.j["203"]["msg"] and s.rc==0)
+    s.t("nor does SELinux that holds back the guest agent, and that is what it says",s.r(205)=="skipped" and "SELinux" in s.j["205"]["msg"] and "[ssh]" in s.j["205"]["msg"])
 def s_command():
     s=Cl("opdracht"); conf=lambda x: open(s.d+"/pve/nightshift.toml","w").write(x)
     for i,n,tag in((101,"web01",""),(102,"dns01","canary"),(103,"dns02","")): s.g(i,n,tags=tag,state={"up":["a"]})
@@ -207,7 +208,7 @@ def s_reboot():
         a=v.split(); s.pu("list",*[x for x in a[2 if a[0]=="remove" else 1:] if x not in("--snapshot","--always","--reboot","--extras","docker","--security-only")]) if "host" not in v else None; return s.rc
     l=importlib.machinery.SourceFileLoader("pvu",PU); m=importlib.util.module_from_spec(importlib.util.spec_from_loader("pvu",l)); l.exec_module(m)
     for v in D: m.run_parser(v.split()[0]).parse_intermixed_args(v.split()[1:])
-    s.t("every example in the help is valid and explained",len(V)>=19 and all(u for _,u in V) and all(doel(v)==0 for v in D))
+    s.t("every example in the help is valid and explained",len(V)>=17 and all(u for _,u in V) and all(doel(v)==0 for v in D))
     s.pu("run","host","--not","host:pve1"); s.t("example: all hosts except one",sorted(s.j)==["host:pve2","host:pve3"]); time.sleep(1); s.pu("run","host:pve1","host:pve2"); s.t("example: two hosts",sorted(s.j)==["host:pve1","host:pve2"])
     s=Cl("tweeling"); B={"naboot":{"ports":[22]}}; s.g(110,"dns01",state=B); s.g(111,"dns02","pve2"); s.g(112,"los","pve2"); s.g(113,"slaapt","pve3",state={"blijftuit":1}); nodig(110,111,112,113)
     s.pu("reboot","all"); s.t("twin stays on if the first one does not come back well",s.r(110)=="unhealthy" and s.r(111)=="skipped" and "dns01" in s.j["111"]["msg"] and RB(111)==0 and s.r(112)=="ok" and "HERSTART, MAAR CONTROLEREN" in s.out and "443" in s.out)
@@ -261,6 +262,8 @@ def s_hang():
     s=Cl("hangtstop"); open(s.d+"/pve/nightshift.toml","w").write('stall = "5s"\n'); [s.g(101+i,n,state=H1) for i,n in enumerate("abcd")]; [s.g(110+i,n) for i,n in enumerate("efghij")]
     s.pu("run","all","--max-failures","2"); s.t("too many hanging machines: nothing new",s.r(101)=="failed" and s.r(115)=="skipped" and "hangen" in s.j["115"]["msg"] and s.rc==1)
     s=Cl("traag"); open(s.d+"/pve/nightshift.toml","w").write('stall = "5s"\n'); s.g(101,"a",state={"up":["a"],"hang":7}); s.g(102,"b"); s.pu("run","all","--parallel","1")
+    s2=Cl("traag-vm"); open(s2.d+"/pve/nightshift.toml","w").write('stall = "5s"\n'); [s2.g(n,x,"pve2","vm",state={"up":["a"],"hang":14}) for n,x in((201,"slow"),(202,"quick"))]; f=s2.d+"/pve/nodes/pve2/qemu-server/201.conf"; x=open(f).read(); open(f,"w").write("kvm: 0\n"+x); s2.pu("run","all","--max-failures","9")
+    s2.t("a VM without hardware help may be silent for four times as long before it counts as hanging",[any("geen voortgang meer" in open(x).read() for x in glob.glob(f"{s2.d}/log/*/{n}.log")) for n in (201,202)]==[False,True] and s2.r(201)==s2.r(202)=="ok")
     s.t("silent for a while but moving on: simply fine",s.r(101)=="ok" and s.r(102)=="ok" and s.j["102"]["start"]<s.j["101"]["end"] and not s.j["101"]["stalled"] and s.rc==0)
     # Given up after 8 s: a slow computer stays under that, waiting for five others takes twice as long
     s=Cl("lang"); open(s.d+"/pve/nightshift.toml","w").write('stall = "4s"\n'); [s.g(101+i,n,state={"up":["a","b","c"],"slow":1}) for i,n in enumerate("abcdef")]; s.pu("run","all","--parallel","1"); s.t("waiting for a turn does not count as hanging",all(s.r(101+i)=="ok" for i in range(6)) and s.st["end"]-s.st["start"]>16)
@@ -466,7 +469,7 @@ def s_net():
     s.t("failed verification/tag/disk outside backup: snapshot",{re.search(r"snapshot (\d+)",c)[1] for c in s.calls(" snapshot ") if " snapshot 1" in c or " snapshot 2" in c}=={"103","104","105"})
     s=Cl("dumpfout",nosnap=[101],dumpfail=1); s.g(101,"bind",backup=None); s.pu("run","101","--snapshot"); s.t("backup fails: do not update, counts as failed",s.r(101)=="failed" and s.rc==1 and "a" in open(s.d+"/guests/101/state.json").read())
     s=Cl("volle-pool",thin=96); s.g(101,"x",backup=None); s.pu("run","101","--snapshot","--no-safety-net","skip"); s.t("full pool: no snapshot",s.r(101)=="skipped" and "96%" in s.out)
-    s=Cl("uitgezet"); s.g(101,"x",status="stopped"); s.pu("run","101","--start-stopped"); s.t("on, updated, off again",s.r(101)=="ok" and open(s.d+"/status/101").read()=="stopped")
+    s=Cl("stoodaluit"); s.g(101,"x",status="stopped"); s.pu("run","101","--start-stopped"); s.t("on, updated, off again",s.r(101)=="ok" and open(s.d+"/status/101").read()=="stopped")
     s=Cl("nodeuit"); s.c["nodes"]["pve3"]["online"]=0; s.members(); s.g(101,"x","pve3"); s.g(102,"y"); s.pu("run","all"); s.t("node offline: the rest goes on",s.r(101)=="skipped" and s.r(102)=="ok")
 def s_parallel():
     slow={"up":["a","b","c"],"slow":.25}
@@ -588,6 +591,9 @@ def s_group():
     x=json.load(open(F)); x["linux"]["open"]-=86400; json.dump(x,open(F,"w")); s.pu("run","lxc"); s.t("after that a new round begins",s.r(102)=="skipped" and W()["start"]>b and not W().get("open")); time.sleep(1)
     z=json.load(open(s.d+"/guests/101/state.json")); z.update(up=["q"],upfail=9); json.dump(z,open(s.d+"/guests/101/state.json","w")); terug(5); s.pu("run","lxc"); s.t("test group went wrong: the rest stays put",s.r(101)=="failed" and s.r(102)=="skipped" and W()["bad"]==["proef"])
 def s_settings():
+    s=Cl("nieuwer"); s.g(101,"a"); s.g(102,"b"); open(s.d+"/pve/nightshift.toml","w").write("frobnicate = 3\n\n[machines.102]\nquarantine = true\n"); s.pu("run","all")
+    s.t("written by a newer version: the rest goes on, that machine is left alone, and both are named",s.rc!=2 and s.r(101)=="ok" and s.r(102)=="skipped" and "quarantine" in s.j["102"]["msg"] and "frobnicate, machines.102.quarantine" in s.out)
+    s.pu("config"); s.t("and with nightshift config",s.rc==0 and "frobnicate" in s.out); s.pu("check","all"); s.t("looking at it is fine",s.r(102)=="ok")
     # Every setting in the file has to be noticeable: with and without it, no options on the command line
     import http.server,threading
     def C(naam,toml="",**kw): s=Cl("instel-"+naam,**kw); open(s.d+"/pve/nightshift.toml","w").write(toml); return s

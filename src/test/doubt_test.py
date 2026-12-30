@@ -71,6 +71,7 @@ def d_pair():
     json.dump({**json.load(open(s.d+"/guests/110/state.json")),"up":["b"]},open(s.d+"/guests/110/state.json","w")); os.makedirs(s.d+"/pve/ha",exist_ok=True); open(s.d+"/pve/ha/resources.cfg","w").write("ct: 111\n\tstate started\n"); s.pu("run","all"); s.t("HA wants the other one on and it is off: not touched",s.r(110)=="skipped" and s.j["110"]["msg"]=="niet aangeraakt, want dns02 staat uit")
     M=mod(s); inv,rows=M.machines(M.Runs().all())[1:]; x=M.pair_trouble(rows,inv,{"110"}); s.out=str(x); s.t("and the window says so beforehand",[(p["by"],p["why"]) for p in x]==[("dns02","staat uit")])
     open(s.d+"/pve/ha/resources.cfg","w").write("ct: 111\n\tstate stopped\n"); s.pu("run","all"); s.t("HA wants it off: no reason",s.r(110)=="ok")
+    g=NS(ha=None,kind="lxc",os="debian",win=False,agent=lambda *a,**k: NS(rc=0,out="port=22\nunit=\x1b[2Jnginx\x9b1m.service\nunit="+"x"*500+"\npulse=1\n")); x=M.Worker.pulse(None,g); s.out=str(x); s.t("names from inside the machine: without control characters, and not endless",x=={"port":["22"],"unit":["[2Jnginx1m.service","x"*120]})
 if __name__=="__main__":
     try:
         for n in sys.argv[1:] or [x for x in dir() if x.startswith("d_")]: globals()[n]()
