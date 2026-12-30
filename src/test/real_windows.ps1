@@ -46,6 +46,9 @@ $was = @(Get-Way)
 foreach ($round in 1, 2) { if ((Invoke-Agent way set "127.0.0.1:314$round") -ne 'way=1') { throw 'the way out is not set' } }     # twice: the first time counts
 $now = (@(Get-Way) -join "`n") + (netsh.exe winhttp show proxy | Out-String)
 if ($now -notmatch 'ProxyServer String 127\.0\.0\.1:3142' -or $now -notmatch 'ProxySettingsPerUser DWord 0' -or $now -notmatch 'DODownloadMode DWord 99' -or $now -notmatch ':\s+127\.0\.0\.1:3142') { throw "the way out is not set right: $now" }
+foreach ($row in @($places[1], 'MigrateProxy'), @($places[3], 'DefaultConnectionSettings'), @($places[4], 'SavedLegacySettings')) {       # Windows writes these itself, sometimes
+    $key = [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey($row[0]); if ($null -eq $key.GetValue($row[1])) { $key.SetValue($row[1], 1) }; $key.Dispose()
+}
 if ((Invoke-Agent way back) -ne 'way=1') { throw 'the way out does not go back' }
 $odd = Compare-Object $was @(Get-Way)
 if ($odd) { throw "not everything went back: $($odd | Out-String)" }

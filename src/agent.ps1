@@ -487,7 +487,12 @@ function Get-WayValue([string]$Address) {
         @{ Key = "SOFTWARE\$WayNet"; Name = 'ProxyOverride'; Kind = 'String'; Value = '<local>' },
         @{ Key = 'SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization'; Name = 'DODownloadMode'; Kind = 'DWord'; Value = 99 },
         @{ Key = "SOFTWARE\$WayNet\Connections"; Name = 'WinHttpSettings'; Kind = '' },          # netsh writes these two itself
-        @{ Key = "SOFTWARE\Wow6432Node\$WayNet\Connections"; Name = 'WinHttpSettings'; Kind = '' })
+        @{ Key = "SOFTWARE\Wow6432Node\$WayNet\Connections"; Name = 'WinHttpSettings'; Kind = '' },
+        @{ Key = "SOFTWARE\$WayNet"; Name = 'MigrateProxy'; Kind = '' },                          # and these Windows, as soon as one of its programs goes out
+        @{ Key = "SOFTWARE\$WayNet\Connections"; Name = 'DefaultConnectionSettings'; Kind = '' },
+        @{ Key = "SOFTWARE\$WayNet\Connections"; Name = 'SavedLegacySettings'; Kind = '' },
+        @{ Key = "SOFTWARE\Wow6432Node\$WayNet\Connections"; Name = 'DefaultConnectionSettings'; Kind = '' },
+        @{ Key = "SOFTWARE\Wow6432Node\$WayNet\Connections"; Name = 'SavedLegacySettings'; Kind = '' })
 }
 function Save-WayOut {
     if (Test-Path -LiteralPath $WayFile) { return }       # set twice: what was there before the first time counts
