@@ -4,7 +4,7 @@ import base64,hashlib,http.server,threading
 REAL="pl9R80k0T063cQWh7l9aXHZb2M2fkJsDhVBGM2IRXr7h/UF649Qv448kiYHT5N9eh6u0/AnSuq9E3V4Ul6+ZhtE2LwQ1gDdiuM+nvIwLQ1LlYHb8Io84ZaEtxAR5+l/pqvvM6gZlYkXyPOhzBJ9fTHEQdSOuyCIZ/g1t7fUAa/OXKeZuqcYMFkhtKI4VSsZvaS8wSx7zEqvqgI7HQeo0Ds7Iw2eEqlDzV/InSd4tFnFNqUd4p3CuxJdSeFjlGiMfnNZVg3xJc+7LxU/vAVrLWNKN5C5H3B6SY/FGoF1NTXA6FTHclURvwCt8QiSev7XvsBIHOsIpkDmrVau7n7UXxNPpn+/Wc/sRk00QNnze+pA0QxdFgN24spY7jM/Y19QH8lAH9IwFTaXHc03z4jeDBmbXczuv91UN8C5BKXajVYCoWg2TL9AxUg6Gb4ihE8rv2Xddp2nb6W9p32f/SFDSX3GPpwvrJP4ADvjXxFuw1LkhAdcjULP8u/Os1U3Bz10X"       # the word nightshift, signed with the real key
 H0=os.path.dirname(os.path.abspath(__file__)); src0=open(H0+"/install_test.py").read(); exec(compile(src0[:src0.index("\ntry:\n")].replace("os.path.abspath(__file__)",repr(H0+"/x")).replace('Cl("inst")','Cl("nieuwer")'),"inst","exec"))
 goed=open(PU).read(); NU=re.search(r'^VERSION = "(.*?)"',goed,re.M)[1]; V=lambda v: goed.replace(f'VERSION = "{NU}"',f'VERSION = "{v}"',1).encode()
-R={"latest":None,"files":{},"to":None}; heads=[]
+R={"latest":None,"files":{},"to":None,"moved":None}; heads=[]
 class Hub(http.server.BaseHTTPRequestHandler):
     def log_message(q,*a): pass
     def send(q,c,b=b"",**h):
@@ -13,7 +13,9 @@ class Hub(http.server.BaseHTTPRequestHandler):
         except OSError: pass        # the other side stops at a file that is too large
     def do_GET(q):
         heads.append((q.path,dict(q.headers))); p=q.path
-        if p=="/r/latest": return q.send(*( (404,) if R["latest"] is None else (302,)),**({} if R["latest"] is None else {"Location":B+(f"/tag/v{R['latest']}" if R["latest"] else "")}))
+        if R["moved"] and p.startswith("/r/"): return q.send(R["moved"][0],Location=R["moved"][1]+p[2:])
+        if p.startswith("/new/name/"): p="/r/"+p[10:]
+        if p=="/r/latest": return q.send(*( (404,) if R["latest"] is None else (302,)),**({} if R["latest"] is None else {"Location":(B if q.path.startswith("/r/") else ROOT+"/new/name")+(f"/tag/v{R['latest']}" if R["latest"] else "")}))
         if p.startswith("/r/download/") and R["to"]: return q.send(302,Location=R["to"]+p)
         f=R["files"].get(p.replace("/store/r/","/r/").replace("/r/download/","")); q.send(200,f) if f is not None else q.send(404)
 hub=http.server.ThreadingHTTPServer(("127.0.0.1",0),Hub); threading.Thread(target=hub.serve_forever,daemon=True).start(); ROOT=f"http://127.0.0.1:{hub.server_address[1]}"; B=ROOT+"/r"; E["PVU_RELEASES"]=B
@@ -51,6 +53,12 @@ try:
     s.t("one click: new version runs, schedule stays",a["code"]==200 and a["version"]=="99.1.0" and ok and "04:15" in lees("nightshift.timer") and open(P,"rb").read()==V("99.1.0")); s.t("after that nothing newer",do(op="newer",user="jan@pve")["newest"]["version"] is None)
     zet("99.2.0"); cli(); s.t("command: places it, web interface along",s.rc==0 and "99.2.0 (was 99.1.0)" in s.out and ver()=="99.2.0" and tot(up) and os.stat(P).st_mode&0o777==0o755)
     subprocess.run([P,"web","off"],env=E,capture_output=True); zet("99.3.0"); cli(); s.t("web interface off stays off",s.rc==0 and ver()=="99.3.0" and not os.path.exists(U+"nightshift-web.socket") and not up())
+    # the project got another name or owner at GitHub: everything goes on, by the address of before
+    R.update(moved=(301,ROOT+"/new/name"),to=None); zet("99.4.0"); cli("--check"); s.t("moved: sees the new version",s.rc==0 and "99.4.0 is uit" in s.out); cli(); s.t("moved: places it",s.rc==0 and ver()=="99.4.0")
+    zet("99.5.0"); R["files"]["v99.5.0/nightshift.sig"]=sign(V("99.5.0"),OTHER); cli(); s.t("moved: still only what we signed",s.rc==1 and ver()=="99.4.0" and "Traceback" not in s.out); zet("99.5.0")
+    for n,w in {"to somebody else":(301,"http://127.0.0.2:1/new/name"),"to a page to sign in":(302,ROOT+"/login?to="),"not for good":(302,ROOT+"/new/name"),"round and round":(301,B)}.items():
+        R["moved"]=w; cli(); s.t(f"moved {n}: not followed",s.rc==1 and ver()=="99.4.0" and "andere pagina" in s.out)
+    R["moved"]=None
     # the daily look
     os.environ.update({k:v for k,v in E.items() if k.startswith("PVU_")}); l=importlib.machinery.SourceFileLoader("nsn",PU); sp=importlib.util.spec_from_loader("nsn",l); M=importlib.util.module_from_spec(sp); sys.modules["nsn"]=M; l.exec_module(M)
     raw=V("99.1.0"); s.t("signature: ours, and only ours",M.signed(raw,sign(raw)) and not M.signed(raw+b"x",sign(raw)) and not M.signed(raw,sign(raw,OTHER)) and not M.signed(raw,b"") and not M.signed(raw,b"\xff"*384))

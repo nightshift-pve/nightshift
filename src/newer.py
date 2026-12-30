@@ -34,9 +34,9 @@ class GitHubHop(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def from_github(path, hop, most=0):
+def from_github(path, hop, most=0, place=None):
     """Returns (code, headers, content). Nothing about this cluster goes along, not even the version."""
-    url = f"{RELEASES}/{path}"
+    url = f"{place or RELEASES}/{path}"
     host = urllib.parse.urlsplit(url).hostname
     try:
         with opener(url, hop).open(urllib.request.Request(url, headers={"User-Agent": "Nightshift"}), timeout=20) as a:
@@ -52,18 +52,33 @@ def from_github(path, hop, most=0):
         raise Fail(f"geen antwoord van {host}: {e}") from None
 
 
+def moved(code, to):
+    """The releases got another address at GitHub, because the project has another name or owner there. Gives that address, or None. Nobody has to be
+    believed for this: what is placed has our signature, wherever it comes from. GitHub leads on the files themselves, see GitHubHop."""
+    u = urllib.parse.urlsplit(RELEASES)
+    found = code in (301, 308) and re.fullmatch(rf"({re.escape(f'{u.scheme}://{u.netloc}')}(?:/[\w.-]+){{1,3}})/latest", to, re.A)
+    return found[1] if found else None
+
+
 def look_newer():
     """Which version was released last? Remembers the answer."""
     was = read_json(NEWER, {})
     out = {"at": time.time(), "version": was.get("version"), "error": ""}
     try:
-        code, head, _ = from_github("latest", NoHop)
-        found = re.fullmatch(re.escape(RELEASES) + f"/tag/v({VERSION_RE})", head.get("Location") or "")
+        with own_way((RELEASES, *GITHUB_NAMES), "version"):
+            place = RELEASES
+            for _ in range(4):
+                code, head, _ = from_github("latest", NoHop, place=place)
+                to = head.get("Location") or ""
+                if not (new := moved(code, to)):
+                    break
+                place = new
+        found = re.fullmatch(re.escape(place) + f"/tag/v({VERSION_RE})", to)
         if found:
             out["version"] = found[1]
         elif code >= 400:
             raise Fail(f"GitHub antwoordt met {code}")
-        elif head.get("Location") in (None, RELEASES, RELEASES + "/"):
+        elif to in ("", place, place + "/"):
             out["version"] = None
         else:           # a sign-in page or a proxy
             raise Fail("GitHub is hier niet te bereiken, er komt een andere pagina terug")
@@ -98,6 +113,11 @@ def signed(raw, sig):
 
 def fetch_newer(version):
     """The released file, only if it is whole, signed by us, and really is that version."""
+    with own_way((RELEASES, *GITHUB_NAMES), "version"):
+        return fetch_release(version)
+
+
+def fetch_release(version):
     code, _, sums = from_github(f"download/v{version}/nightshift.sha256", GitHubHop, 1000)
     want = re.match(rb"[0-9a-f]{64}\b", sums)
     if code != 200 or not want:
@@ -130,6 +150,20 @@ def newer_loop():
             traceback.print_exc()
 
 
+def busy_now():
+    """What this node is doing that a new version must not get in the way of, or "". What another node does, that one finishes with its own version."""
+    me = inventory()[0]
+    if (lock_held(me) or {}).get("node") == me or any(running(st) for st in Runs().all()[:5]):
+        return "er loopt nog een run, wacht die af of stop hem eerst"
+    if (d := read_roll()) and not d.get("end"):
+        return "er worden nog hosts herstart, wacht dat af"
+    if rehearsal_busy() and (CopyLock.owner() or {}).get("node") == me:
+        return "er wordt nog een machine op een kopie geprobeerd, wacht dat af"
+    if any(x["by"][0] == me and pid_alive(x["by"][1]) for x in door_lines().values()):
+        return "er staat nog een weg naar buiten open voor een machine. Die gaat vanzelf dicht, probeer het over een paar minuten"
+    return ""
+
+
 def cmd_self_update(argv):
     p = parser("self-update")
     p.add_argument("--check", action="store_true")
@@ -144,8 +178,8 @@ def cmd_self_update(argv):
     if a.check:
         print(f"Nightshift {VERSION}. Versie {v} is uit, plaatsen met: nightshift self-update")
         return 0
-    if (lock_held(inventory()[0]) or {}).get("node") == inventory()[0]:
-        raise Usage("er loopt nog een run, wacht die af of stop hem eerst")
+    if why := busy_now():
+        raise Usage(why)
     text = fetch_newer(v)
     with tempfile.TemporaryDirectory() as tmp:
         new = Path(tmp) / "nightshift"

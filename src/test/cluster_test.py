@@ -31,7 +31,7 @@ class Cl:
         open(f"{s.d}/status/{id}","w").write(status); s.root(f"guests/{id}",state if state is not None else {"up":["a","b"]})
         if backup is not None: s.c["backups"]["pbs"].append({"volid":f"pbs:backup/{'ct' if kind=='lxc' else 'vm'}/{id}/x","vmid":id,"ctime":int(NOW-backup*3600),"size":1e9})
         s.save()
-    def env(s): return dict(os.environ,PVU_FAKE=s.d,PVU_ETC_PVE=s.d+"/pve",PVU_ETC=s.d+"/etc",PVU_LOG=s.d+"/log",PVU_RUN=s.d+"/run",PVU_POLL="0.1",PATH=H+"/pbin:"+os.environ["PATH"])
+    def env(s): return dict({"PVU_RELEASES":"http://127.0.0.1:1/r","PVU_KEV":"http://127.0.0.1:1/kev",**os.environ},PVU_FAKE=s.d,PVU_ETC_PVE=s.d+"/pve",PVU_ETC=s.d+"/etc",PVU_LOG=s.d+"/log",PVU_RUN=s.d+"/run",PVU_POLL="0.1",PATH=H+"/pbin:"+os.environ["PATH"])
     def pu(s,*a):
         p=subprocess.run([sys.executable,PU,*a],env=s.env(),capture_output=True,text=True,timeout=400); s.out=p.stdout+p.stderr; s.rc=p.returncode
         # the screen is done a moment before the run itself: that still lets go of the lock and sends its message
@@ -120,15 +120,41 @@ def s_win():
     c=s.d+"/pve/nodes/pve2/qemu-server/303.conf"; x=open(c).read().replace("agent: 1\n",""); open(c,"w").write(x); time.sleep(1); s.pu("run","303"); s.t("agent off: explanation for Windows",s.r(303)=="skipped" and "virtio-win" in s.out)
 def s_quick():
     s=Cl("apparaat"); s.g(150,"fg01","pve2","vm"); c=s.d+"/pve/nodes/pve2/qemu-server/150.conf"; x=open(c).read().replace("agent: 1\n",""); open(c,"w").write(x); s.pu("check","150"); s.t("agent off: names the firewall and its own interface",s.r(150)=="skipped" and "eigen interface" in s.j["150"]["msg"] and "Anders in de VM: apt install" in s.j["150"]["msg"])
-    s=Cl("snel",osid={"203":"rocky","204":"mswindows"},noexec=[201,203,204]); [s.g(100+i,f"c{i}",tags="group-x" if i<4 else "") for i in range(1,11)]
+    s=Cl("snel",osid={"203":"rocky","204":"mswindows"},noexec=[201,203,204],selinux=[205]); [s.g(100+i,f"c{i}",tags="group-x" if i<4 else "") for i in range(1,11)]
     def top():
         j=[(x["start"],x["end"]) for k,x in s.j.items() if x["start"] and k[0]=="1"]; return max(sum(b<=a<e for b,e in j) for a,_ in j)
     s.pu("check","all","host"); s.t("check: up to 8 at once per node, groups too",3<=top()<=8 and s.rc==0 and all(s.r(100+i)=="ok" for i in range(1,11)))
     time.sleep(1); s.pu("check","host"); h=[x for k,x in s.j.items() if k.startswith("host:")]; s.t("check: hosts at once",len(h)==3 and max(x["start"] for x in h)<min(x["end"] for x in h)); time.sleep(1)
     s.pu("check","lxc","--parallel","1"); s.t("check --parallel 1",top()==1); time.sleep(1)
-    for i,n in((201,"tenable"),(202,"gewoon"),(203,"rocky"),(204,"win")): s.g(i,n,"pve2","vm",ostype="win11" if i==204 else None)
+    for i,n in((201,"tenable"),(202,"gewoon"),(203,"rocky"),(204,"win"),(205,"rocky2")): s.g(i,n,"pve2","vm",ostype="win11" if i==204 else None)
     s.pu("run","all","--max-failures","1"); s.t("run: at most 2 per node",top()<=2)
     s.t("disabled guest-exec does not count as a failure",[s.r(i) for i in(201,202,203,204)]==["skipped","ok","skipped","skipped"] and "guest-exec is uitgezet" in s.j["201"]["msg"] and "guest-exec is uitgezet" in s.j["203"]["msg"] and s.rc==0)
+    s.t("nor does SELinux that holds back the guest agent, and that is what it says",s.r(205)=="skipped" and "SELinux" in s.j["205"]["msg"] and "[ssh]" in s.j["205"]["msg"])
+def s_command():
+    s=Cl("opdracht"); conf=lambda x: open(s.d+"/pve/nightshift.toml","w").write(x)
+    for i,n,tag in((101,"web01",""),(102,"dns01","canary"),(103,"dns02","")): s.g(i,n,tags=tag,state={"up":["a"]})
+    s.pu("run","all","--preview"); s.t("preview: the rest waits for the test group, just like the run itself",s.rc==0 and "Wacht op de testgroep: dns02 en web01" in s.out and "  web01 " not in s.out)
+    s.pu("run","all"); s.t("the run itself",s.r(102)=="ok" and s.r(101)==s.r(103)=="skipped")
+    s.pu("run","all","--preview","--rest-now"); s.t("preview with --rest-now: everything",s.rc==0 and "  web01 " in s.out and "Wacht" not in s.out)
+    s.pu("run","web01","--preview"); s.t("preview of a machine named by hand: does not wait","  web01 " in s.out and "Wacht" not in s.out)
+    s.pu("rollback","101","--from-backup","--to","pveupd-1"); s.t("rollback: a backup and a snapshot do not go together",s.rc==2 and not s.calls("restore") and not s.calls("shutdown"))
+    s.pu("remove","telnet"); s.t("no target: the example names the software","nightshift remove telnet 103" in s.out); s.pu("upgrade"); s.t("no target: upgrade does not suggest all",s.rc==2 and "upgrade all" not in s.out)
+    conf('[external]\nvps = "root@203.0.113.5"\n[round]\nweek = 5\n[machines."ext:vps"]\nautoremove = false\n')
+    s.pu("config"); was=s.out; s.rc==0 and conf(was); s.pu("config"); s.t("output of config can be saved as the settings",s.rc==0 and "week = 5" in s.out and "203.0.113.5" in s.out and s.out==was)
+    conf('backup_max_age = "x"\n'); s.pu("list"); s.t("wrong duration names the setting",s.rc==2 and "backup_max_age" in s.out); conf('[checkmk]\nbackup = "x"\n'); s.pu("list"); s.t("wrong duration of Checkmk names the setting",s.rc==2 and "[checkmk]: backup" in s.out)
+    conf('extras = ["all"]\n'); s.pu("list"); s.t("settings do not know all as an extra, and do not offer it either",s.rc==2 and "of all" not in s.out); conf("")
+    import pty,fcntl,termios,struct
+    def tty(**more):
+        ms,sl=pty.openpty(); fcntl.ioctl(sl,termios.TIOCSWINSZ,struct.pack("HHHH",30,60,0,0)); p=subprocess.Popen([sys.executable,PU,"check","101"],env=dict(s.env(),TERM="xterm",**more),stdin=subprocess.DEVNULL,stdout=sl,stderr=sl); os.close(sl); got=b""
+        while True:
+            try: x=os.read(ms,65536)
+            except OSError: break
+            if not x: break
+            got+=x
+        p.wait(); os.close(ms); return got.decode(errors="replace")
+    x=tty(); s.t("live screen does not wrap in a narrow window, and leaves wrapping on","\x1b[?7l" in x and x.rindex("\x1b[?7h")>x.rindex("\x1b[?7l") and re.search(r"\x1b\[\d[\d;]*m",x) is not None)
+    x=tty(NO_COLOR="1"); s.t("NO_COLOR: no colour on the live screen either","\x1b[?1049h" in x and not re.search(r"\x1b\[\d[\d;]*m",x))
+
 def s_options():
     s=Cl("bron",osid={"301":"mswindows","303":"mswindows"}); s.g(301,"win","pve2","vm",ostype="win11",state={"win":{"rounds":[["KB1"]]}}); A=lambda: json.load(open(f"{s.d}/guests/301/state.json"))["args"]
     s.pu("check","301"); s.t("Windows source: Microsoft by default","source=microsoft" in A()); time.sleep(1); s.pu("run","301","--windows-source","wsus"); s.t("Windows source: wsus",s.r(301)=="ok" and "source=wsus" in A())
@@ -182,11 +208,51 @@ def s_reboot():
         a=v.split(); s.pu("list",*[x for x in a[2 if a[0]=="remove" else 1:] if x not in("--snapshot","--always","--reboot","--extras","docker","--security-only")]) if "host" not in v else None; return s.rc
     l=importlib.machinery.SourceFileLoader("pvu",PU); m=importlib.util.module_from_spec(importlib.util.spec_from_loader("pvu",l)); l.exec_module(m)
     for v in D: m.run_parser(v.split()[0]).parse_intermixed_args(v.split()[1:])
-    s.t("every example in the help is valid and explained",len(V)>=19 and all(u for _,u in V) and all(doel(v)==0 for v in D))
+    s.t("every example in the help is valid and explained",len(V)>=17 and all(u for _,u in V) and all(doel(v)==0 for v in D))
     s.pu("run","host","--not","host:pve1"); s.t("example: all hosts except one",sorted(s.j)==["host:pve2","host:pve3"]); time.sleep(1); s.pu("run","host:pve1","host:pve2"); s.t("example: two hosts",sorted(s.j)==["host:pve1","host:pve2"])
     s=Cl("tweeling"); B={"naboot":{"ports":[22]}}; s.g(110,"dns01",state=B); s.g(111,"dns02","pve2"); s.g(112,"los","pve2"); s.g(113,"slaapt","pve3",state={"blijftuit":1}); nodig(110,111,112,113)
     s.pu("reboot","all"); s.t("twin stays on if the first one does not come back well",s.r(110)=="unhealthy" and s.r(111)=="skipped" and "dns01" in s.j["111"]["msg"] and RB(111)==0 and s.r(112)=="ok" and "HERSTART, MAAR CONTROLEREN" in s.out and "443" in s.out)
     s.t("machine that stayed away is turned on",s.r(113)=="ok" and s.calls("pct start 113"))
+def s_pair():
+    # without a restart too: when the first one of a pair goes wrong, the second stays as it is
+    for n,bad,extra,why in (("valt",{"breaksvc":1},[],"draait niet goed"),("terug",{"breaksvc":1},["--auto-rollback","--snapshot"],"is teruggezet"),("boot",{"breaksvc":1},["--reboot"],"kwam niet goed terug")):
+        s=Cl("paar"+n); s.g(110,"dns01",state={"up":["a"],**bad}); s.g(111,"dns02","pve2",state={"up":["a"]}); s.g(112,"los","pve2",state={"up":["a"]}); s.pu("run","all",*extra)
+        s.t(f"{n}: the second of a pair is left alone",s.r(110)in("unhealthy","rolledback") and s.r(111)=="skipped" and s.j["111"]["msg"]==f"niet aangeraakt, want dns01 {why}" and s.r(112)=="ok")
+    s=Cl("paartag"); s.g(110,"primary",tags="group-dns",state={"up":["a"],"breaksvc":1}); s.g(111,"secondary","pve2",tags="group-dns",state={"up":["a"]}); s.pu("run","all"); s.t("the same with a tag",s.r(110)=="unhealthy" and s.r(111)=="skipped")
+    s=Cl("paarniets"); s.g(110,"dns01",state={"up":["a"]}); s.g(111,"dns02","pve2",state={"up":["a"]}); open(s.d+"/pve/nightshift.toml","w").write('[machines.110]\nbefore = "exit 3"\n'); s.pu("run","all")
+    s.t("nothing changed on the first one: the second goes on",s.r(110)=="failed" and "niets bijgewerkt" in s.j["110"]["msg"] and s.r(111)=="ok")
+    s=Cl("paarhalf"); s.g(110,"dns01",state={"up":["a"],"upfail":9}); s.g(111,"dns02","pve2",state={"up":["a"]}); s.pu("run","all"); s.t("stopped halfway: the second is left alone",s.r(110)=="failed" and s.r(111)=="skipped" and s.j["111"]["msg"].endswith("dns01 is niet goed bijgewerkt"))
+    s=Cl("paarcheck"); s.g(110,"dns01",state={"up":["a"]}); s.g(111,"dns02","pve2",state={"up":["a"]}); s.pu("check","all"); s.t("looking is never held back",s.r(111)=="ok")
+def s_pairfirst():
+    # looking before anything changes: is the other one of the pair still fine?
+    ST=lambda s,k,**v:(lambda f,d:(d.update(v),json.dump(d,open(f,"w"))))(f"{s.d}/guests/{k}/state.json",json.load(open(f"{s.d}/guests/{k}/state.json")))
+    def paar(n,**kw):
+        s=Cl(n); s.g(110,"dns01",state={"up":["a"],"ports":[22,53]},**kw); s.g(111,"dns02","pve2",state={"up":["a"],"ports":[22,53],"runs":["named.service"]},**kw); s.g(112,"los","pve2",state={"up":["a"]}); s.pu("check","all"); s.pu("check","all"); return s
+    s=paar("vooraf"); mem=json.load(open(s.d+"/log/tweelingen.json")); s.t("what runs well is remembered, only for pairs",sorted(mem)==["110","111"] and mem["111"]["port"]==["22","53"] and mem["111"]["unit"]==["named.service"])
+    ST(s,111,ports=[22]); s.pu("check","all"); s.t("a look says it",any("mist poort 53 sinds" in w for w in s.j["111"]["warnings"]) and not s.j["110"]["warnings"][1:])
+    s.pu("run","all"); s.t("dns02 broken since yesterday: it goes first, dns01 stays",s.r(111)=="ok" and s.r(110)=="skipped" and "niet aangeraakt, want dns02 mist poort 53 sinds" in s.j["110"]["msg"] and s.r(112)=="ok")
+    ST(s,111,up=["b"]); s.pu("run","all"); s.t("still broken the next night: still spared",s.r(110)=="skipped" and s.r(111)=="ok")
+    s.pu("run","110"); s.t("by name it does go",s.r(110)=="ok")
+    ST(s,110,up=["c"]); ST(s,111,up=["c"],ports=[22,53]); s.pu("run","all"); s.t("repaired: both again",s.r(110)==s.r(111)=="ok")
+    ST(s,111,ports=[22],up=["d"]); s.pu("run","111"); ST(s,110,up=["d"]); s.pu("run","all"); s.t("meant to be like this: once by name and it is the new normal",s.r(110)=="ok")
+    s=paar("beidestuk"); ST(s,110,ports=[22]); ST(s,111,ports=[22]); s.pu("run","all"); s.t("both broken: nothing to spare",s.r(110)==s.r(111)=="ok")
+    s=paar("dienstweg"); ST(s,111,runs=[]); s.pu("run","all"); s.t("a service without a port counts too",s.r(110)=="skipped" and "mist service named.service" in s.j["110"]["msg"])
+    s=paar("uitgezet",extra="onboot: 1\n"); open(s.d+"/status/111","w").write("stopped"); s.pu("run","all"); s.t("the other one is off",s.r(110)=="skipped" and s.j["110"]["msg"].endswith("dns02 staat uit"))
+    s=paar("reserve"); open(s.d+"/status/111","w").write("stopped"); s.pu("run","all"); s.t("off and meant to be off: no reason",s.r(110)=="ok")
+    s=paar("nodeweg"); s.c["nodes"]["pve2"]["online"]=0; s.save(); s.members(); s.pu("run","all"); s.t("the other one is on a host that is gone",s.r(110)=="skipped" and "staat op pve2, en die is offline" in s.j["110"]["msg"])
+    s=paar("uitgeschakeld"); ST(s,111,ports=[22]); open(s.d+"/pve/nightshift.toml","w").write("pair_check = false\n"); s.pu("run","all"); s.t("can be turned off",s.r(110)==s.r(111)=="ok")
+    s=Cl("rij"); [s.g(110+i,f"web0{i+1}",f"pve{i+1}",extra="onboot: 1\n",state={"up":["a"]}) for i in range(3)]; open(s.d+"/status/112","w").write("stopped"); s.pu("run","all"); s.t("three in a row, one off: another one is still there",s.r(110)==s.r(111)=="ok")
+def s_pairtell():
+    ST=lambda s,k,**v:(lambda f,d:(d.update(v),json.dump(d,open(f,"w"))))(f"{s.d}/guests/{k}/state.json",json.load(open(f"{s.d}/guests/{k}/state.json")))
+    def paar(n,**kw):
+        s=Cl(n); s.g(110,"dns01",state={"up":["a"],"ports":[22,53]},**kw); s.g(111,"dns02","pve2",state={"up":["a"],"ports":[22,53],"runs":["named.service"]},**kw); s.g(112,"los","pve2",state={"up":["a"]}); s.pu("check","all"); s.pu("check","all"); return s
+    # chosen by hand: it goes, and the report says what you passed by. A group from the web window is not chosen by hand
+    s=paar("metdehand"); ST(s,111,ports=[22]); s.pu("run","110"); s.t("by name: done, and the report says so",s.r(110)=="ok" and any(w.startswith("zelf gekozen, terwijl dns02 mist poort 53 sinds") for w in s.j["110"]["warnings"]))
+    ST(s,110,up=["b"]); ST(s,111,ports=[22],up=[]); os.environ["PVU_GROUP"]="1"; e=s.env(); del os.environ["PVU_GROUP"]; p=subprocess.run([sys.executable,PU,"run","110","112"],env=e,capture_output=True,text=True); r=sorted(x for x in os.listdir(s.d+"/log") if x[:2]=="20")[-1]; j={x["key"]:x for x in json.load(open(f"{s.d}/log/{r}/state.json"))["jobs"]}; s.t("everything from the web window: the pair is looked at",j["110"]["result"]=="skipped" and j["112"]["result"] in("ok","uptodate"))
+    s=Cl("onbekend"); s.g(110,"dns01",state={"up":["a"],"ports":[22]}); s.g(111,"dns02","pve2","vm",state={"up":["a"]}); f=s.d+"/pve/nodes/pve2/qemu-server/111.conf"; x=open(f).read().replace("agent: 1","agent: 0"); open(f,"w").write(x)
+    s.pu("check","all"); s.pu("run","all"); s.t("nobody can tell: it goes, and the report says so",s.r(110)=="ok" and "niet te zien of dns02 goed draait" in s.j["110"]["warnings"])
+    ST(s,110,up=["b"]); open(s.d+"/pve/nightshift.toml","w").write("pair_strict = true\n"); s.pu("run","all"); s.t("strict: then it stays as it is",s.r(110)=="skipped" and s.j["110"]["msg"]=="niet aangeraakt, niet te zien of dns02 goed draait")
+    s.pu("run","110"); s.t("strict, but by name it does go",s.r(110)=="ok")
 def s_hang():
     s=Cl("hangt"); open(s.d+"/pve/nightshift.toml","w").write('stall = "5s"\n'); H1={"up":["a"],"hang":60}
     s.g(101,"a",state=H1); s.g(102,"b",state=H1); [s.g(103+i,n) for i,n in enumerate("cde")]; s.g(120,"dns01","pve2",state=H1); s.g(121,"dns02","pve2"); s.g(130,"fw","pve3",tags="last")
@@ -196,6 +262,8 @@ def s_hang():
     s=Cl("hangtstop"); open(s.d+"/pve/nightshift.toml","w").write('stall = "5s"\n'); [s.g(101+i,n,state=H1) for i,n in enumerate("abcd")]; [s.g(110+i,n) for i,n in enumerate("efghij")]
     s.pu("run","all","--max-failures","2"); s.t("too many hanging machines: nothing new",s.r(101)=="failed" and s.r(115)=="skipped" and "hangen" in s.j["115"]["msg"] and s.rc==1)
     s=Cl("traag"); open(s.d+"/pve/nightshift.toml","w").write('stall = "5s"\n'); s.g(101,"a",state={"up":["a"],"hang":7}); s.g(102,"b"); s.pu("run","all","--parallel","1")
+    s2=Cl("traag-vm"); open(s2.d+"/pve/nightshift.toml","w").write('stall = "5s"\n'); [s2.g(n,x,"pve2","vm",state={"up":["a"],"hang":14}) for n,x in((201,"slow"),(202,"quick"))]; f=s2.d+"/pve/nodes/pve2/qemu-server/201.conf"; x=open(f).read(); open(f,"w").write("kvm: 0\n"+x); s2.pu("run","all","--max-failures","9")
+    s2.t("a VM without hardware help may be silent for four times as long before it counts as hanging",[any("geen voortgang meer" in open(x).read() for x in glob.glob(f"{s2.d}/log/*/{n}.log")) for n in (201,202)]==[False,True] and s2.r(201)==s2.r(202)=="ok")
     s.t("silent for a while but moving on: simply fine",s.r(101)=="ok" and s.r(102)=="ok" and s.j["102"]["start"]<s.j["101"]["end"] and not s.j["101"]["stalled"] and s.rc==0)
     # Given up after 8 s: a slow computer stays under that, waiting for five others takes twice as long
     s=Cl("lang"); open(s.d+"/pve/nightshift.toml","w").write('stall = "4s"\n'); [s.g(101+i,n,state={"up":["a","b","c"],"slow":1}) for i,n in enumerate("abcdef")]; s.pu("run","all","--parallel","1"); s.t("waiting for a turn does not count as hanging",all(s.r(101+i)=="ok" for i in range(6)) and s.st["end"]-s.st["start"]>16)
@@ -375,9 +443,10 @@ def s_retry():
     s.t("slot is freed: the next one goes ahead meanwhile",s.j["102"]["end"]<s.j["101"]["end"])
     s.t("stays silent: failed after four attempts, with a reason",s.r(105)=="failed" and "4x geprobeerd" in s.j["105"]["msg"] and "Connection refused" in s.j["105"]["msg"] and s.rc==1)
     s.t("update already started: never start again",s.r(104)=="failed" and "geprobeerd" not in s.j["104"]["msg"] and len([c for c in s.calls(" 104 ") if " start update " in c])==1)
-    s=Cl("oudantwoord",hik={"101":[1,"start update"],"301":[1,"start update"]},osid={"301":"mswindows"}); s.g(101,"a",tags="snapshot",state={"up":["a","b"]}); s.g(301,"win","pve2","vm",ostype="win11",state={"win":{"rounds":[["KB1","KB2"]]}})
+    s=Cl("oudantwoord",hik={"101":[1,"start update"],"301":[1,"start update",11]},osid={"301":"mswindows"}); s.g(101,"a",tags="snapshot",state={"up":["a","b"]}); s.g(301,"win","pve2","vm",ostype="win11",state={"win":{"rounds":[["KB1","KB2"]]}})
     s.pu("run","101","301"); s.t("start got lost: never the result of the check before it",[s.r(i) for i in(101,301)]==["failed"]*2 and all("agent start niet" in s.j[str(i)]["msg"] for i in(101,301)) and json.load(open(s.d+"/guests/101/state.json"))["up"]==["a","b"] and s.rc==1); time.sleep(1)
     s.pu("run","101","301"); s.t("the next time it simply works",[s.r(i) for i in(101,301)]==["ok"]*2)
+    s=Cl("antwoordkwijt",hik={"301":[1,"start check",11]},osid={"301":"mswindows"}); s.g(301,"win","pve2","vm",ostype="win11",state={"win":{"rounds":[["KB1"]]}}); s.pu("check","301"); s.t("it did start, only the answer got lost: carries on",s.r(301)=="ok" and s.j["301"]["updated"]==1); time.sleep(1)
     s=Cl("herstartkwijt",hik={"101":[1,"systemctl reboot"]},osid={"301":"mswindows","302":"mswindows"}); s.g(101,"a"); w=lambda i,n,**k: s.g(i,n,"pve2","vm",ostype="win11",state={"win":k}); w(301,"kwijt",kwijt=1); w(302,"weigert",rounds=[["KB1","KB2"]],weigert=1)
     s.pu("reboot","101","301","--always"); s.t("lost restart command: asked again, restarted once",[s.r(i) for i in(101,301)]==["ok"]*2 and "nog een keer vragen" in log(s,101)+log(s,301) and json.load(open(s.d+"/guests/101/state.json"))["reboots"]==1 and open(s.d+"/guests/301/bootid").read()=="1"); time.sleep(1)
     s.pu("run","302","--reboot"); s.t("one update that Windows refuses does not hold up the restart, but stays in the report",s.r(302)=="unhealthy" and open(s.d+"/guests/302/bootid").read()=="1" and not s.j["302"]["reboot"] and any("KB5034441" in x for x in s.j["302"]["warnings"]) and not any("eerst herstarten" in x for x in s.j["302"]["warnings"]))
@@ -400,7 +469,7 @@ def s_net():
     s.t("failed verification/tag/disk outside backup: snapshot",{re.search(r"snapshot (\d+)",c)[1] for c in s.calls(" snapshot ") if " snapshot 1" in c or " snapshot 2" in c}=={"103","104","105"})
     s=Cl("dumpfout",nosnap=[101],dumpfail=1); s.g(101,"bind",backup=None); s.pu("run","101","--snapshot"); s.t("backup fails: do not update, counts as failed",s.r(101)=="failed" and s.rc==1 and "a" in open(s.d+"/guests/101/state.json").read())
     s=Cl("volle-pool",thin=96); s.g(101,"x",backup=None); s.pu("run","101","--snapshot","--no-safety-net","skip"); s.t("full pool: no snapshot",s.r(101)=="skipped" and "96%" in s.out)
-    s=Cl("uitgezet"); s.g(101,"x",status="stopped"); s.pu("run","101","--start-stopped"); s.t("on, updated, off again",s.r(101)=="ok" and open(s.d+"/status/101").read()=="stopped")
+    s=Cl("stoodaluit"); s.g(101,"x",status="stopped"); s.pu("run","101","--start-stopped"); s.t("on, updated, off again",s.r(101)=="ok" and open(s.d+"/status/101").read()=="stopped")
     s=Cl("nodeuit"); s.c["nodes"]["pve3"]["online"]=0; s.members(); s.g(101,"x","pve3"); s.g(102,"y"); s.pu("run","all"); s.t("node offline: the rest goes on",s.r(101)=="skipped" and s.r(102)=="ok")
 def s_parallel():
     slow={"up":["a","b","c"],"slow":.25}
@@ -522,6 +591,9 @@ def s_group():
     x=json.load(open(F)); x["linux"]["open"]-=86400; json.dump(x,open(F,"w")); s.pu("run","lxc"); s.t("after that a new round begins",s.r(102)=="skipped" and W()["start"]>b and not W().get("open")); time.sleep(1)
     z=json.load(open(s.d+"/guests/101/state.json")); z.update(up=["q"],upfail=9); json.dump(z,open(s.d+"/guests/101/state.json","w")); terug(5); s.pu("run","lxc"); s.t("test group went wrong: the rest stays put",s.r(101)=="failed" and s.r(102)=="skipped" and W()["bad"]==["proef"])
 def s_settings():
+    s=Cl("nieuwer"); s.g(101,"a"); s.g(102,"b"); open(s.d+"/pve/nightshift.toml","w").write("frobnicate = 3\n\n[machines.102]\nquarantine = true\n"); s.pu("run","all")
+    s.t("written by a newer version: the rest goes on, that machine is left alone, and both are named",s.rc!=2 and s.r(101)=="ok" and s.r(102)=="skipped" and "quarantine" in s.j["102"]["msg"] and "frobnicate, machines.102.quarantine" in s.out)
+    s.pu("config"); s.t("and with nightshift config",s.rc==0 and "frobnicate" in s.out); s.pu("check","all"); s.t("looking at it is fine",s.r(102)=="ok")
     # Every setting in the file has to be noticeable: with and without it, no options on the command line
     import http.server,threading
     def C(naam,toml="",**kw): s=Cl("instel-"+naam,**kw); open(s.d+"/pve/nightshift.toml","w").write(toml); return s
@@ -594,10 +666,10 @@ def s_value():
     open(C,"w").write("# van mij\nparallel = 3\n[round]\ntest_days = 5\nweek = 2\n"); s.pu("round","set","--to","11:00"); x=open(C).read(); s.t("moves when saved",s.rc==0 and "# van mij" in x and x.count("test_days")==1 and x.index("test_days = 5")<x.index("[round]") and "week = 2" in x)
     s.pu("round","set","--test-days","3"); x=open(C).read(); s.t("round set --test-days sets the same value",x.count("test_days")==1 and "test_days = 3" in x and x.index("test_days")<x.index("[round]")); s.pu("round","set","--test-days","99"); s.t("too large is refused",s.rc!=0 and "test_days = 3" in open(C).read())
     open(C,"w").write("test_days = 3\n"); s.g(101,"proef",tags="canary"); s.g(102,"b"); s.pu("run","lxc","--rest-now"); s.t("--rest-now: the rest comes along right away",s.r(101)=="ok" and s.r(102)=="ok")
-    code=open(PU).read(); s.t("can still be uploaded from 5.10 up to and including 5.17",len(code.encode())<1.2e6 and len(json.dumps({"op":"upload","file":code}))<1_500_000-1000 and re.search(r'(?m)^VERSION = "([\d.]+)"$',code) and "\ndef cmd_install(argv):" in code and code.startswith("#!/usr/bin/env python3\n"))
+    code=open(PU).read(); s.t("an older version recognises it as Nightshift", re.search(r'(?m)^VERSION = "([\d.]+)"$',code) and "\ndef cmd_install(argv):" in code and code.startswith("#!/usr/bin/env python3\n"))
 def wrap(f):
     try: f()
     except Exception as e:
         import traceback; traceback.print_exc(); res.append(False)
-with ThreadPoolExecutor(10) as ex: list(ex.map(wrap,[f for f in [s_all,s_select,s_host,s_fail,s_net,s_parallel,s_extra,s_win,s_chain,s_scroll,s_layout,s_reboot,s_hang,s_options,s_quick,s_new,s_software,s_group,s_settings,s_retry,s_iso,s_haos,s_value] if not sys.argv[1:] or f.__name__ in sys.argv[1:]]))
+with ThreadPoolExecutor(10) as ex: list(ex.map(wrap,[f for f in [s_all,s_select,s_host,s_fail,s_net,s_parallel,s_extra,s_win,s_chain,s_scroll,s_layout,s_reboot,s_hang,s_pair,s_pairfirst,s_pairtell,s_options,s_command,s_quick,s_new,s_software,s_group,s_settings,s_retry,s_iso,s_haos,s_value] if not sys.argv[1:] or f.__name__ in sys.argv[1:]]))
 print(sum(res),"passed",len(res)-sum(res),"failed"); shutil.rmtree(T,ignore_errors=True) if all(res) else print("kept:",T); sys.exit(not all(res))

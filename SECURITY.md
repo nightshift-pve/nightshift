@@ -8,15 +8,34 @@ Only the latest version gets fixes.
 
 ## Signed versions
 
-Every version from 5.34.0 on is signed. The key is not on GitHub. Nightshift only installs a new version by itself, with one click or with `self-update`, if the signature is right. The very first install has no older version to do that check, so do it yourself if you want to be sure:
+Every version from 5.34.0 on is signed. Only the maintainer has the key to sign with, and it is kept off GitHub: someone who gets into the repository still cannot make a version that Nightshift accepts. Nightshift only installs a new version by itself, with one click or with `self-update`, if the signature is right. The very first install has no older version to do that check, so do it yourself if you want to be sure:
 
 ```bash
-curl -fLO https://github.com/nightshift-pve/nightshift/releases/latest/download/nightshift.sig
-curl -fLO https://raw.githubusercontent.com/nightshift-pve/nightshift/main/release.pub
-openssl dgst -sha256 -verify release.pub -signature nightshift.sig nightshift
+U=https://github.com/nightshift-pve/nightshift/releases/latest/download
+curl -fLO $U/nightshift && curl -fLO $U/nightshift.sig && curl -fLO https://nightshift-pve.app/release.pub &&
+openssl dgst -sha256 -verify release.pub -signature nightshift.sig nightshift && python3 nightshift install
+```
+
+The same key is in [`release.pub`](release.pub) in this repository and at `https://nightshift-pve.app/release.pub`. Its fingerprint:
+
+```
+$ openssl pkey -pubin -in release.pub -outform DER | sha256sum
+5ff521a5e127ca9d55013fe71ee2d8e13b3bc51f6e4f580e60b8b46250ee0ddf
 ```
 
 An administrator who is signed in as `root@pam` can still upload a file without a signature, such as one you built yourself.
+
+## Machines without internet
+
+With `gateway` on, a machine gets its updates through its own host. For as long as the update takes there is one way out, to the package sources of that machine: only the names it had at the first update after turning this on, only ports 80 and 443, and only public addresses, unless you name a source in your own network. What to know:
+
+- HTTPS stays closed, so only the name is looked at. A machine can put anything in what it sends to such a server.
+- During the update everybody inside the machine can use that way out, not only the package manager.
+- A VM has a temporary network card for that time, on a network of its own with nothing else on it.
+
+Turn it on only for a machine that may talk to its package sources.
+
+A cluster that reaches nothing but Nightshift Business can fetch its updates there (`nightshift connect --through on`, off by default). The gateway stays the same, only its way out is another: it gets a ticket for one update, never the token of the cluster. HTTPS stays closed to the other side, and packages and versions of Nightshift are checked here as always. While a host itself is updated, every program on that host can use its way out, to the names of that update. Everything about it is in [link.md](docs/link.md).
 
 ## Machines outside Proxmox
 

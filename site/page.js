@@ -3,7 +3,7 @@
 {
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],calm=matchMedia('(prefers-reduced-motion:reduce)').matches,root=document.documentElement;
 const{M,state,twin1,twin2,broken,todo,updates}=Night;root.classList.add('js');
-let city=null;try{city=City($('#sky'),calm)}catch(e){console.warn(e)}if(!city)root.classList.add('flat');
+let city=null;try{city=City($('#sky'),calm)}catch(e){console.warn(e)}const flat=()=>root.classList.add('flat');if(!city)flat();$('#sky').addEventListener('webglcontextlost',flat);
 
 // ---------- Where are we in the night?
 const steps=$$('.step'),cards=steps.map(s=>s.firstElementChild),CLOCK=[[0,-2],[1,0],[2,20],[3,40],[4,170],[5,220],[6,290],[7,455],[8,560]];let parts=[];
@@ -18,7 +18,7 @@ $('#sum').innerHTML=[['machines updated',todo],['updates installed',updates],['r
 
 // ---------- Labels that hang in the 3D scene
 const tags=$$('#tags b');
-function label(i,p,txt,k,a,dy=0){const e=tags[i],q=a>.01&&p&&city.project(p);if(!q){if(e._s){e._s='';e.style.opacity=0}return}if(e._t!==txt+k){e._t=txt+k;e.textContent=txt;e.className=k}const w=e.offsetWidth;e.style.opacity=a;e._s=1;e.style.transform=`translate(${clamp(q[0]-w/2,10,innerWidth-w-10)}px,${Math.max(q[1]+dy,86)}px)`}
+function label(i,p,txt,k,a,dy=0){const e=tags[i],q=a>.01&&p&&city.project(p);if(!q){if(e._s){e._s='';e.style.opacity=0}return}if(e._t!==txt+k){e._t=txt+k;e.textContent=txt;e.className=k}const w=e.offsetWidth;e.style.opacity=a;e._s=1;e.style.transform=`translate(${clamp(q[0]-w/2,10,innerWidth-w-10)}px,${Math.max(q[1]+dy,innerWidth<=900?126:86)}px)`}
 function labels(){const a4=span(T,4.06,4.2)*(1-span(T,4.94,5.03)),lo=m=>[m.s.p[0],m.s.p[1]-.42,m.s.p[2]+.1];
  if(a4>0){[twin1,twin2].forEach((m,i)=>{const s=state(m,T)[0];label(i,lo(m),m.name+({wait:m===twin2&&T>twin1.t0?' waits':' next',busy:' updating',ok:' is back'}[s]||''),{busy:'hot',ok:'good'}[s]||'wait',a4,8)});return}
  const a5=span(T,5.12,5.22)*(1-span(T,5.86,5.95)),[s,p]=state(broken,T),z=s==='bad'?'0x80073712':s==='fix'?p<.34?'reading the log':p<.74?'repairing components':'trying again':s==='ok'?'repaired, up to date':'updating';label(0,lo(broken),'files01  '+z,{bad:'bad',fix:'blue',ok:'good'}[s]||'hot',a5,10);

@@ -15,7 +15,7 @@ unset LANGUAGE
 
 D=$R/var/lib/pve-update
 W=$D/work
-ALPINE="" PM=""
+ALPINE="" PM="" VIA="" FIXED=""
 APTO="-y -q -o DPkg::Lock::Timeout=300 -o Acquire::Retries=3 -o Dpkg::Use-Pty=0 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
 LISTO=""
 LOCKWAIT=${PVU_LOCKWAIT:-10}
@@ -85,6 +85,17 @@ pk_ready() { # from the latest simulation, without what is held -> $W/pkr
       else { if ($3 ~ /^\[/) {o=$3; gsub(/[][]/,"",o)}
         if (match($0,/[(][^ )]+/)) v=substr($0,RSTART+1,RLENGTH-1) }
       if ((ONLY!="1" || x) && !d[n]++) print n "|" o "|" v "|" x}' "$W/sec" "$W/hold" "$W/sim" >"$W/pkr"
+  is_alpine || is_rp || pk_src
+}
+# The source package of what is ready: lists of flaws go by that name. Only for updates that come from Debian or Ubuntu itself, not from
+# Proxmox or anyone else, and only when both packages count their versions the same way. A kernel counts where it really runs: in a VM.
+pk_src() { # -> $W/pks: name|source
+  # shellcheck disable=SC2016
+  dpkg-query -W -f='${db:Status-Abbrev}|${Package}|${Version}|${source:Package}|${source:Version}\n' 2>/dev/null | awk -F'|' -v ROLE="$ROLE" '
+    FILENAME==ARGV[1]{if ($0 ~ /^Inst [^(]*[(][^ ]+ (.*, )?(Debian|Debian-Security|Ubuntu|UbuntuESM|UbuntuESMApps):[0-9]/) {split($0,p," "); sub(/:.*/,"",p[2]); own[p[2]]=1}; next}
+    substr($1,2,1)!="i" || !($2 in own) {next}
+    $4 ~ /^linux(-signed-.*)?$/ {if (ROLE!="host" && ROLE!="lxc" && $2 ~ /^linux-image-/) print $2 "|linux"; next}
+    {sub(/[+]b[0-9]+$/,"",$3); sub(/[+]b[0-9]+$/,"",$5); if ($4!="" && $3==$5) print $2 "|" $4}' "$W/sim" - | sort -u >"$W/pks"
 }
 pk_done() { # compares with the versions from before the update -> $W/pkd
   [ -s "$W/pk0" ] || return 0
@@ -127,7 +138,8 @@ own_cmd() { # code in base64
     return 1
   fi
   [ -s "$W/eigen.sh" ] || return 0
-  if have timeout; then limit 900 sh "$W/eigen.sh"; else sh "$W/eigen.sh"; fi
+  ([ -z "$VIA" ] || no_proxy_       # that way out is for the updates alone
+  if have timeout; then limit 900 sh "$W/eigen.sh"; else sh "$W/eigen.sh"; fi)
 }
 before_cmd() { # once, just before the first real change
   [ -z "$BEGUN" ] && [ -n "$PRE$POST" ] || return 0
@@ -219,7 +231,7 @@ hold_off() {
 }
 hold_list() { # -> $W/hold: what is held and is installed here too
   : >"$W/hold"
-  [ -n "$HOLD" ] && printf '%s\n' "$HOLD" | tr , '\n' >"$W/hold"
+  [ -n "$HOLD" ] && printf '%s\n' "$HOLD" | tr , '\n' | sed 's/:.*//' >"$W/hold"      # apt names the hold of nginx:amd64 plain nginx
   # UniFi has its turn among the apps, behind a safety net
   [ "$MODE" = check ] || [ "$MODE" = update ] && has_extra apps && have dpkg-query && dpkg-query -W -f='${db:Status-Abbrev}|\n' unifi 2>/dev/null | grep -q '^.i' && echo unifi >>"$W/hold"
   return 0
@@ -857,6 +869,136 @@ repair() {
 }
 
 # ---------- package lists ----------
+by_proxy() { # address: everything goes through there, whatever the machine itself has set. For this one task, and nothing of it is kept. See rehearse.py and doors.py
+  VIA=$1
+  http_proxy=$1 https_proxy=$1 HTTP_PROXY=$1 HTTPS_PROXY=$1
+  export http_proxy https_proxy HTTP_PROXY HTTPS_PROXY
+  unset no_proxy NO_PROXY all_proxy ALL_PROXY
+  APTO="$APTO -o Acquire::http::Proxy=$1 -o Acquire::https::Proxy=$1 -o Acquire::http::Proxy-Auto-Detect=/bin/true -o Acquire::https::Proxy-Auto-Detect=/bin/true"
+  rp_kind
+  FIXED=""
+  [ "$PM" = dnf ] && (umask 077; rm -rf "$W/repos"; mkdir -p "$W/repos" && for f in "$R"/etc/yum.repos.d/*.repo; do if [ -f "$f" ]; then fixed_places "$f" >"$W/repos/${f##*/}" || exit 1; fi; done) && FIXED=$W/repos
+  :
+}
+fixed_places() { # a file with sources of dnf. In place of a list of mirrors, which can name any place, the address that its makers put in a remark next to it: Rocky and AlmaLinux do
+  awk 'function out(  i) {
+      for (i=1;i<=n;i++) if (!(list[i] && (own || place!=""))) print l[i]
+      if (lists && !own && place!="") print "baseurl=" place
+      n=own=lists=0; place=""
+    }
+    /^[ \t]*\[/ {out()}
+    {l[++n]=$0; list[n]=0}
+    /^[ \t]*(mirrorlist|metalink)[ \t]*=[ \t]*[^ \t]/ {list[n]=lists=1}
+    /^[ \t]*baseurl[ \t]*=/ {own=1}
+    /^[ \t]*#[ \t]*baseurl[ \t]*=[ \t]*https?:\/\/[A-Za-z0-9.-]+\// && !/:\/\/[^\/]*[.]example\// {place=$0; sub(/^[^=]*=[ \t]*/,"",place); sub(/[ \t\r]+$/,"",place)}
+    END {out()}' "$1"
+}
+no_proxy_() { unset http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY; }
+all_sources() { # the same question for every kind of system. 'mirrors:' in front: only a list that names other places
+  rp_kind
+  if is_alpine; then cat "$R/etc/apk/repositories" "$R"/etc/apk/repositories.d/*.list 2>/dev/null | sed -nE 's/^[[:space:]]*(@[^[:space:]]+[[:space:]]+)?([a-z]+:[^[:space:]]*).*/\2/p'
+  elif [ "$PM" = pacman ]; then pacman-conf --repo-list 2>/dev/null | while IFS= read -r x; do pacman-conf --repo="$x" Server 2>/dev/null; done
+  elif [ "$PM" = dnf ]; then
+    for f in "$R"/etc/yum.repos.d/*.repo; do if [ -f "$f" ]; then fixed_places "$f"; echo; echo '[]'; fi; done | awk '
+      function done_() { if (on) { if (list!="") print "mirrors:" list; else { n=split(base,a,/[ \t,]+/); for (i=1;i<=n;i++) if (a[i]!="") print a[i] } } on=1; list=base=key="" }
+      BEGIN {on=0}
+      /^[ \t]*[#;]/ {next}
+      /^\[/ {done_(); if ($0=="[]") on=0; next}
+      /^[ \t]+[^ \t]/ {if (key=="baseurl") base=base " " $0; next}
+      {i=index($0,"="); if (!i) next; key=tolower(substr($0,1,i-1)); gsub(/[ \t]/,"",key); v=substr($0,i+1); gsub(/^[ \t]+|[ \t\r]+$/,"",v)
+       if (key=="baseurl") base=v; else if (key ~ /^(mirrorlist|metalink)$/ && v!="") list=v; else if (key=="enabled") on=(tolower(v) ~ /^(1|yes|true|on)$/)}'
+  elif have apt-get; then sources; fi | sort -u
+}
+# A network card that is only in this VM for one update, see doors.py. Nothing in here outlives a restart, and nobody else may set that card up
+door_card() { # mac: its name
+  for i in "$R"/sys/class/net/*; do
+    [ -e "$i/address" ] && [ ! -e "$i/master" ] && [ "$(tr 'A-F' 'a-f' <"$i/address")" = "$1" ] && { echo "${i##*/}"; return 0; }
+  done
+  return 1
+}
+door_state() { # mac: the ways out and the name servers, without that card
+  n=$(door_card "$1") || n=-
+  { ip -4 route show default; ip -6 route show default; } 2>/dev/null | grep -vE "dev $n( |\$)" | sed -E 's/ (expires|metric|pref|proto|hoplimit) [^ ]+//g; s/ +$//' | sort -u
+  cat "$R/etc/resolv.conf" 2>/dev/null
+}
+door_hook() { # cloud-init sets up new cards here. It hears of one in only one way: by this rule of udev, which it writes itself when its configuration asks for that
+  for f in "$R"/etc/udev/rules.d/*cloud-init*hotplug.rules "$R"/run/udev/rules.d/*cloud-init*hotplug.rules "$R"/usr/lib/udev/rules.d/*cloud-init*hotplug.rules "$R"/lib/udev/rules.d/*cloud-init*hotplug.rules; do
+    [ -e "$f" ] && return 0
+  done
+  return 1
+}
+door_main() { # before|in|out mac place gate port
+  what=$1 mac=$(echo "$2" | tr 'A-F' 'a-f') place=$3 gate=$4 port=$5 net=${3%.*}
+  rules=$R/run/udev/rules.d; rule=$rules/00-nightshift-door.rules units=$R/run/systemd/network; unit=$units/00-nightshift-door.network
+  case $what in
+    before)
+      have ip || { echo no=ip; return; }
+      for d in etc run lib usr/lib; do
+        [ -e "$R/$d/udev/rules.d/75-persistent-net-generator.rules" ] && { echo no=keeps; return; }
+      done
+      ip -4 -o addr show 2>/dev/null | grep -qF " $net." && { echo no=address; return; }
+      ip -4 route show table all 2>/dev/null | grep -qF "$net." && { echo no=address; return; }
+      # NetworkManager and the network service of systemd are told that this card is not theirs. The file is for when that service restarts in the middle
+      if have udevadm && [ -d "$R/run/udev" ]; then
+        mkdir -p "$rules"
+        {
+          echo "ACTION!=\"remove\", SUBSYSTEM==\"net\", ATTR{address}==\"$mac\", ENV{NM_UNMANAGED}=\"1\", ENV{ID_NET_MANAGED_BY}=\"nightshift\"$(door_hook && echo ', RUN:="/bin/true"')"
+          # With := no later rule can start anything for this card any more. That holds when it goes as well, and then this file goes along
+          if door_hook; then echo "ACTION==\"remove\", SUBSYSTEM==\"net\", ENV{ID_NET_MANAGED_BY}==\"nightshift\", RUN:=\"/bin/rm -f $rule\""; fi
+        } >"$rule"
+        if ! udevadm control --reload >/dev/null 2>&1 && door_hook; then rm -f "$rule"; echo no=cloud; return; fi
+      elif door_hook; then echo no=cloud; return; fi
+      [ -d "$R/run/systemd/system" ] && mkdir -p "$units" && printf '[Match]\nMACAddress=%s\n\n[Link]\nUnmanaged=yes\n' "$mac" >"$unit" && chmod 644 "$unit"
+      ;;
+    in)
+      n=$(door_card "$mac") || { echo no=card; return; }
+      if door_hook; then      # did udev really apply that rule to this card?
+        udevadm settle --timeout=10 >/dev/null 2>&1
+        udevadm info --query=property "/sys/class/net/$n" 2>/dev/null | grep -qx 'ID_NET_MANAGED_BY=nightshift' || { echo no=cloud; return; }
+      fi
+      grep -rqswF -e "$n" "$R/etc/network/interfaces" "$R/etc/network/interfaces.d" "$R/etc/netplan" "$R/etc/systemd/network" "$R/etc/NetworkManager/system-connections" && { echo no=named; return; }
+      [ -e "$R/etc/sysconfig/network-scripts/ifcfg-$n" ] && { echo no=named; return; }
+      have nmcli && nmcli dev set "$n" managed no >/dev/null 2>&1
+      [ -e "$R/proc/sys/net/ipv6/conf/$n/disable_ipv6" ] && echo 1 >"$R/proc/sys/net/ipv6/conf/$n/disable_ipv6"
+      ip link set "$n" up && { ip -4 addr show dev "$n" | grep -qF " $place/" || ip addr add "$place/24" dev "$n"; } || { echo no=set; return; }
+      # Somebody else gave this card an address or a way of its own
+      ip -4 -o addr show dev "$n" | grep -vqF " $place/" && { echo no=route; return; }
+      { ip -4 route show table all dev "$n"; ip -6 route show default dev "$n"; } 2>/dev/null | grep -vE "^((local|broadcast) )?$(echo "$net" | sed 's/[.]/[.]/g')[.][0-9/]+( |\$)" | grep -q . && { echo no=route; return; }
+      # Any answer of the gateway will do, also that it does not pass this on
+      if have bash; then bash -c 'exec 3<>"/dev/tcp/$1/$2"' bash "$gate" "$port" 2>/dev/null & x=$!; k=0
+        while kill -0 $x 2>/dev/null && [ $k -lt 5 ]; do sleep 1; k=$((k + 1)); done
+        kill $x 2>/dev/null; if wait $x 2>/dev/null; then echo reach=1; else echo reach=0; fi
+      elif have nc; then if nc -w 5 "$gate" "$port" </dev/null >/dev/null 2>&1; then echo reach=1; else echo reach=0; fi
+      else echo 'reach=?'; fi
+      ;;
+    out)
+      # An earlier question that took too long may still be running, and would write its files again after this
+      for p in $(grep -lF "$2" "$R"/proc/[0-9]*/cmdline 2>/dev/null); do p=${p%/cmdline}; [ "${p##*/}" = $$ ] || kill "${p##*/}" 2>/dev/null; done
+      n=$(door_card "$mac") && { ip addr flush dev "$n"; ip link set "$n" down; } >/dev/null 2>&1
+      if grep -qsF "$mac" "$unit"; then rm -f "$unit"; fi
+      # For cloud-init the rule has to be there until the card is gone and udev is done with that. Then it takes itself away, or this does
+      if grep -qsF "$mac" "$rule" && { [ -z "$n" ] || ! door_hook; }; then
+        door_hook && udevadm settle --timeout=10 >/dev/null 2>&1
+        rm -f "$rule"; udevadm control --reload >/dev/null 2>&1
+      fi
+      if grep -qsF "$mac" "$unit" "$rule"; then echo left=1; fi
+      ;;
+  esac
+  echo "state=$(door_state "$mac" | cksum | tr ' ' -)"
+  echo ok=1
+}
+sources() { # where the updates come from, one address on every line. A list of mirrors in a file is read as well
+  # shellcheck disable=SC2016
+  # Without that option only sources of which something was fetched before are named: not a new one, and none at all in a machine that never fetched anything
+  apt-get indextargets -o APT::Get::IndexTargets::ReleaseInfo=false --format '$(REPO_URI)' 2>/dev/null | sort -u | while IFS= read -r u; do
+    case $u in
+      mirror+file:*) f=${u#mirror+file:}; f=/${f#"${f%%[!/]*}"}
+        while [ -n "$f" ] && [ ! -f "$R$f" ]; do f=${f%/*}; done        # what follows the name of the file belongs to the source
+        if [ -n "$f" ]; then sed -n 's/^[[:space:]]*\([a-z+]*:[^[:space:]]*\).*/\1/p' "$R$f"; else echo "$u"; fi ;;
+      *) echo "$u" ;;
+    esac
+  done | sort -u
+}
 refresh() {
   extra=""
   for try in 1 2 3; do
@@ -902,6 +1044,40 @@ refresh() {
     esac
   done
   grep -qE '^(Hit|Get):' "$W/out"
+}
+
+# ---------- what must work according to the owner ----------
+web_code() { # address: the code it answers with, nothing without an answer, ? when there is no way to ask
+  no_proxy_
+  if have curl; then curl -q -gks -m 10 -o /dev/null -w '%{http_code}' "$1" 2>/dev/null </dev/null | sed 's/^000$//'
+  elif have wget; then
+    { if have timeout; then limit 15 wget -S -O /dev/null -T 10 --no-check-certificate "$1"; else wget -S -O /dev/null -T 10 --no-check-certificate "$1"; fi; } 2>&1 </dev/null |
+      sed -n 's|.*HTTP/[0-9.]* \([1-5][0-9][0-9]\).*|\1|p' | head -n 1
+  else echo '?'; fi
+}
+port_said() { # number: does something listen there? Every list has a heading, so an empty one says nothing
+  p=$1
+  if [ "$PM" = pkg ] && have sockstat; then l=$(sockstat -46l 2>/dev/null | awk '{print $6}')
+  elif have ss; then l=$(ss -ltn 2>/dev/null | awk '{print $4}')
+  elif have netstat; then l=$(netstat -ltn 2>/dev/null | awk '{print $4}')
+  else        # in there it is hexadecimal
+    p=$(printf '%04X' "$1")
+    l=$(cat "$R/proc/net/tcp" "$R/proc/net/tcp6" 2>/dev/null | awk 'NR==1 || $4=="0A" {print $2}')
+  fi
+  if [ -z "$l" ]; then echo '?'
+  elif printf '%s\n' "$l" | grep -q ":$p\$"; then echo yes
+  else echo no; fi
+}
+service_runs() { # name
+  if have systemctl; then systemctl is-active --quiet -- "$1"
+  elif have rc-service; then rc-service "$1" status
+  elif [ "$PM" = pkg ]; then service "$1" onestatus
+  else service "$1" status; fi
+}
+service_said() { # name
+  if ! have systemctl && ! have rc-service && ! have service; then echo '?'
+  elif service_runs "$1" >/dev/null 2>&1 </dev/null; then echo yes
+  else echo no; fi
 }
 
 # ---------- health ----------
@@ -1726,6 +1902,7 @@ docker_update() {
 }
 
 extras_check() {
+  [ -z "$VIA" ] || return 0       # those come from other places than the sources of the packages
   dk=""
   app_step
   for x in docker snap flatpak; do
@@ -2069,7 +2246,8 @@ app_find() { # -> $W/apps
   # What is on hold in the settings stays as it is, apps too
   if [ -n "$APPOFF" ]; then
     printf '%s\n' "$APPOFF" | tr , '\n' >"$W/app.off"
-    awk -F'|' -v OFS='|' 'FILENAME==ARGV[1]{h[$1]=1;next} ($1 in h){$4="off"} {print}' "$W/app.off" "$W/apps" >"$W/apps.new" && mv -f "$W/apps.new" "$W/apps"
+    awk -F'|' -v OFS='|' 'FILENAME==ARGV[1]{if (sub(/[%*]$/,"",$1)) p[$1]=1; else h[$1]=1; next}      # a name that ends in % is a beginning
+      {off=($1 in h); for (x in p) if (index($1,x)==1) off=1; if (off) $4="off"; print}' "$W/app.off" "$W/apps" >"$W/apps.new" && mv -f "$W/apps.new" "$W/apps"
   fi
   return 0
 }
@@ -2548,7 +2726,7 @@ rp_kind() { # sets PM: dnf, pacman, pkg or nothing. Debian can have dnf installe
 }
 is_rp() { rp_kind; [ "$PM" != - ]; }
 is_apt() { ! is_alpine && ! is_rp; }
-dnf_() { COLUMNS=400 dnf '--setopt=*.skip_if_unavailable=True' "$@"; }
+dnf_() { COLUMNS=400 dnf '--setopt=*.skip_if_unavailable=True' ${VIA:+"--setopt=proxy=$VIA" "--setopt=*.proxy=$VIA"} ${FIXED:+"--setopt=reposdir=$FIXED"} "$@"; }
 pac_() { # shellcheck disable=SC2086
   pacman --noconfirm --noprogressbar --color never $PACX "$@"; }
 fpkg() { ASSUME_ALWAYS_YES=yes BATCH=yes pkg "$@"; }
@@ -2804,8 +2982,9 @@ rp_pins() { # what someone fixed here on purpose
 rp_reboot() {
   [ "$ROLE" = lxc ] && return 1
   case $PM in
-    dnf) n=$(rpm -q --qf '%{INSTALLTIME} %{VERSION}-%{RELEASE}.%{ARCH}\n' kernel-core 2>/dev/null | grep -E '^[0-9]' | sort -n | tail -n 1 | cut -d' ' -f2)
-      [ -n "$n" ] && [ "$n" != "$(uname -r)" ] && return 0
+    dnf) k=$(rpm -qf --qf '%{NAME}\n' "/lib/modules/$(uname -r)/vmlinuz" 2>/dev/null | grep -xE 'kernel[a-z0-9-]*' | head -n 1)      # Oracle and ELRepo have one of their own next to it
+      n=$(rpm -q --qf '%{INSTALLTIME} %{VERSION}-%{RELEASE}.%{ARCH}\n' "${k:-kernel-core}" 2>/dev/null | grep -E '^[0-9]' | sort -n | tail -n 1 | cut -d' ' -f2)
+      k=$(uname -r); [ -n "$n" ] && [ "$n" != "${k%%+*}" ] && return 0      # some kinds add +rt or +64k
       dnf_ needs-restarting -r >"$W/boot.raw" 2>&1; [ $? -eq 1 ] && grep -qiE 'reboot (is|should be) (required|.*)|Reboot is required' "$W/boot.raw" ;;
     pacman) [ -d "$R/usr/lib/modules" ] && [ ! -d "$R/usr/lib/modules/$(uname -r)" ] ;;
     pkg) k=$(freebsd-version -k 2>/dev/null); [ -n "$k" ] && [ "$k" != "$(uname -r)" ] ;;
@@ -3073,9 +3252,12 @@ fw_main() {
   finish ok "$up pakketten$([ "$was" != "$new" ] && printf ', %s van %s naar %s' "$FW" "$was" "$new")"
 }
 
-# ---------- a new major version of Debian ----------
+# ---------- a new major version of Debian or Ubuntu ----------
 # First everything is calculated next to the system, with sources and lists of our own. Only when that fits something changes.
-up_next() { case $1 in bullseye) echo bookworm ;; bookworm) echo trixie ;; esac; }
+# Ubuntu recommends do-release-upgrade, and calls it an interactive process: https://ubuntu.com/server/docs/how-to/software/upgrade-your-release/
+# Without somebody at the keyboard it says yes to every question, also about what it removes, it cannot calculate without changing anything, and
+# small containers do not have it. So Ubuntu goes the same way as Debian, and what that tool checks and arranges for a server is done here too (up_ubuntu).
+up_next() { case $1 in bullseye) echo bookworm ;; bookworm) echo trixie ;; jammy) echo noble ;; esac; }
 up_pairs() { # DIR -> "url suite" of every active entry that belongs to the old version; what cannot be read goes to up.odd
   : >"$W/up.odd"
   for f in "$1/sources.list" "$1"/sources.list.d/*.list "$1"/sources.list.d/*.sources; do
@@ -3111,30 +3293,39 @@ up_sources() { # DIR: changes the sources there. What does not have the new vers
   main=""
   while read -r url suite; do
     to=""
-    case $suite in "$UPOLD") to=$UPNEW ;; "$UPOLD"-*) to=$UPNEW-${suite#"$UPOLD"-} ;; esac
+    case $suite in "$UPOLD") to=$UPNEW ;; "$UPOLD"-*) to=$UPNEW-${suite#"$UPOLD"-} ;; "$UPOLD"/?*) to=$UPNEW/${suite#"$UPOLD"/} ;; esac
     real=$url
     case $url in mirror+file:*) real=$(sed -nE 's/^[[:space:]]*(https?:[^[:space:]]+).*/\1/p' "$R/${url#*file:}" 2>/dev/null | head -n 1) ;; mirror+http*) real=${url#mirror+} ;; esac      # the cloud images of Debian have a list of mirrors
-    if base_repo "$real/"; then
+    if [ -z "$UPUB" ] && base_repo "$real/"; then
       case $suite in stable | oldstable) to=$UPNEW ;; stable-* | oldstable-*) to=$UPNEW-${suite#*stable-} ;; esac
-      [ "$to" = "$UPNEW" ] && main=1
-    elif [ -n "$to" ] && ! up_has "$real" "$to" </dev/null; then
-      to=""
-      UPSTAY="$UPSTAY$(echo "$real" | sed -e 's#^[a-z+]*://##' -e 's#/.*##') "
     fi
+    case $real/ in
+      *//*debian.org/* | *//archive.ubuntu.com/* | *//*.archive.ubuntu.com/* | *//security.ubuntu.com/* | *//ports.ubuntu.com/* | *//mirrors.ubuntu.com/*) ;;
+      *) if [ -n "$to" ] && ! up_has "$real" "$to" </dev/null; then      # an address that ends in /debian may be of anybody
+          to=""
+          if [ -n "$UPUB" ]; then     # Ubuntu turns off what does not come along. Its own mirror is known by its updates, and without that one it does not go on
+            if grep -qxF -e "$url $UPOLD-updates" -e "$url $UPOLD-security" "$W/up.all"; then UPWHY="de server met pakketten heeft $suite nog niet voor $UPNEW: $real"; return 1; fi
+            to=-
+          fi
+          UPSTAY="$UPSTAY$(echo "$real" | sed -e 's#^[a-z+]*://##' -e 's#/.*##') "
+        fi ;;
+    esac
+    [ "$to" = "$UPNEW" ] && base_repo "$real/" && main=1
     [ -n "$to" ] && echo "$url $suite $to" >>"$W/up.map"
   done <"$W/up.all"
-  [ -n "$main" ] || { UPWHY="de repo van Debian zelf is niet gevonden in de instellingen van apt"; return 1; }
+  [ -n "$main" ] || { UPWHY="de repo van $UPNAME zelf is niet gevonden in de instellingen van apt"; return 1; }
   for f in "$1/sources.list" "$1"/sources.list.d/*.list "$1"/sources.list.d/*.sources; do
     [ -f "$f" ] || continue
     case $f in
       *.sources) awk -v M="$W/up.map" -v FW="$UPFW" 'BEGIN{while((getline l <M)>0){split(l,p," ");to[p[1] " " p[2]]=p[3]}; RS="";FS="\n"}
         { u="";s="";c=""
           for(i=1;i<=NF;i++) { l=tolower($i); v=$i; sub(/^[^:]*:[ \t]*/,"",v); sub(/[ \t\r]+$/,"",v); if (l ~ /^uris:/) u=v; if (l ~ /^suites:/) s=v }
-          n=split(u,a,/[ \t]+/); m=split(s,b,/[ \t]+/); new=""; hit=0
-          for(j=1;j<=m;j++) { t=b[j]; good=1; for(i=1;i<=n;i++) if (!((a[i] " " b[j]) in to)) good=0; else x=to[a[i] " " b[j]]
-            if (good && n) { t=x; hit=1 }
+          n=split(u,a,/[ \t]+/); m=split(s,b,/[ \t]+/); new=""; hit=0; off=0
+          for(j=1;j<=m;j++) { t=b[j]; good=1; for(i=1;i<=n;i++) { x=to[a[i] " " b[j]]; if (x == "") good=0; if (x == "-") off=1; if (good) y=x }
+            if (good && n) { t=y; hit=1 }
             new=new (j>1?" ":"") t }
           if (NR>1) print ""
+          if (off) { print "Enabled: no"; for(i=1;i<=NF;i++) if (tolower($i) !~ /^enabled:/) print $i; next }
           for(i=1;i<=NF;i++) { l=tolower($i)
             if (hit && l ~ /^uris:/) { x=$i; gsub(/archive\.debian\.org/,"deb.debian.org",x); print x }      # the new version is not in the archive
             else if (hit && l ~ /^suites:/) print "Suites: " new
@@ -3144,7 +3335,8 @@ up_sources() { # DIR: changes the sources there. What does not have the new vers
         /^[ \t]*deb(-src)?[ \t]+(\[[^]]*\][ \t]*)?cdrom:/ {print "# " $0; next}
         /^[ \t]*deb(-src)?[ \t]/ { l=$0; match(l,/^[ \t]*deb(-src)?[ \t]+(\[[^]]*\][ \t]*)?/); h=substr(l,1,RLENGTH); r=substr(l,RLENGTH+1); split(r,p,/[ \t]+/)
           k=p[1] " " p[2]
-          if (k in to) { rest=substr(r,length(p[1])+1); sub(/^[ \t]+/,"",rest); rest=substr(rest,length(p[2])+1)
+          if (to[k] == "-") { print "# " $0; next }
+          if (k in to && to[k] != "") { rest=substr(r,length(p[1])+1); sub(/^[ \t]+/,"",rest); rest=substr(rest,length(p[2])+1)
             if (FW && p[1] ~ /debian/ && rest ~ /non-free/ && rest !~ /non-free-firmware/) sub(/non-free/,"non-free non-free-firmware",rest)
             sub(/archive\.debian\.org/,"deb.debian.org",p[1]); print h p[1] " " to[k] rest; next } }
         {print}' "$f" >"$W/up.new" ;;
@@ -3165,7 +3357,7 @@ up_guard() { # is anything important leaving that does not come back under a new
 }
 up_room() { # MB that the upgrade takes: what is fetched, what it adds, and half a GB to move
   # shellcheck disable=SC2086
-  apt-get $LISTO -q -o Debug::NoLocking=1 --assume-no full-upgrade 2>/dev/null | awk '
+  apt-get $LISTO -q -o Debug::NoLocking=1 --assume-no full-upgrade $UPADD 2>/dev/null | awk '
     function mb(n,u) { gsub(/,/,"",n); return u ~ /^k/ ? n/1000 : u ~ /^G/ ? n*1000 : u ~ /^M/ ? n : 0 }
     /^Need to get/ { g=mb($4,$5); sub(/^.*\//,"",$5); hit=1 }
     /^After this operation/ && /will be used/ { e=mb($4,$5) }
@@ -3173,25 +3365,53 @@ up_room() { # MB that the upgrade takes: what is fetched, what it adds, and half
 }
 up_check() { # everything that has to be right beforehand; UPWHY says what is not
   UPWHY=""
-  [ "$ID" = debian ] || { UPWHY="dit is geen Debian"; return 1; }
+  UPNAME="" UPUB="" UPADD=""
+  case $ID in debian) UPNAME=Debian ;; ubuntu) UPNAME=Ubuntu UPUB=1 ;; *) UPWHY="dit is geen Debian of Ubuntu"; return 1 ;; esac
   UPNEW=$(up_next "$UPOLD")
-  [ -n "$UPNEW" ] || { UPWHY="voor deze versie van Debian is er geen upgrade"; return 1; }
+  [ -n "$UPNEW" ] || { UPWHY="voor deze versie van $UPNAME is er geen upgrade"; return 1; }
   [ -x "$R/usr/lib/apt/apt-helper" ] || { UPWHY="apt is niet compleet"; return 1; }
   UPFW=""; [ "$UPNEW" = bookworm ] && UPFW=1
   [ "$UPNEW" = trixie ] && [ "$(dpkg --print-architecture 2>/dev/null)" = i386 ] && { UPWHY="Debian 13 bestaat niet meer voor 32 bits (i386)"; return 1; }
   p=$(dpkg-query -W -f='${db:Status-Abbrev}|${Package}\n' 2>/dev/null | sed -nE 's/^ii *\|(pve-manager|proxmox-ve|proxmox-backup-server|proxmox-mailgateway(-container)?|pmg-api|proxmox-datacenter-manager)$/\1/p' | head -n 1)
   [ -z "$p" ] || { UPWHY="$p heeft een eigen handleiding voor een nieuwe hoofdversie"; return 1; }
-  [ -z "$PANEL" ] || { UPWHY="cPanel of Plesk bepaalt zelf op welke Debian het draait"; return 1; }
+  [ -z "$PANEL" ] || { UPWHY="cPanel of Plesk bepaalt zelf op welk systeem het draait"; return 1; }
   healthy_dpkg || { UPWHY="apt/dpkg is kapot, kies eerst Repareren"; return 1; }
   p=$(held_now | tr '\n' ' ')
   [ -z "$p" ] || { UPWHY="pakketten staan vast en houden de upgrade tegen: $p"; return 1; }
   [ -z "$HOLD" ] || { UPWHY="de instellingen houden software vast op deze machine: $HOLD"; return 1; }
   p=$(grep -lsE "^[^#]*(n=|a=)?($UPOLD|oldstable)" "$R/etc/apt/preferences" "$R"/etc/apt/preferences.d/* 2>/dev/null | head -n 1)
-  [ -z "$p" ] || { UPWHY="${p#"$R"} legt de oude versie van Debian vast"; return 1; }
+  [ -z "$p" ] || { UPWHY="${p#"$R"} legt de oude versie van $UPNAME vast"; return 1; }
+  [ -z "$UPUB" ] || up_ubuntu
+}
+up_ubuntu() { # what the release upgrader of Ubuntu refuses or adds for a server, see DistUpgradeQuirks.py in it
+  in_=$(installed)
+  p=$(echo "$in_" | grep -xE '([a-z]*ubuntu[a-z]*|ubuntu-[a-z]+)-desktop(-minimal)?' | head -n 1)
+  [ -z "$p" ] || { UPWHY="dit kan alleen met Ubuntu Server, hier staat ook een bureaublad op: $p"; return 1; }
+  if echo "$in_" | grep -qx rabbitmq-server; then UPWHY="RabbitMQ start niet vanzelf in de nieuwe versie, zet dat eerst zelf over"; return 1; fi
+  if echo "$in_" | grep -qx ufw && echo "$in_" | grep -qxE 'iptables-persistent|netfilter-persistent'; then      # one of the two would leave, and with it a firewall
+    UPWHY="ufw en iptables-persistent gaan in de nieuwe versie niet samen, verwijder er eerst een van de twee"; return 1
+  fi
+  for x in bin sbin lib; do
+    [ ! -d "$R/$x" ] || [ -L "$R/$x" ] || { UPWHY="deze machine heeft nog een oude indeling van mappen, installeer eerst het pakket usrmerge"; return 1; }
+  done
+  for x in /var/lib/docker/aufs /var/snap/docker/common/var-lib-docker/aufs; do
+    [ ! -d "$R$x" ] || { UPWHY="Docker gebruikt hier nog aufs, dat bestaat niet meer in de nieuwe versie: $x"; return 1; }
+  done
+  # The DNS resolver is a package of its own since then. Where it is in use it has to come along at once, or no name is found any more
+  if systemctl is-enabled systemd-resolved 2>/dev/null | grep -qx enabled; then UPADD=systemd-resolved; fi
+}
+up_ready() { # right before the new packages come, also from the release upgrader of Ubuntu
+  if [ -r "$R/etc/cloud/build.info" ] && installed | grep -qx grub-pc; then      # a cloud image has no disk chosen for the boot loader, and nobody to ask
+    printf 'grub-pc grub-efi/cloud_style_installation boolean true\ngrub-pc grub-pc/cloud_style_installation boolean true\n' | debconf-set-selections || true
+  fi
+  [ -n "$UPADD" ] && systemctl is-active --quiet systemd-resolved || return 0
+  # Names have to be found while the resolver itself is replaced: until the restart straight from the DNS server
+  mkdir -p "$R/run/systemd/resolved.conf.d" && printf '[Resolve]\nDNSStubListener=no\n' >"$R/run/systemd/resolved.conf.d/nightshift.conf" && systemctl restart systemd-resolved || true
 }
 up_plan() { # with the sources and lists that LISTO points to: does it fit?
-  sim full-upgrade || { UPWHY="apt kan de upgrade niet berekenen: $(grep -E '^(E:| .* : )' "$W/sim" | head -n 2 | tr '\n' ' ')"; return 1; }
-  grep -qE "^Inst base-files .*\(" "$W/sim" || { UPWHY="de repo van Debian $UPNEW geeft geen nieuw systeem"; return 1; }
+  # shellcheck disable=SC2086
+  sim full-upgrade $UPADD || { UPWHY="apt kan de upgrade niet berekenen: $(grep -E '^(E:| .* : )' "$W/sim" | head -n 2 | tr '\n' ' ')"; return 1; }
+  grep -qE "^Inst base-files .*\(" "$W/sim" || { UPWHY="de repo van $UPNAME $UPNEW geeft geen nieuw systeem"; return 1; }
   up_guard || { UPWHY="de upgrade zou verwijderen: $BAD"; return 1; }
   need=$(up_room); f=$(free_mb "$R/var"); g=$(free_mb "$R/")
   [ "${g:-999999}" -ge "${f:-999999}" ] || f=$g
@@ -3215,7 +3435,7 @@ up_run() { # one step, with a second attempt after repairing
 # ordinary updates wait, and the next attempt starts from them.
 up_orig() { # DIR: puts the originals in DIR
   for f in "$UPBK"/*; do
-    case $f in */sources.list) cat "$f" >"$1/sources.list" ;; */\*) ;; *) cat "$f" >"$1/sources.list.d/${f##*/}" ;; esac
+    case $f in */sources.list) cat "$f" >"$1/sources.list" ;; *.list | *.sources) [ -f "$f" ] && cat "$f" >"$1/sources.list.d/${f##*/}" ;; esac      # keys are kept there too
   done
 }
 up_undo() {
@@ -3262,6 +3482,7 @@ up_main() {
   phase "controleren"
   open=""; up_open && { open=1; [ -n "$look" ] || healthy_dpkg || repair; }
   up_check || finish failed "$UPWHY"
+  UPX=""; [ -z "$UPUB" ] || UPX="-o APT::Get::Always-Include-Phased-Updates=true"      # half of an update that is spread out does not fit together
   # 1. next to the system, nothing changes here
   X=$D/upgrade; rm -rf "$X"; mkdir -p "$X/etc" "$X/lists/partial" "$X/cache/archives/partial"
   f=$(free_mb "$D")
@@ -3269,16 +3490,17 @@ up_main() {
   cp -p "$R/etc/apt/sources.list" "$X/etc/" 2>/dev/null; mkdir -p "$X/etc/sources.list.d"; cp -p "$R"/etc/apt/sources.list.d/* "$X/etc/sources.list.d/" 2>/dev/null
   [ -z "$open" ] || up_orig "$X/etc"
   up_sources "$X/etc" || { rm -rf "$X"; finish failed "$UPWHY"; }
-  LISTO="-o Dir::Etc::sourcelist=$X/etc/sources.list -o Dir::Etc::sourceparts=$X/etc/sources.list.d -o Dir::State::lists=$X/lists -o Dir::Cache=$X/cache"
+  LISTO="-o Dir::Etc::sourcelist=$X/etc/sources.list -o Dir::Etc::sourceparts=$X/etc/sources.list.d -o Dir::State::lists=$X/lists -o Dir::Cache=$X/cache $UPX"
   mode0=$MODE; MODE=check       # looking repairs nothing
   refresh || { rm -rf "$X"; finish failed "geen enkele repo bereikbaar"; }
   MODE=$mode0
   up_plan; rc=$?
   up=$INST
-  LISTO=""
+  LISTO=$UPX
   rm -rf "$X"
   [ $rc -eq 0 ] || finish failed "$UPWHY"
-  [ -z "$UPSTAY" ] || warn "nog geen versie voor $UPNEW, deze repo blijft op $UPOLD staan: $UPSTAY"
+  if [ -n "$UPSTAY" ] && [ -n "$UPUB" ]; then warn "nog geen versie voor $UPNEW, deze repo gaat uit: $UPSTAY"
+  elif [ -n "$UPSTAY" ]; then warn "nog geen versie voor $UPNEW, deze repo blijft op $UPOLD staan: $UPSTAY"; fi
   set_s inst "$up"; set_s upto "$UPNEW"
   [ -n "$look" ] && finish ok "$up pakketten, van $UPOLD naar $UPNEW"
 
@@ -3308,8 +3530,10 @@ up_main() {
   grep -E '^(Inst|Remv|Purg) ' "$W/sim"
   cp "$W/remv" "$W/up.remv"
   echo "$UPNEW $UPBK" >"$D/upgrade.open"; UPDUE=""; rm -f "$D/upgrade.undo"
+  [ -z "$UPUB" ] || up_ready
   up_run upgrade --without-new-pkgs || log "de eerste, kleine stap lukte niet helemaal: ${UPWHY:-}"
-  up_run full-upgrade || finish failed "upgrade mislukt: ${UPWHY:-zie het log}"
+  # shellcheck disable=SC2086
+  up_run full-upgrade $UPADD || finish failed "upgrade mislukt: ${UPWHY:-zie het log}"
   sim full-upgrade
   if [ "$INST" -gt 0 ] && up_guard; then up_run full-upgrade; fi
   healthy_dpkg || finish failed "apt/dpkg is na de upgrade niet in orde, zie het log"
@@ -3353,6 +3577,7 @@ main() {
       hold=*) HOLD=${a#*=} ;; drop=*) DROP=${a#*=} ;; need=*) NEED=${a#*=} ;; needi=*) NEEDI=${a#*=} ;;
       appoff=*) APPOFF=${a#*=} ;; only=*) ONLY=${a#*=} ;; cure=*) CURE=${a#*=} ;; same=*) SAME=${a#*=} ;;
       pre=*) PRE=${a#*=} ;; post=*) POST=${a#*=} ;;
+      proxy=*) by_proxy "${a#*=}" ;;
       naam=*) PVU_NAAM=${a#*=}; export PVU_NAAM ;; nr=*) PVU_NUMMER=${a#*=}; export PVU_NUMMER ;;
     esac
   done
@@ -3663,6 +3888,8 @@ case $1 in
     ;;
   start)
     shift
+    n=0         # the round before has said it is done, but its process is not gone yet: that takes a moment on a slow machine
+    while [ $n -lt 10 ] && alive && grep -q '^state=done' "$W/status" 2>/dev/null; do sleep 1; n=$((n + 1)); done
     alive && { echo busy; exit 75; }
     rm -rf "$W"; mkdir -p "$W"; chmod 700 "$W"
     : >"$W/log"
@@ -3713,13 +3940,20 @@ case $1 in
     tail -c +$(($2 + 1)) "$W/log" | head -c 48000 | b64e
     echo
     ;;
-  packs)          # r= is ready, d= has changed
+  packs)          # r= is ready, d= has changed, s= source package of what is ready, rel= which Debian or Ubuntu
     for x in r d; do [ -f "$W/pk$x" ] && { echo "$x="; head -n 2000 "$W/pk$x" | sed "s/^/$x=/"; }; done
+    if [ -s "$W/pks" ] || [ -s "$W/pkd" ]; then (ID="" VERSION_CODENAME=""; . "$R/etc/os-release" && echo "rel=$ID:$VERSION_CODENAME") 2>/dev/null; fi
+    [ -s "$W/pks" ] && head -n 2000 "$W/pks" | sed 's/^/s=/'
     echo eof=1
     ;;
   users)          # who is signed in and did something in the past hour?
-    n=$(LC_ALL=C who -u 2>/dev/null | awk '{i=$5; if ($3 ~ /^([0-9][0-9]:[0-9][0-9]|old|[.?])$/) i=$3      # busybox puts the idle time first
-      if (i=="." || i ~ /^00:/) n++} END {print n+0}')
+    # The idle time comes right after the time of signing in, busybox puts it before. That time is "Dec 25 14:02" or "2026-12-25 14:02"
+    n=$(LC_ALL=C who -u 2>/dev/null | LC_ALL=C awk '
+      match($0, / ([A-Z][a-z][a-z] +[0-9][0-9]?|[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) +[0-9][0-9]:[0-9][0-9](:[0-9][0-9])?( |$)/) {
+        k = split(substr($0, 1, RSTART), b, " "); split(substr($0, RSTART + RLENGTH), a, " "); i = a[1]
+        if (k > 2 && b[k] ~ /^([0-9][0-9]:[0-9][0-9]|old|[.?])$/) i = b[k]
+        if (i == "." || i ~ /^00:[0-9][0-9]$/) n++
+      } END {print n+0}')
     if [ "$n" = 0 ] && [ -z "$(who 2>/dev/null)" ]; then       # new distributions only keep this in systemd
       for f in "$R"/run/systemd/sessions/*; do
         [ -f "$f" ] && grep -q '^CLASS=user' "$f" || continue
@@ -3741,6 +3975,59 @@ case $1 in
     reboot_needed && echo reboot=1
     echo ready=1
     ;;
+  pulse)          # what runs here now, to compare later: ports and services. And what is broken, still starting, or not meant to run all the time
+    mkdir -p "$D"
+    rp_kind
+    snap_health pulse
+    sed 's/^/port=/' "$D/ports.pulse"
+    sed 's/^/failed=/' "$D/failed.pulse"
+    if have systemctl; then
+      systemctl list-units --type=service --state=running --plain --no-legend 2>/dev/null | awk '{print $1}' |
+        grep -vE '^(user|[a-z-]*getty|session)[@-]|^(systemd-|packagekit|polkit|udisks2|upower|fwupd|apt-|dbus|nightshift|pve-update)' >"$D/units.pulse"
+      sed 's/^/unit=/' "$D/units.pulse"
+      systemctl list-units --type=service --state=activating --plain --no-legend 2>/dev/null | awk '{print $1}' >"$D/busy.pulse"
+      sed 's/^/busy=/' "$D/busy.pulse"
+      systemctl list-jobs --plain --no-legend 2>/dev/null | awk '$3 == "start" && $4 == "waiting" && $2 ~ /[.]service$/ {print "wait=" $2}'
+      # Ran since the start, ended well by itself, and its socket is open: it comes back as soon as somebody asks for it, like snapd without snaps
+      # shellcheck disable=SC2046
+      set -- $(systemctl list-units --all --type=service --state=inactive --plain --no-legend 2>/dev/null | awk '{print $1}')
+      [ $# = 0 ] || systemctl show -p Id -p Result -p TriggeredBy -p ExecMainExitTimestampMonotonic -- "$@" 2>/dev/null | awk -F= '
+        function say() {if (v["Result"] == "success" && v["ExecMainExitTimestampMonotonic"] + 0 > 0 && v["TriggeredBy"] ~ /[.]socket/) print v["Id"], v["TriggeredBy"]; split("", v)}
+        /^$/ {say()} {v[$1] = $2} END {say()}' | while read -r u x; do
+        for y in $x; do case $y in *.socket) systemctl is-active --quiet "$y" </dev/null && { echo "rest=$u"; break; } ;; esac; done
+      done
+      # shellcheck disable=SC2046
+      systemctl show -p Id -p Type -p TriggeredBy -p UnitFileState -p NRestarts -- $(cat "$D/units.pulse" "$D/busy.pulse" "$D/failed.pulse") 2>/dev/null | awk -F= '
+        function say() {
+          if (v["Id"] != "") {
+            if (v["TriggeredBy"] ~ /[.]timer/ || v["Type"] == "dbus" && v["UnitFileState"] == "static") print "job=" v["Id"]
+            else if (v["UnitFileState"] ~ /^(disabled|transient)?$/) print "hand=" v["Id"]
+            if (v["NRestarts"] + 0 > 0) print "again=" v["NRestarts"] + 0 " " v["Id"]
+          }
+          split("", v)
+        }
+        /^$/ {say()} {v[$1] = $2} END {say()}'
+    elif have rc-status; then rc-status -a 2>/dev/null | awk '/started/{print "unit=" $1}' | sort -u; fi
+    rm -f "$D"/*.pulse
+    echo pulse=1
+    ;;
+  sources)        # where the updates come from
+    all_sources | head -n 200 | sed 's/^/src=/'
+    echo eof=1
+    ;;
+  door) shift; door_main "$@" ;;
+  works)          # one line for every word: a code, yes, no, or ? when there is no way to tell
+    shift
+    rp_kind
+    for a; do
+      case $a in
+        http://* | https://*) echo "w=$(web_code "$a")" ;;
+        tcp:*) echo "w=$(port_said "${a#tcp:}")" ;;
+        service:*) echo "w=$(service_said "${a#service:}")" ;;
+        *) echo 'w=?' ;;
+      esac
+    done
+    ;;
   health)
     rp_kind
     if compare_health; then echo health=ok; else
@@ -3749,6 +4036,6 @@ case $1 in
       [ -n "$P" ] && echo "warn=poort luistert niet meer na reboot: $P"
     fi
     ;;
-  *) echo "gebruik: agent.sh probe|start|poll|users|prereboot|health" >&2; exit 2 ;;
+  *) echo "gebruik: agent.sh probe|start|poll|users|prereboot|pulse|sources|door|works|health" >&2; exit 2 ;;
 esac
 exit 0

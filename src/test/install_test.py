@@ -61,14 +61,12 @@ try:
     fout=[("jan@pve",goed,403),("root@pam","x",400),("root@pam",None,400),("root@pam",goed.replace("def cmd_install(","def anders("),400),("root@pam",goed[:200000],400),("root@pam",goed+"\n(((\n",400),("root@pam",goed.replace(VLINE,VLINE+'\nraise SystemExit(3)'),400)]
     z=[do(op="upload",user=u,file=f)["code"] for u,f,_ in fout]; s.out=str(z); s.t("wrong file or wrong user: nothing changed",z==[c for *_,c in fout] and open(P).read()==was and up())
     a=do(op="upload",user="root@pam",file=goed.replace(VLINE,'VERSION = "5.3"'))
-    for _ in range(200):
-        if 'VERSION = "5.3"' in open(P).read() and up(): break
+    for _ in range(600):        # the parts start again while placing. The report of the task stays, and ends with how to sign in
+        try: t=open(f"{s.d}/dorun/{a['task']}.txt").read()
+        except OSError: t=""
+        if "  Inloggen " in t and up(): break
         time.sleep(.1)
-    time.sleep(2)
-    for _ in range(40):
-        if subprocess.run([P,"version"],env=E,capture_output=True,text=True).stdout=="5.3\n" and up(): break
-        time.sleep(.5)
-    s.out=str(a); s.t("uploading places the new version",a["code"]==200 and a["version"]=="5.3" and subprocess.run([P,"version"],env=E,capture_output=True,text=True).stdout=="5.3\n" and up() and "05:00" in lees("nightshift.timer") and "run linux" in lees("nightshift-plan-1.service"))
+    s.out=str((a,t)); s.t("uploading places the new version",a["code"]==200 and a["version"]=="5.3" and subprocess.run([P,"version"],env=E,capture_output=True,text=True).stdout=="5.3\n" and up() and "05:00" in lees("nightshift.timer") and "run linux" in lees("nightshift-plan-1.service"))
     a=do(op="upload",user="root@pam",file=open(P).read().replace('VERSION = "5.3"','VERSION = "5.4"').replace("def cmd_gate(argv):","def cmd_gate(argv):\n    raise SystemExit(3)")); t=None
     for _ in range(400):
         try: t=do(op="task",user="root@pam",task=a["task"])
@@ -86,12 +84,19 @@ try:
     for f in("nightshift.timer","nightshift.service","nightshift-plan-1.timer","nightshift-plan-1.service"): os.rename(s.d+"/"+f,U+f)
     open(s.d+"/pve/nightshift.node","w").write("pve1\n"); s.pu("install")
     open(s.d+"/pve/nightshift.toml","w").write("parallel = 3\n")
-    os.makedirs(s.d+"/log/20260102-010101"); json.dump({"mode":"run","start":1,"done":False,"pid":os.getpid(),"jobs":[]},open(s.d+"/log/20260102-010101/state.json","w")); s.pu("uninstall"); s.t("do not remove during a run",s.rc==2 and os.path.exists(P) and up()); shutil.rmtree(s.d+"/log/20260102-010101")
+    os.makedirs(s.d+"/log/20260102-010101"); json.dump({"mode":"run","start":1,"done":False,"pid":(w:=subprocess.Popen([sys.executable,"-c","import time; time.sleep(60)","nightshift","_worker",s.d+"/log/20260102-010101"])).pid,"jobs":[]},open(s.d+"/log/20260102-010101/state.json","w")); s.pu("uninstall"); w.kill(); w.wait(); s.t("do not remove during a run",s.rc==2 and os.path.exists(P) and up()); shutil.rmtree(s.d+"/log/20260102-010101")
     z=subprocess.run([P,"uninstall"],env=E,capture_output=True,text=True); s.out=z.stdout+z.stderr; s.rc=z.returncode; time.sleep(.5); print(s.out)
     s.t("removing takes everything away",s.rc==0 and not up() and not os.listdir(s.d+"/sbin") and not os.listdir(U) and not os.path.exists(M) and not os.path.exists(s.d+"/tls") and not os.path.exists(s.d+"/cmk/plugins/nightshift") and not os.path.exists(s.d+"/user-nightshift-web"))
     s.t("settings and logs kept and named",os.path.exists(s.d+"/pve/nightshift.toml") and os.path.isdir(s.d+"/log") and "Bewaard" in s.out)
+    s.t("what it says fits: that command is gone now","--purge" not in s.out)
+    z=subprocess.run([sys.executable,PU,"uninstall"],env=dict(E,PVU_LANG="en"),capture_output=True,text=True).stdout; s.out=z; s.t("removing in English is English",not re.search(r"\bweg\b|webinterface|instellingen",z))
     s.pu("uninstall"); s.t("once more gives no error",s.rc==0 and s.out.count("was er niet")==4)
-    open(s.d+"/pve/nightshift.toml.vorige","w").write("x"); s.pu("uninstall","--purge"); s.t("purge cleans up settings and logs, nothing more",not os.path.exists(s.d+"/log") and not os.path.exists(s.d+"/pve/nightshift.toml") and not os.path.exists(s.d+"/pve/nightshift.toml.vorige") and os.path.exists(s.d+"/pve/storage.cfg") and os.path.isdir(s.d+"/pve/nodes"))
+    open(s.d+"/pve/nightshift.toml.vorige","w").write("x"); open(s.d+"/pve/nightshift-external.json","w").write("{}"); s.pu("uninstall","--purge"); s.t("purge cleans up settings and logs, nothing more",not os.path.exists(s.d+"/log") and not os.path.exists(s.d+"/pve/nightshift.toml") and not os.path.exists(s.d+"/pve/nightshift.toml.vorige") and not os.path.exists(s.d+"/pve/nightshift-external.json") and os.path.exists(s.d+"/pve/storage.cfg") and os.path.isdir(s.d+"/pve/nodes"))
+    shared=("nightshift.toml","nightshift-external.json"); have=lambda: all(os.path.exists(s.d+"/pve/"+f) for f in shared)
+    for what,say,night,on in(("another node has it too","staat ook op pve2",{"pve2":"5.41.0"},1),("another node is off","niet te zien of Nightshift ook staat op pve2",{},0)):
+        [open(s.d+"/pve/"+f,"w").write("") for f in shared]; os.makedirs(s.d+"/log",exist_ok=True); s.c["night"]=night; s.c["nodes"]["pve2"]["online"]=on; s.save(); s.members(); s.pu("uninstall","--purge")
+        s.t(f"purge, and {what}: what the nodes share stays, with the files by name",s.rc==0 and say in s.out and have() and not os.path.exists(s.d+"/log") and all(s.d+"/pve/"+f in s.out for f in shared))
+    s.c["nodes"]["pve2"]["online"]=1; s.c.pop("night"); s.save(); s.members(); s.pu("uninstall","--purge"); s.t("and with the last one everything goes",s.rc==0 and not have())
     os.makedirs(s.d+"/sbin",exist_ok=True); open(s.d+"/sbin/update","w").write("van iemand anders"); s.pu("install","--no-web","--no-timer"); s.t("another program called update stays",open(s.d+"/sbin/update").read()=="van iemand anders" and "is al iets anders" in s.out and "nightshift help" in s.out)
     s.pu("uninstall"); s.t("when removing too",os.listdir(s.d+"/sbin")==["update"]); s.pu("install","--no-web","--no-timer"); s.t("only the script",s.rc==0 and os.path.exists(P) and not os.listdir(U) and "overgeslagen" in s.out)
     s.pu("install","--no-web"); s.t("without a daily check: the next version keeps it that way",s.rc==0 and not os.path.exists(U+"nightshift.timer"))

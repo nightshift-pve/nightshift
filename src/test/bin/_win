@@ -19,6 +19,7 @@ elif v[0]=="start":
     elif w.get("pre"): st.update(result="failed",msg="MAG NIET: eerst herstarten")
     elif v[1]=="update":
         st.update(updated=len(cur)+w.get("defs",0),changed=1,msg="ok",reboot=1 if cur else 0); w["defs"]=0; w["pend"]=bool(cur) or w.get("altijd",0); st.update({"reboot":1} if w["pend"] else {}); st.update({} if cur else {"result":"uptodate"}); w["rounds"]=r if w.get("undo") else r[1:]; st["doneids"]=" ".join(cur).lower()
+        if w.get("naupdate"): w.update(w.pop("naupdate"))
         if w.get("weigert"): st.update(health="bad",only=1,warn=["niet geinstalleerd (0x80070643): KB5034441","niet alles kon erbij: Windows moet eerst herstarten"])
         if w.get("bad"): st.update(health="bad",warn=["service draait niet meer: MSSQL"])
     A=[]
@@ -28,14 +29,20 @@ elif v[0]=="start":
     if A and v[1]!="repair": st["agents"]=" ".join(A)
     if v[1]=="remove": st=dict(phase="x",warn=[],result="ok" if A else "uptodate",msg="weg",**({"agents":" ".join(A)} if A else {}))
     st["id"]="".join(x[3:] for x in v if x.startswith("id="))
+    B=root+"/bootid"; n=int(open(B).read()) if os.path.exists(B) else 0
+    if n and w.get("nogeens"): w["nogeens"]-=1; open(B,"w").write(str(n+1)); st={"state":"dead","warn":[],"id":st["id"]}     # Windows restarts once more by itself, the agent is gone
+    if n and w.get("sneeft"): st={"state":"dead","warn":[],"id":st["id"]}
     s["st"]=st; save(); out("started")
 elif v[0]=="poll":
     st=dict(s["st"]); warn=st.pop("warn"); log="Mise à jour cumulative é\n".encode()[int(v[1]):]
-    t="\n".join(["state=done"]+[f"{k}={x}" for k,x in st.items()]+["warn="+x for x in warn]+["log="+base64.b64encode(log).decode()])
+    t="\n".join(["state="+st.pop("state","done")]+[f"{k}={x}" for k,x in st.items()]+["warn="+x for x in warn]+["log="+base64.b64encode(log).decode()])
     b="b64="+base64.b64encode(t.encode()).decode(); [out(b[k:k+80]) for k in range(0,len(b),80)]
 elif v[0]=="prereboot": out("busy=1" if w.get("bezig") else "ready=1"+("\r\nreboot=1" if w.get("pend") or w.get("pre") else ""))
 elif v[0]=="users": n=w.get("users",0); w["users"]=max(0,n-w.get("weg",0)); save(); out(f"users={n}")
-elif v[0]=="health": out("health="+("bad\r\nwarn=service weg" if w.get("badboot") else "ok"))
+elif v[0]=="health": out("health="+("bad\r\nwarn=service weg" if w.get("badboot") or w.get("badlater") and open(root+"/bootid").read()!="1" else "ok"))
+elif v[0]=="works":
+    L=base64.b64decode(v[1]).decode().split("\n"); s["gevraagd"]=L; save(); [out("w="+w.get("werkt",{}).get(x,"no")) for x in L]
 elif v[0]=="reboot" and w.get("kwijt"): w["kwijt"]-=1; save(); sys.exit(255)
+elif v[0]=="reboot" and w.get("nee"): out("shutdown.exe gaf code 5"); sys.exit(1)
 elif v[0]=="reboot":
     B=root+"/bootid"; n=int(open(B).read()) if os.path.exists(B) else 0; open(B,"w").write(str(n+1)); w["pre"]=0; w["pend"]=w.get("altijd",0); save()

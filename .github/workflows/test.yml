@@ -104,18 +104,18 @@ jobs:
           bash src/test/real_vm.sh disk.qcow2
 
   upgrade:
-    name: Next Debian from ${{ matrix.image }}
+    name: Next version from ${{ matrix.image }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        image: ['debian:11', 'debian:12']
+        image: ['debian:11', 'debian:12', 'ubuntu:22.04']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: To the next Debian and check again
+      - name: To the next version and check again
         env:
           IMAGE: ${{ matrix.image }}
         run: docker run --rm -v "$PWD/src:/src:ro" "$IMAGE" sh /src/test/real_upgrade.sh
@@ -150,6 +150,39 @@ jobs:
           curl -sfLo disk.qcow2 --retry 3 https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2
           bash src/test/real_vm.sh disk.qcow2 app
 
+  cluster:
+    name: Real Proxmox VE cluster
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Three nodes, shared storage, containers and a VM
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q qemu-system-x86 qemu-utils genisoimage nfs-kernel-server dnsmasq-base >/dev/null
+          python3 src/build.py
+          sudo bash src/test/real_cluster.sh /mnt/cluster nightshift
+
+  cluster-trouble:
+    name: Trouble on a real Proxmox VE cluster (${{ matrix.part }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [safety, away, ceph]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # safety: broken pairs, putting back, no room, Nightshift killed and the power off; away: HA, and a host that does not come back; ceph: hosts with Ceph on them
+      - name: Let things go wrong
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q qemu-system-x86 qemu-utils genisoimage nfs-kernel-server dnsmasq-base >/dev/null
+          python3 src/build.py
+          sudo bash src/test/real_cluster.sh /mnt/cluster nightshift ${{ matrix.part }}
+
   windows:
     name: Real ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
@@ -162,8 +195,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Look for updates with Windows PowerShell 5.1
+      - name: Look for updates and install them with Windows PowerShell 5.1
         shell: powershell   # that is 5.1, pwsh would be 7
         run: |
           sc.exe config wuauserv start= demand   # GitHub switches Windows Update off on some of its images
-          .\src\test\real_windows.ps1
+          .\src\test\real_windows.ps1 -Install

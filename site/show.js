@@ -38,7 +38,7 @@ dots.forEach((d,i)=>d.onclick=()=>scrollTo({top:hy+hh*(i+.5)/PLAY.length,behavio
 size();Object.assign(cam,want);cam.s*=.9;
 
 // ---------- Taking the controls: the same page, full size, in a window of its own
-const dlg=$('#try');$$('[data-try]').forEach(b=>b.onclick=()=>{const f=document.createElement('iframe');f.title='Nightshift demo';f.src='demo.html#try';$('.fr',dlg).replaceChildren(f);dlg.showModal();f.focus()});
+const dlg=$('#try');$$('[data-try]').forEach(b=>b.onclick=e=>{e.preventDefault();const f=document.createElement('iframe');f.title='Nightshift demo';f.src='demo.html#try';$('.fr',dlg).replaceChildren(f);dlg.showModal();f.focus()});
 $('.close',dlg).onclick=()=>dlg.close();dlg.addEventListener('close',()=>$('.fr',dlg).replaceChildren());
 
 // ---------- Things that come alive when they enter the screen
@@ -48,7 +48,8 @@ addEventListener('pointermove',e=>{const t=e.target.closest?.('.glow');if(!t)ret
 const slip=$('.slip'),paper=$('.paper');function lower(){const H=innerHeight;if(slip){const r=slip.getBoundingClientRect();if(r.top<H&&r.bottom>0){const p=calm?1:lim((H*.86-r.top)/(H*.62));paper.style.setProperty('--out',Math.round(p*40)/40)}}}
 addEventListener('scroll',lower,{passive:true});lower();
 // The command types itself once; whoever copies gets all of it at any moment
-const cmd=$('#cmd'),full=cmd.textContent;if(!calm){cmd.setAttribute('aria-label',full);new IntersectionObserver(([e],o)=>{if(!e.isIntersecting)return;o.disconnect();let i=0;const caret='\u2588',t=()=>{i=Math.min(full.length,i+2);cmd.textContent=full.slice(0,i)+(i<full.length?caret:'');if(i<full.length)setTimeout(t,16+(full[i-1]===' '?70:0));else $('.term').classList.add('done')};t()},{threshold:.7}).observe($('.term'))}else $('.term').classList.add('done');
-$('#copy').onclick=async e=>{const b=e.currentTarget;try{await navigator.clipboard.writeText(full)}catch{const s=getSelection(),r=document.createRange();r.selectNodeContents(cmd);s.removeAllRanges();s.addRange(r);document.execCommand('copy');s.removeAllRanges()}b.textContent='Copied';dispatchEvent(new Event('begin'));setTimeout(()=>b.textContent='Copy',1800)};
+const cmd=$('#cmd'),full=cmd.textContent;if(!calm){cmd.setAttribute('aria-label',full);cmd.style.minHeight=cmd.offsetHeight+'px';new IntersectionObserver(([e],o)=>{if(!e.isIntersecting)return;o.disconnect();let i=0;const caret='\u2588',t=()=>{i=Math.min(full.length,i+2);cmd.textContent=full.slice(0,i)+(i<full.length?caret:'');if(i<full.length)setTimeout(t,16+(full[i-1]===' '?70:0));else $('.term').classList.add('done')};t()},{threshold:.7}).observe($('.term'))}else $('.term').classList.add('done');
+const cmd2=$('#cmd2'),how=()=>cmd.hidden?cmd2.textContent:full;$$('[data-how]').forEach(b=>b.onclick=()=>{cmd.hidden=b.dataset.how==='quick';cmd2.hidden=!cmd.hidden;$$('[data-how]').forEach(x=>x.setAttribute('aria-pressed',x===b))});
+$('#copy').onclick=async e=>{const b=e.currentTarget;try{await navigator.clipboard.writeText(how())}catch{const s=getSelection(),r=document.createRange();r.selectNodeContents(cmd.hidden?cmd2:cmd);s.removeAllRanges();s.addRange(r);document.execCommand('copy');s.removeAllRanges()}b.textContent='Copied';dispatchEvent(new Event('begin'));setTimeout(()=>b.textContent='Copy',1800)};
 window.__show={go:i=>{scrollTo({top:hy+hh*(i+.5)/PLAY.length,behavior:'instant'})},cam,box,get chap(){return chap},get ready(){return ready}};
 }

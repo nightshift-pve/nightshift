@@ -105,9 +105,10 @@ def inventory():
     nodes = members.get("nodelist") or {me: {"online": 1}}
     out = [{"key": f"host:{n}", "id": None, "name": n, "node": n, "kind": "host", "os": "host", "tags": [],
             "online": bool(d.get("online")) or n == me, "ip": d.get("ip", "")} for n, d in sorted(nodes.items())]
+    copies = hidden_copies()
     for sub, kind in (("lxc", "lxc"), ("qemu-server", "vm")):
         for path in (ETC_PVE / "nodes").glob(f"*/{sub}/*.conf"):
-            if not path.stem.isdigit() or path.parts[-3] not in nodes and path.parts[-3] != me:      # left behind by a node that was removed
+            if not path.stem.isdigit() or int(path.stem) in copies or path.parts[-3] not in nodes and path.parts[-3] != me:      # left behind by a node that was removed
                 continue
             try:
                 text = path.read_text(errors="replace")
@@ -118,7 +119,7 @@ def inventory():
                 continue
             out.append({"key": path.stem, "id": int(path.stem), "kind": kind, "node": path.parts[-3],
                         "name": conf.get("hostname") or conf.get("name") or path.stem,
-                        "os": real_os(kind, path.stem, conf.get("ostype", ""), seen), "ost": conf.get("ostype", ""),
+                        "os": real_os(kind, path.stem, conf.get("ostype", ""), seen), "ost": conf.get("ostype", ""), "onboot": conf.get("onboot") == "1",
                         "snap": max((x for x in snaps if snapshot_time(x)), default=None),
                         "snaps": sorted((x for x in snaps if snapshot_time(x)), reverse=True),
                         "times": snap_times(text),
@@ -199,8 +200,11 @@ class Runs:
 def running(st):
     if st["done"] or not st["pid"] or not pid_alive(st["pid"]):
         return False
-    try:        # after a reboot another program may have this number
-        return bool(re.search(OURS.encode(), Path(f"/proc/{st['pid']}/cmdline").read_bytes()))
+    try:        # after a reboot another program may have this number, and so may another nightshift
+        if st.get("born") and born_here(st["pid"]) not in ("", st["born"]):
+            return False
+        cmd = Path(f"/proc/{st['pid']}/cmdline").read_bytes()
+        return st.get("run", "").encode() in cmd and bool(re.search(OURS.encode(), cmd))
     except OSError:
         return not Path("/proc/self").exists()
 
@@ -260,10 +264,13 @@ def packs(run, key):
 
 def changes(key, past):
     """What is ready according to the last look, and what changed the last time."""
-    ready, done, back = None, None, rolled().get(key, 0)
+    ready, done, back, fixes = None, None, rolled().get(key, 0), fixes_now()
     for run in past:
         d = packs(run, key)
         if d and d["at"] > back:
+            if ready is None and d["ready"]:
+                hot = attacked(run, key, fixes)
+                d["ready"] = [{**x, "hot": x["n"] in hot} for x in d["ready"]]
             ready = d["ready"] if ready is None else ready
             done = done or (d["done"] and {"at": d["at"], "L": d["done"]})
             if ready is not None and done:
@@ -293,7 +300,7 @@ def cmd_changes(argv):
         for x in rows:
             text = f"{x['o'] or '-'} -> {x['v']}" if x["v"] else T("verwijderd") + f" ({x['o']})"
             on = "  " + (", ".join(x["on"][:4]) + (T(f" en {len(x['on']) - 4} meer") if len(x["on"]) > 4 else "")) if where else ""
-            print(Said(f"  {cut(x['n'], wide)}  {text}" + (f"  [{T('beveiliging')}]" if x["s"] else "") + on))
+            print(Said(f"  {cut(x['n'], wide)}  {text}" + (f"  [{T('beveiliging')}]" if x["s"] else "") + (f"  [{T('wordt nu aangevallen')}]" if x.get("hot") else "") + on))
     if not a.target:
         st = next((st for st in runs if st["done"] and st["mode"] != "check" and run_changes(st)), None)
         if not st:
@@ -334,7 +341,7 @@ def standing(g, m):
     r["snap"] = max(g.get("times", {}).values(), default=None) or (g.get("snap") and snapshot_time(g["snap"]))
     # Same rule as in a run: machines from one group never go together
     r["group"] = sorted(series(types.SimpleNamespace(**g)) | {t for t in g["tags"] if t.startswith("group-")})
-    r.update(s="new", u=0, t="nog niet gecontroleerd", o="", why="", at=None, reboot=bool(m.get("reboot")),
+    r.update(s="new", u=0, hot=0, t="nog niet gecontroleerd", o="", why="", at=None, reboot=bool(m.get("reboot")),
              backup=m.get("backup"), docker=m.get("docker"), sys=m.get("sys") or guess_os(g), cur=m.get("cur"), left=m.get("left") or 0)
     # Never seen up to date: then it counts from the first time anyone looked
     since = m.get("cur") or m.get("first")
@@ -353,7 +360,7 @@ def standing(g, m):
     if j["result"] == "skipped":
         r["t"], r["o"], r["why"] = explain(j["msg"], SKIPS)[1], "", j["msg"]
     elif j["result"] in ("failed", "unhealthy", "rolledback") or broken:
-        r["s"], r["why"] = "bad", j["msg"]
+        r["s"], r["why"] = "bad", re.sub(r"^1 (beveiligings)?updates\b", r"1 \1update", j["msg"])
         if broken:
             r["t"] = "pakketten kapot"
     elif pending(j, st["mode"]):
@@ -411,9 +418,9 @@ def powered(row, p, look):
     if p["st"] == "bad" and time.time() - p["at"] < 3600:
         row["pwe"] = [p["at"], p["msg"]]
     if p["at"] > look and p["now"] is True:         # also when starting failed: then it really is off
-        row.update(s="no", t="staat uit", why="staat uit", u=0, reboot=False)
+        row.update(s="no", t="staat uit", why="staat uit", u=0, hot=0, reboot=False)
     elif p["at"] > look and p["now"] is False and p["chk"]:     # just turned on: what it said before no longer counts
-        row.update(s="new", t="start op" if p["chk"] == "start" else "controle volgt", why="", u=0, reboot=False, chk=True)
+        row.update(s="new", t="start op" if p["chk"] == "start" else "controle volgt", why="", u=0, hot=0, reboot=False, chk=True)
     elif p["at"] > look and p["now"] is False and row["t"] == "staat uit":
         row.update(s="new", t="nog niet gecontroleerd", why="")
 
@@ -439,6 +446,7 @@ def cmd_power(argv, patient=True):
     how, again = argv[0].removesuffix("+on"), argv[0].endswith("+on")       # off+on: off and then on again
     here = {g["key"]: g for g in inventory()[1] if g["kind"] != "host"}
     wait = float(os.environ.get("PVU_POWERWAIT", "1"))
+    slow = 600 if again else 180        # Windows installs updates while it shuts down; given up too early, it goes off later and nobody turns it on again
 
     def path_of(key):
         return f"/nodes/{here[key]['node']}/{'lxc' if here[key]['kind'] == 'lxc' else 'qemu'}/{key}/status/"
@@ -456,10 +464,10 @@ def cmd_power(argv, patient=True):
             msg = ""
             try:
                 if is_off() is not off:
-                    what = ["start"] if not off else ["stop"] if how == "hard" else ["shutdown", "--timeout", "180"]
-                    r = subprocess.run(["pvesh", "create", base + what[0], *what[1:]], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
+                    what = ["start"] if not off else ["stop"] if how == "hard" else ["shutdown", "--timeout", str(slow)]
+                    r = subprocess.run(["pvesh", "create", base + what[0], *what[1:]], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=slow + 120)
                     msg = (r.stderr.strip().splitlines() or [""])[-1][:200] if r.returncode else ""
-                    end = time.time() + (5 if msg else 200 if how == "off" and off else 90) * wait
+                    end = time.time() + (5 if msg else slow + 20 if how == "off" and off else 90) * wait
                     while is_off() is not off and time.time() < end:
                         time.sleep(2 * wait)
                 now = is_off()
@@ -618,13 +626,15 @@ def machines(runs):
     for k, (ts, _, _, at) in known_backups().items():
         if at >= seen.get(k, {}).get("bat", 0):
             seen.setdefault(k, {})["backup"] = ts
-    rows, away, cfg = [], outsiders(), calm_config()
+    rows, away, cfg, fixes = [], outsiders(), calm_config(), fixes_now()
     notes = ext_notes() if away else {}
     for g in inv:
         try:
             m = seen.get(g["key"], {})
             old = "look" in m and (m["look"][0]["end"] or m["look"][1]["start"]) < back.get(g["key"], 0)
             rows.append(standing(g, {k: m.get(k) for k in ("backup", "sys")} if old else m))
+            if "look" in m and not old:
+                rows[-1]["hot"] = len(attacked(m["look"][1]["run"], g["key"], fixes))
             if g["kind"] == "ext":      # what the machine said last, or what someone confirmed since
                 at = max(m.get("backup") or 0, ext_confirmed(g["name"], away.get(g["name"], ""), notes))
                 rows[-1].update(backup=at, unsafe=ext_old(at, ext_limit(cfg, g["key"])))
@@ -634,6 +644,8 @@ def machines(runs):
                 rows[-1]["t"] = "teruggezet, controleer opnieuw"
             if g["key"] in keep:
                 rows[-1]["held"] = keep[g["key"]]
+            if (cfg["machines"].get(g["key"]) or {}).get("gateway"):
+                rows[-1]["gw"] = True
             if g["key"] in power:
                 powered(rows[-1], power[g["key"]], (m["look"][0]["end"] or m["look"][1]["start"] or 0) if "look" in m else 0)
         except Exception:       # one odd machine must never make the rest invisible
@@ -649,7 +661,7 @@ CMK_TEXT = {"name": "vaste regel voor de naam; {name} en {number} mogen erin", "
             "unreadable": "machines die niet uit te lezen zijn als UNKNOWN", "stopped": "uitgezette machines ook"}
 CMK_SEEN, CMK_OFF = LOGDIR / "checkmk.gezien", LOGDIR / "checkmk.uit"
 HUSH = "de instellingen kloppen niet, beheer kan zien wat er mis is"        # the error itself may contain an address or a password
-SLOW_OPS = {"tag": 900, "waves": 900, "api": 900}         # one call to Proxmox per machine
+SLOW_OPS = {"tag": 900, "pair": 900, "waves": 900, "api": 900, "hostready": 1000}         # one call to Proxmox per machine
 PLAN_OFF = LOGDIR / "planning.uit"         # the last schedule was removed on purpose
 CMK_STATE = ("OK", "WARN", "CRIT", "UNKNOWN")
 
@@ -659,7 +671,7 @@ def cmk_check(d):
         if k not in CMK or type(v) is not type(CMK[k]):
             raise Usage(f"[checkmk]: '{k}' bestaat niet of heeft het verkeerde type")
     for k in ("max_age", "backup"):
-        duration(d.get(k, CMK[k]))
+        duration(d.get(k, CMK[k]), f"[checkmk]: {k}")
     if any(len(str(x)) > 200 for x in (d.get("name", ""), *d.get("names", {}).values())):
         raise Usage("[checkmk]: een naam is hoogstens 200 tekens")
     if not all(isinstance(v, str) for v in d.get("names", {}).values()):
@@ -759,7 +771,12 @@ def cmk_plugin():
 def cmd_checkmk(argv):
     lib, plugin = cmk_plugin()
     if argv == ["show"]:
-        print(Said(cmk_output(load_config(), Runs().all())), end="", flush=True)
+        try:
+            cfg = load_config()
+        except BadConfig:       # nothing is planned or sent any more then, so this has to be the one to say it
+            print(Said(f"<<<local:sep(0)>>>\n{cmk_line((2, OLD, '-', HUSH))}"), flush=True)
+            return 0
+        print(Said(cmk_output(cfg, Runs().all())), end="", flush=True)
         if os.environ.get("PVU_AGENT"):         # the agent asked for it: this is how the web interface sees that Checkmk really comes to collect
             try:
                 CMK_SEEN.touch(mode=0o600)
@@ -770,7 +787,7 @@ def cmd_checkmk(argv):
         c = {**CMK, **load_config()["checkmk"]}
         for r in machines([])[2]:
             name, fixed = cmk_name(c, r)
-            print(Said(f"{r['id'] or 'host':<7}{cut(r['name'], 26)} {name}{'   ' + T('(uitzondering)') if fixed else ''}"))
+            print(Said(f"{r['id'] or r['kind']:<7}{cut(r['name'], 26)} {name}{'   ' + T('(uitzondering)') if fixed else ''}"))
         return 0
     if argv == ["on"]:
         if not lib.is_dir():
@@ -836,7 +853,7 @@ def calm_config():
 def lock_held(me):
     """Who is busy according to the lock, except when that was a broken-off run on this node."""
     own = ClusterLock.owner()
-    if own and own.get("node") == me and not running({"done": False, "pid": own.get("pid")}):
+    if own and own.get("node") == me and not running({"done": False, "pid": own.get("pid"), "born": own.get("born")}):
         return None
     return own
 
@@ -845,6 +862,10 @@ class Deny(Exception):
     def __init__(self, text, code=403):
         super().__init__(text)
         self.code = code
+
+
+class Changed(Deny):
+    """Somebody else changed the same thing first: the page then shows what is there now."""
 
 
 def pve_call(method, path, data=None):
@@ -972,7 +993,8 @@ class Gate:
     def __init__(self):
         self.runs, self.lock = Runs(), threading.Lock()
         self.told, self.here = {}, threading.local()
-        self.sessions, self.half, self.fails = {}, {}, {}
+        self.sessions, self.half, self.fails, self.asking = {}, {}, {}, []
+        self.away = {}      # who is signing in elsewhere right now: state -> (end, address)
         self.started, self.api = time.time(), Api(self)
 
     # -- log
@@ -1019,6 +1041,25 @@ class Gate:
                 left = max(left, last + min(60, 5 * 2 ** min(n - most, 9)) - now if n >= most else 0)
             return left
 
+    @contextlib.contextmanager
+    def turn(self, user):
+        """One attempt at signing in. Until Proxmox has answered it counts as a wrong one: otherwise many at once all slip through."""
+        keys = self.keys(user)
+        wait = self.wait_left(user)
+        with self.lock:
+            if wait <= 0 and any(self.asking.count(k) and self.asking.count(k) + self.fails.get(k, (0, 0))[0] >= most for k, most in keys):
+                wait = 1
+            if wait <= 0:
+                self.asking += [k for k, _ in keys]
+        if wait > 0:
+            raise Deny(f"te veel foute pogingen, probeer het over {wait + 1:.0f} seconden opnieuw", 429)
+        try:
+            yield
+        finally:
+            with self.lock:
+                for k, _ in keys:
+                    self.asking.remove(k)
+
     def failed(self, user, why):
         with self.lock:
             for key, _ in self.keys(user):
@@ -1030,8 +1071,8 @@ class Gate:
     def op_realms(self, q):
         _, data = pve_call("GET", "/access/domains")
         Lang.at = -9.0          # the page is being loaded: not in the language of a moment ago
-        return {"realms": [{"realm": d["realm"], "name": str(d.get("comment") or d["realm"])} for d in data or []
-                           if d.get("type") != "openid"], "version": VERSION, "cluster": cluster_name(), "lang": Lang.get()}
+        return {"realms": [{"realm": d["realm"], "name": str(d.get("comment") or d["realm"]), **({"sso": True} if d.get("type") == "openid" else {})}
+                           for d in data or []], "version": VERSION, "cluster": cluster_name(), "lang": Lang.get()}
 
     def op_login(self, q):
         user, password = f"{q.get('user', '')}@{q.get('realm', '')}", q.get("password")
@@ -1040,25 +1081,21 @@ class Gate:
             raise Deny("vul een gebruiker en wachtwoord in", 400)
         if re.search(r"[\ud800-\udfff]", user + password):
             raise Deny("onleesbare vraag", 400)
-        wait = self.wait_left(user)
-        if wait > 0:
-            raise Deny(f"te veel foute pogingen, probeer het over {wait + 1:.0f} seconden opnieuw", 429)
-        status, data = pve_call("POST", "/access/ticket", {"username": user, "password": password})
-        if status == 200 and isinstance(data, dict) and data.get("NeedTFA") and "!tfa!" not in urllib.parse.unquote(str(data.get("ticket"))):
-            # Proxmox VE 7 only gives the new form if you ask for it
-            again = pve_call("POST", "/access/ticket", {"username": user, "password": password, "new-format": 1})
-            status, data = again if again[0] == 200 else (status, data)
-        if status == 401:
-            self.failed(user, "aanmelden mislukt")
-            raise Deny("gebruiker of wachtwoord klopt niet", 401)
+        with self.turn(user):
+            status, data = pve_call("POST", "/access/ticket", {"username": user, "password": password})
+            if status == 200 and isinstance(data, dict) and data.get("NeedTFA") and "!tfa!" not in urllib.parse.unquote(str(data.get("ticket"))):
+                # Proxmox VE 7 only gives the new form if you ask for it
+                again = pve_call("POST", "/access/ticket", {"username": user, "password": password, "new-format": 1})
+                status, data = again if again[0] == 200 else (status, data)
+            if status == 401:
+                self.failed(user, "aanmelden mislukt")
+                raise Deny("gebruiker of wachtwoord klopt niet", 401)
         if status != 200 or not isinstance(data, dict) or not isinstance(data.get("ticket"), str):
             raise Deny(f"Proxmox kan nu niemand aanmelden (fout {status})", 503)
         real = data.get("username")     # with AD and LDAP a capital sometimes makes no difference; Proxmox knows the real name
         if isinstance(real, str) and real.lower() == user.lower():
             user = real
-        if user not in access_list():
-            self.audit(user, "geweigerd: geen rechten op deze webinterface", True)
-            raise Deny(f"je account mag hier niet in. Daarvoor heb je in Proxmox rechten op het hele cluster nodig, of een van de groepen {', '.join(ROLES)}")
+        self.allowed(user)
         if not data.get("NeedTFA"):     # Proxmox itself decides whether an account needs a code
             if data.get("username") != user or not data["ticket"].startswith(f"PVE:{user}:"):
                 self.failed(user, "aanmelden mislukt")
@@ -1091,21 +1128,66 @@ class Gate:
         if kind not in ("totp", "recovery", "yubico") or not re.fullmatch(r"[A-Za-z0-9-]{4,64}", code):
             raise Deny("dat is geen geldige code", 400)
         user = h["user"]
-        wait = self.wait_left(user)
-        if wait > 0:
-            raise Deny(f"te veel foute pogingen, probeer het over {wait + 1:.0f} seconden opnieuw", 429)
-        status, data = pve_call("POST", "/access/ticket", {
-            "username": user, "password": f"{kind}:{code}", "tfa-challenge": h["ticket"]})
-        if status not in (200, 401):
-            raise Deny(f"Proxmox kan nu niemand aanmelden (fout {status})", 503)
-        if status != 200 or not isinstance(data, dict) or not data.get("ticket") or data.get("NeedTFA") or (
-                data.get("username") != user):
-            self.failed(user, "verkeerde 2FA-code")
-            raise Deny("die code klopt niet", 401)
+        with self.turn(user):
+            status, data = pve_call("POST", "/access/ticket", {"username": user, "password": f"{kind}:{code}", "tfa-challenge": h["ticket"]})
+            if status not in (200, 401):
+                raise Deny(f"Proxmox kan nu niemand aanmelden (fout {status})", 503)
+            if status != 200 or not isinstance(data, dict) or not data.get("ticket") or data.get("NeedTFA") or (
+                    data.get("username") != user):
+                self.failed(user, "verkeerde 2FA-code")
+                raise Deny("die code klopt niet", 401)
         with self.lock:
             if not self.half.pop(token, None):      # a code can be used only once
                 raise Deny("meld je opnieuw aan", 401)
         return self.enter(user, "aangemeld met 2FA")
+
+    # Through OpenID: Proxmox does the talking with the provider and says who it is, we only pass on
+    def op_sso(self, q):
+        realm, site = str(q.get("realm") or ""), str(q.get("site") or "")
+        _, data = pve_call("GET", "/access/domains")
+        if not any(d.get("realm") == realm and d.get("type") == "openid" for d in data or []):
+            raise Deny("deze realm bestaat niet", 400)
+        with self.lock:
+            now, ip = time.time(), self.keys("")[0][0][1]
+            self.away = {k: v for k, v in self.away.items() if v[0] > now}
+            for k in [k for k, v in self.away.items() if v[1] == ip][:-19]:       # begun and left: the oldest goes, nobody else has to wait
+                del self.away[k]
+            if len(self.away) >= 1000:
+                raise Deny("te vaak begonnen met aanmelden, probeer het over een paar minuten opnieuw", 429)
+        status, url = pve_call("POST", "/access/openid/auth-url", {"realm": realm, "redirect-url": site})
+        parts = urllib.parse.urlsplit(url) if status == 200 and isinstance(url, str) else None
+        state = dict(urllib.parse.parse_qsl(parts.query)).get("state") if parts else None
+        if not state or parts.scheme not in ("https", "http"):
+            raise Deny(f"Proxmox krijgt geen antwoord van de aanmelddienst van {realm} (fout {status}). Werkt aanmelden bij Proxmox zelf wel?", 503)
+        with self.lock:
+            self.away[self.digest(state)] = (time.time() + 600, ip)
+        return {"url": url, "state": state}
+
+    def op_ssoback(self, q):
+        state, code = q.get("state"), q.get("code")
+        if not all(isinstance(x, str) and re.fullmatch(r"[\x21-\x7e]{1,4096}", x) for x in (state, code)):
+            raise Deny("onleesbare vraag", 400)
+        with self.lock:
+            end = self.away.pop(self.digest(state), (0, ""))[0]      # begun here, and only once
+        if end < time.time():
+            raise Deny("duurde te lang, meld je opnieuw aan", 401)
+        with self.turn("openid"):
+            status, data = pve_call("POST", "/access/openid/login", {"state": state, "code": code, "redirect-url": str(q.get("site") or "")})
+            if status == 401:
+                self.failed("openid", "aanmelden mislukt")
+                raise Deny("Proxmox laat dit account niet toe. Bestaat het daar, en staat het aan?", 401)
+        user = data.get("username") if status == 200 and isinstance(data, dict) else None
+        if not isinstance(user, str) or not str(data.get("ticket")).startswith(f"PVE:{user}:"):
+            raise Deny(f"Proxmox kan nu niemand aanmelden (fout {status})", 503)
+        self.allowed(user)
+        with self.lock:
+            self.fails.pop(self.keys("openid")[0][0], None)
+        return self.enter(user, "aangemeld via OpenID")
+
+    def allowed(self, user):
+        if user not in access_list():
+            self.audit(user, "geweigerd: geen rechten op deze webinterface", True)
+            raise Deny(f"je account mag hier niet in. Daarvoor heb je in Proxmox rechten op het hele cluster nodig, of een van de groepen {', '.join(ROLES)}")
 
     def enter(self, user, text):
         key, now = secrets.token_urlsafe(32), time.time()
@@ -1131,7 +1213,7 @@ class Gate:
                 s["last"] = now
         if not s:
             raise Deny("je bent afgemeld", 401)
-        role = 0 if is_api(s["user"]) else access_list().get(s["user"], 0)
+        role = 0 if is_api(s["user"]) or is_link(s["user"]) else access_list().get(s["user"], 0)
         if not role:
             with self.lock:
                 self.sessions.pop(key, None)
@@ -1166,9 +1248,11 @@ class Gate:
                 ["reboot"] if cfg["reboot"] == "if-needed" else [])
             out["round"] = round_brief(cfg)
             out["cfg"]["fresh"], out["pause"] = duration(cfg["backup_max_age"]), cfg["pause"]
+            out["rest"] = rest_view(cfg)
         except Usage as e:
             out["wrong"] = str(e) if role == 3 else HUSH
-        out["roll"] = show_roll()
+        out["odd"] = odd_line() if role == 3 else ""
+        out["roll"], out["link"] = show_roll(), link_view().get("sign") if role == 3 else None
         sent = last_message() if role >= 2 else None
         out["unsent"] = {"at": sent["at"], "msg": sent["msg"] if role == 3 else "beheer kan zien wat er misging"} if sent and not sent["ok"] and not sent["seen"] and time.time() - sent["at"] < 14 * 86400 else None
         with contextlib.suppress(OSError, ValueError):
@@ -1239,10 +1323,11 @@ class Gate:
         hint = next((HINTS[t] for t in HINTS if row["why"] and explain(row["why"], SKIPS)[2] == t), [])
         mine = next((g for g in inv if g["key"] == key), {})
         return {**changes(key, [a["run"] for a, _ in past]), "soft": soft and sum(1 for x in soft["p"] if x[2]), "win": bool(soft and soft.get("win")), "row": row, "snaps": mine.get("snaps", []),
-                "ownsnaps": sorted(([k, t] for k, t in mine.get("times", {}).items() if not snapshot_time(k)), key=lambda x: -x[1])[:10], "notes": notes, "log": re.sub(r"[^\n\t\x20-\x7e\xa0-\uffff]", "", log), "hint": hint,
+                "ownsnaps": sorted(([k, t] for k, t in mine.get("times", {}).items() if not snapshot_time(k)), key=lambda x: -x[1])[:10], "notes": notes, "log": re.sub(r"[^\n\t\x20-\x7e\xa0-\uffff]", "", log), "hint": hint, "next": advice(j, st["mode"]) if j and row["s"] in ("bad", "fix") else [],
                 "removed": {k: j[k] for k in ("removed", "upremoved")} if j else {},
                 "live": bool(st and running(st) and not j["result"]), "last": st and {"run": st["run"], "mode": st["mode"], "start": st["start"]},
                 "cmk": {"name": cmk_name(c, row)[0], "services": [[x[0], x[1], x[3]] for x in services(c, row, time.time())]},
+                **({"rehearse": x[0]} if (x := rehearsal_rows([key])) else {}),
                 "past": [{"run": a["run"], "mode": a["mode"], "start": a["start"], "s": self.group(b, a["mode"]),
                           "t": verdict(b, a["mode"])[2]} for a, b in past[:12]]}
 
@@ -1255,14 +1340,16 @@ class Gate:
                 pass
             except (OSError, ValueError) as e:
                 out["wrong"] = f"{path}: {e}"
+            for k in [k for k in out[name] if name == "cluster" and k in too_new(out[name])[1]]:       # from a newer version, that is said on the overview; it stays in the file
+                del out[name][k]
             for k in [k for k, v in out[name].items() if k not in DEFAULTS or type(v) is not type(DEFAULTS[k])]:       # otherwise the page cannot even show it
                 del out[name][k]
                 out["wrong"] = f"{path}: " + (T(f"'{k}' heeft het verkeerde type") if k in DEFAULTS else T(f"onbekende instelling '{k}'"))
-            for k in ("notify", "ssh", "external", "before", "after", "mail"):     # this may contain secrets and addresses
+            for k in ("notify", "ssh", "external", "before", "after", "must_work", "mail"):     # this may contain secrets and addresses
                 if role < 3 and out[name].get(k):
                     out[name][k] = T("alleen zichtbaar voor beheer")
             if role < 3 and isinstance(out[name].get("machines"), dict):
-                out[name]["machines"] = {m: {k: v for k, v in d.items() if k not in ("before", "after")}
+                out[name]["machines"] = {m: {k: v for k, v in d.items() if k not in ("before", "after", "must_work")}
                                          for m, d in out[name]["machines"].items() if isinstance(d, dict)}
         if role < 3 and "wrong" in out:
             out["wrong"] = HUSH
@@ -1295,11 +1382,17 @@ class Gate:
             h, m = map(int, spec["until"].split(":"))
             y = time.localtime()
             end = next(x for x in (time.mktime((y.tm_year, y.tm_mon, y.tm_mday + d, h, m, 0, 0, 0, -1)) for d in (0, 1)) if x > time.time())
+        hold = []
+        if isinstance(q.get("wait"), list):      # a group and not chosen one by one: then the test group goes first
+            all_ = [types.SimpleNamespace(**{**g, "template": False}) for g in inv if g["kind"] != "host"]
+            late = wait_for_test(cfg, [t for t in all_ if t.key in keys], all_, set(map(str, q["wait"])))
+            hold, got = [r["name"] for r in got if r["key"] in late], [r for r in got if r["key"] not in late]
         plan = forecast(got, history(runs), {**cfg, **({"parallel": spec["parallel"]} if spec["parallel"] else {})}, time.time(),
                         "reboot" in spec["flags"] or cfg["reboot"] == "if-needed", end)
         went = [p for p in plan if p["start"]]
         return {"start": time.time(), "end": max((p["end"] for p in went), default=None), "n": len(plan),
-                "reboot": [p["name"] for p in plan if p["reboot"]], "late": [p["name"] for p in plan if not p["start"]]}
+                "reboot": [p["name"] for p in plan if p["reboot"]], "late": [p["name"] for p in plan if not p["start"]], "hold": hold,
+                "pairs": pair_trouble(rows, inv, keys) if cfg["pair_check"] else []}
 
     def op_planning(self, q, s, role):
         rules = ("noupdate", "canary", "last", "snapshot", "backup-first", "important")
@@ -1315,6 +1408,11 @@ class Gate:
         if role < 3:
             raise Deny("daar heb je geen rechten voor")
         return {**api_view(), "tags": sorted({t for g in inventory()[1] if g["kind"] != "host" for t in g["tags"]})}
+
+    def op_linkview(self, q, s, role):
+        if role < 3:
+            raise Deny("daar heb je geen rechten voor")
+        return link_view()
 
     def op_access(self, q, s, role):
         me, inv = inventory()
@@ -1369,10 +1467,10 @@ class Gate:
             raise Deny("alleen root@pam kan een nieuwe versie plaatsen")
         return {}
 
-    OPEN = {"realms": op_realms, "login": op_login, "code": op_code}
+    OPEN = {"realms": op_realms, "login": op_login, "code": op_code, "sso": op_sso, "ssoback": op_ssoback}
     CLOSED = {"round": op_round, "forecast": op_forecast, "logout": op_logout, "overview": op_overview, "runs": op_runs, "run": op_run, "machine": op_machine,
               "config": op_config, "software": op_software, "planning": op_planning, "access": op_access, "checkmk": op_checkmk,
-              "mayupload": op_mayupload, "apiview": op_apiview}
+              "mayupload": op_mayupload, "apiview": op_apiview, "linkview": op_linkview}
 
     def act(self, op, q):
         """Everything that changes something goes to the executing part, after checking the rights."""
@@ -1396,7 +1494,7 @@ class Gate:
 
     # Names and data of the user: those must never go through the translation
     RAW = ("pw", "people", "name", "names", "key", "id", "user", "by", "node", "nodes", "cluster", "tags", "os", "kind", "host", "argv", "spec", "ip", "url", "secret", "sign", "only", "from", "hook", "routes", "group", "groups", "session",
-           "realm", "as", "own", "backups", "snaps", "run", "file", "version", "on", "draft", "values", "defaults", "state", "s", "mode", "act", "docker", "agents", "stats", "late", "reboot", "pk", "ready", "done", "st", "kort", "vast", "off")
+           "realm", "as", "own", "backups", "snaps", "run", "file", "version", "on", "draft", "values", "defaults", "state", "s", "mode", "act", "docker", "agents", "stats", "late", "reboot", "pk", "ready", "done", "st", "kort", "vast", "off", "raw", "pause", "rest")
 
     def answer(self, q):
         if isinstance(q, dict) and q.get("op") == "api":        # has fixed words of its own, so not through the translation
@@ -1422,7 +1520,7 @@ class Gate:
                 raise Deny("onbekende vraag", 404)
             return {"code": 200, **self.CLOSED[op](self, q, *self.who(q))}
         except Deny as e:
-            return {"code": e.code, "error": str(e)}
+            return {"code": e.code, "error": str(e), **({"changed": True} if isinstance(e, Changed) else {})}
         except BadConfig:
             return {"code": 500, "error": HUSH}
         except Usage as e:
@@ -1450,8 +1548,42 @@ def plan_files(n, own=NEW):
     return name, base / f"{name}.service", base / f"{name}.timer"
 
 
-def cal_lines(days, at, dates=(), nth=()):
-    """What systemd has to know. dates: days of the month, -1 is the last one. nth: only the first, second... of those weekdays in a month, -1 is the last."""
+def cal_later(nth, after):
+    """[(years, months, first day, last day)] in which the nth weekday of a month falls, a number of days later. Seven days each time, so
+    the weekday itself picks the right one. Past the 28th it runs into the next month, and that differs per month and in a leap year."""
+    out, more = [], {}
+    for n in sorted(nth):
+        if 0 < n and 7 * n + after <= 28:
+            out.append(("*", "*", 7 * n - 6 + after, 7 * n + after))
+            continue
+        if n < 0 and after > 6:         # counted from the last day of the month, so always the same days of the next one
+            out.append(("*", "*", after - 6, after))
+            continue
+        for m, leap in [(m, False) for m in range(1, 13)] + [(2, True)]:
+            size = 29 if leap else calendar.mdays[m]
+            a = (size - 6 if n < 0 else 7 * n - 6) + after
+            years = "*" if m != 2 else "2000/4" if leap else "2001/4,2002/4,2003/4"
+            for month, x, y in ((m, a, min(a + 6, size)), (m % 12 + 1, max(a - size, 1), a + 6 - size)):
+                if x <= y:
+                    more.setdefault((years, x, y), []).append(month)
+    return out + [(years, ",".join(f"{m:02d}" for m in sorted(got)), x, y) for (years, x, y), got in more.items()]
+
+
+def cal_shift(days, after):
+    return sorted({(d + after) % 7 for d in days})
+
+
+def cal_word(days, nth, after):
+    """The same in the notation of the command line: 2-tue+3."""
+    return ",".join(f"{'last' if n < 0 else n}-{DAYS[d].lower()}+{after}" for n in sorted(nth) for d in sorted(days))
+
+
+def cal_lines(days, at, dates=(), nth=(), after=0):
+    """What systemd has to know. dates: days of the month, -1 is the last one. nth: only the first, second... of those weekdays in a month, -1 is the last.
+    after: so many days after that weekday."""
+    if after:
+        week = "" if len(set(days)) == 7 else ",".join(DAYS[d] for d in cal_shift(days, after)) + " "
+        return [f"{week}{years}-{months}-{x:02d}{f'..{y:02d}' if y > x else ''} {at}" for years, months, x, y in cal_later(nth, after)]
     if dates:
         some = ",".join(f"{d:02d}" for d in sorted(dates) if d > 0)
         return [f"*-*-{some} {at}"] * bool(some) + [f"*-*~01 {at}"] * (-1 in dates)
@@ -1462,10 +1594,47 @@ def cal_lines(days, at, dates=(), nth=()):
     return [f"{week}*-*-* {at}" if week else at]
 
 
+def cal_gap(days, at, dates=(), nth=(), after=0, today=None):
+    """Where the clock moves forward one hour does not exist, and systemd then skips that whole day: [the line that starts it an hour later that day]."""
+    h, m = map(int, at.split(":"))
+    y, mon, day = today or time.localtime()[:3]
+    for n in range(366):
+        if time.localtime(time.mktime((y, mon, day + n, h, m, 0, 0, 0, -1)))[3:5] == (h, m):
+            continue
+        d = time.localtime(time.mktime((y, mon, day + n, 12, 0, 0, 0, 0, -1)))
+        size = calendar.monthrange(d.tm_year, d.tm_mon)[1]
+        week = lambda x: set(range(size - 6, size + 1)) if x < 0 else set(range(7 * x - 6, 7 * x + 1))
+        that = week(-1 if d.tm_mday > size - 7 else (d.tm_mday + 6) // 7)       # the clock changes on the last Sunday of a month, or on the second: the same every year
+        new = f"{(h + 1) % 24:02d}:{m:02d}"
+        if after:
+            if d.tm_wday not in cal_shift(days, after):
+                return []
+            hits = ((years, sorted(that & set(range(x, y + 1)))) for years, months, x, y in cal_later(nth, after) if months == "*" or f"{d.tm_mon:02d}" in months.split(","))
+            return [f"{DAYS[d.tm_wday]} {years}-{d.tm_mon:02d}-{','.join(f'{x:02d}' for x in some)} {new}" for years, some in hits if some]
+        if dates:
+            that &= {size if x < 0 else x for x in dates}
+        elif d.tm_wday not in days:
+            return []
+        elif nth:
+            that &= set().union(*map(week, nth))
+        return [f"{DAYS[d.tm_wday]} *-{d.tm_mon:02d}-{','.join(f'{x:02d}' for x in sorted(that))} {new}"] * bool(that)
+    return []
+
+
+def cal_unit(lines, gap, word=""):
+    """The lines of a timer. The one for summer time has a space, so nobody takes it for a moment that somebody chose."""
+    return (f"# {word}\n" if word else "") + "".join(f"OnCalendar={x}\n" for x in lines) + "".join(f"# the night the clock moves forward\nOnCalendar = {x}\n" for x in gap)
+
+
 def cal_read(text):
-    """The same the other way around: {days, time, dates, nth}. An error if someone wrote something else there."""
-    out = {"days": list(range(7)), "time": "", "dates": [], "nth": []}
+    """The same the other way around: {days, time, dates, nth, after}. An error if someone wrote something else there."""
+    out = {"days": list(range(7)), "time": "", "dates": [], "nth": [], "after": 0}
     lines = re.findall(r"^OnCalendar=(.*)$", text, re.M)
+    if lines and (word := re.search(r"^# (\S+\+\d+)$", text, re.M)):      # the lines alone do not tell this any more, but they have to match
+        out = {**(moments(word[1]) or out), "time": lines[0][-5:]}
+        if lines != cal_lines(out["days"], out["time"], (), out["nth"], out["after"]):
+            raise ValueError(text)
+        return out
     for line in lines:
         week, days, at = re.fullmatch(r"(?:([A-Za-z,]+) )?(?:(\S+) )?(\d\d:\d\d)", line).groups()
         out["time"] = at
@@ -1490,6 +1659,9 @@ def cal_text(p):
     if p.get("dates"):
         some = [str(d) for d in sorted(p["dates"]) if d > 0]
         return (f"dag {join_names(some)} van de maand" if some else "") + (" en de laatste dag" if some and -1 in p["dates"] else "de laatste dag van de maand" if -1 in p["dates"] else "")
+    if p.get("after"):
+        first = "de updatedag van Microsoft" if (p["days"], p["nth"]) == ([1], [2]) else f"de {cal_text({**p, 'after': 0})}"
+        return f"{p['after']} {'dag' if p['after'] == 1 else 'dagen'} na {first}"
     days = "elke dag" if len(set(p["days"])) == 7 else ", ".join(DAGEN_VOL[d] for d in sorted(set(p["days"])))
     return f"{join_names([NTH[n] for n in sorted(p['nth'], key=lambda n: n % 9)])} {days} van de maand" if p.get("nth") else days
 
@@ -1498,7 +1670,7 @@ NTH = {1: "eerste", 2: "tweede", 3: "derde", 4: "vierde", -1: "laatste"}
 
 
 def read_plans(own=NEW):
-    """[{id, on, days, time, dates, nth, argv, spec}]; spec is None if the schedule cannot be expressed in choices."""
+    """[{id, on, days, time, dates, nth, after, argv, spec}]; spec is None if the schedule cannot be expressed in choices."""
     out = []
     for tim in (ETC / "systemd/system").glob(f"{own}*.timer"):
         m = re.fullmatch(own + r"(?:-plan-(\d{1,3}))?", tim.stem)
@@ -1528,15 +1700,15 @@ def odd_timers(own=NEW):
     return out
 
 
-def write_plan(n, days, at, argv, on=True, dates=(), nth=()):
+def write_plan(n, days, at, argv, on=True, dates=(), nth=(), after=0):
     PLAN_OFF.unlink(missing_ok=True)
     name, svc, tim = plan_files(n)
     me = safe_script(public=False)
     args = " ".join(shlex.quote(x).replace("%", "%%").replace("$", "$$") for x in argv)
-    when_ = "\n".join(f"OnCalendar={x}" for x in cal_lines(days, at, dates, nth))
+    when_ = cal_unit(cal_lines(days, at, dates, nth, after), cal_gap(days, at, dates, nth, after), cal_word(days, nth, after) if after else "")
     svc.write_text("[Unit]\nDescription=nightshift\nWants=network-online.target\nAfter=network-online.target pve-guests.service\n\n"
                    f"[Service]\nType=oneshot\nExecStart={sys.executable} -I {me} {args}\n")
-    tim.write_text(f"[Unit]\nDescription=nightshift\n\n[Timer]\n{when_}\n\n[Install]\nWantedBy=timers.target\n")
+    tim.write_text(f"[Unit]\nDescription=nightshift\n\n[Timer]\n{when_}\n[Install]\nWantedBy=timers.target\n")
     subprocess.run(["systemctl", "daemon-reload"], check=True)
     if on:
         subprocess.run(["systemctl", "enable", "--quiet", f"{name}.timer"], check=True)
@@ -1561,17 +1733,17 @@ def no_plans():
 
 
 def moments(text):
-    """mon,thu: every week. 1,15,last: days of the month. 2-tue or last-sun: which one of the month."""
+    """mon,thu: every week. 1,15,last: days of the month. 2-tue or last-sun: which one of the month. 2-tue+3: three days after that."""
     parts, week = text.lower().split(","), {d.lower(): i for i, d in enumerate(DAYS)}
     if all(x in week for x in parts):
-        return {"days": sorted({week[x] for x in parts}), "dates": [], "nth": []}
+        return {"days": sorted({week[x] for x in parts}), "dates": [], "nth": [], "after": 0}
     if all(x == "last" or x.isdigit() and 1 <= int(x) <= 31 for x in parts):
-        return {"days": list(range(7)), "dates": sorted({-1 if x == "last" else int(x) for x in parts}), "nth": []}
-    got = [re.fullmatch(r"([1-4]|last)-([a-z]{3})", x) for x in parts]
-    if all(m and m[2] in week for m in got):
+        return {"days": list(range(7)), "dates": sorted({-1 if x == "last" else int(x) for x in parts}), "nth": [], "after": 0}
+    got = [re.fullmatch(r"([1-4]|last)-([a-z]{3})(?:\+([1-9]|1\d|2[0-8]))?", x) for x in parts]
+    if all(m and m[2] in week and m[3] == got[0][3] for m in got):
         days, nth = {week[m[2]] for m in got}, {-1 if m[1] == "last" else int(m[1]) for m in got}
         if len(got) == len(days) * len(nth):        # 1-mon,3-tue would become four moments
-            return {"days": sorted(days), "dates": [], "nth": sorted(nth)}
+            return {"days": sorted(days), "dates": [], "nth": sorted(nth), "after": int(got[0][3] or 0)}
     return None
 
 
@@ -1582,9 +1754,11 @@ def cmd_timer(argv):
             print(f"  eigen aanpassing in {plan_files(n)[2]}, die blijft zoals hij is")
         if not plans and not odd:
             print("Geen planning ingesteld. Instellen: nightshift timer 06:00 run all")
+        if now := paused(load_config()):
+            print(rest_line(now))
         for p in plans:
             days = T(cal_text(p)) if p["dates"] or p["nth"] or len(p["days"]) == 7 else " ".join(T(DAGEN[d]) for d in p["days"])
-            print(f"  {p['time']}  {days:<21} {'' if p['on'] else '(uit) '}nightshift {shlex.join(p['argv'])}")
+            print(f"  {p['time']}  {days:<21} {'' if p['on'] else T('(uit)') + ' '}nightshift {shlex.join(p['argv'])}")
         return 0
     if argv == ["off"]:
         for n in [p["id"] for p in plans] + odd:
@@ -1593,29 +1767,23 @@ def cmd_timer(argv):
         n = len(plans) + len(odd)
         print("Planning uitgezet." if n < 2 else f"Planning uitgezet, {n} schema's verwijderd.")
         return 0
-    at, argv, moment = argv[0], argv[1:], {"days": list(range(7)), "dates": [], "nth": []}
+    at, argv, moment = argv[0], argv[1:], {"days": list(range(7)), "dates": [], "nth": [], "after": 0}
     if argv and argv[0] not in ("run", "check", "reboot"):
         moment = moments(argv.pop(0))
     if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", at) or len(argv) < 2 or argv[0] not in ("run", "check", "reboot") or not moment:
-        raise Usage("gebruik: nightshift timer 06:00 run all, of met dagen ertussen: mon,thu of 1,15,last of 2-tue")
+        raise Usage("gebruik: nightshift timer 06:00 run all, of met dagen ertussen: mon,thu of 1,15,last of 2-tue of 2-tue+3")
     argv = [at, *argv]
     cmd_run(argv[1], argv[2:], proof=True)        # report a mistake now, not tonight
     # The same command gets a new time, another one is added: so the daily check stays
     same = next((p["id"] for p in plans if p["argv"] == argv[1:]), None)
     used = {p["id"] for p in plans} | set(odd)
-    write_plan(same if same is not None else next(i for i in range(1000) if i not in used), moment["days"], at, argv[1:], True, moment["dates"], moment["nth"])
+    write_plan(same if same is not None else next(i for i in range(1000) if i not in used), moment["days"], at, argv[1:], True, moment["dates"], moment["nth"], moment["after"])
     print(f"Ingesteld: {cal_text(moment)} om {at} 'nightshift {' '.join(argv[1:])}' vanaf deze node.")
     return 0
 
 
 DAGEN = ("ma", "di", "wo", "do", "vr", "za", "zo")
 DAGEN_VOL = ("maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag")
-
-
-def paused(cfg):
-    """Is today in the rest period?"""
-    a, _, b = cfg["pause"].partition("..")
-    return bool(a) and a <= time.strftime("%Y-%m-%d") <= b
 
 
 # ------------------------------------------------------------------ tasks from the web interface
@@ -1759,8 +1927,8 @@ def spec_label(spec, inv):
 
 
 # Who may do what: 1 view, 2 operate, 3 manage. What is not listed here nobody may do.
-NEEDS = {"agentplan": 3, "hostplan": 3, "hostgo": 3, "hoststop": 3, "start": 2, "stop": 2, "queue": 2, "task": 2, "rollback": 3, "cleanup": 3, "configset": 3, "plan": 3, "plandel": 3,
-         "tag": 3, "release": 3, "waves": 3, "roundact": 3, "checkmkset": 3, "notifytest": 3, "mailset": 3, "mailseen": 2, "upload": 3, "newer": 3, "renew": 3, "power": 2, "extbackup": 2, "apiset": 3}
+NEEDS = {"agentplan": 3, "hostplan": 3, "hostready": 3, "hostgo": 3, "hoststop": 3, "start": 2, "stop": 2, "queue": 2, "task": 2, "rollback": 3, "cleanup": 3, "configset": 3, "plan": 3, "plandel": 3, "pause": 3,
+         "tag": 3, "pair": 3, "release": 3, "waves": 3, "roundact": 3, "approve": 2, "checkmkset": 3, "notifytest": 3, "mailset": 3, "mailseen": 2, "upload": 3, "newer": 3, "renew": 3, "power": 2, "extbackup": 2, "apiset": 3, "linkset": 3, "rehearse": 2, "rehearsals": 2}
 
 
 def role_for(op, q):
@@ -1800,26 +1968,42 @@ def toml_key(k):
     return k if re.fullmatch(r"[A-Za-z0-9_-]+", k) else json.dumps(k, ensure_ascii=False)
 
 
+def toml_part(text):
+    try:
+        return toml(text)
+    except ValueError:
+        return None
+
+
 def toml_edit(text, values):
     """Changes only the settings named and leaves the rest, comments included. None = remove."""
-    want = {k: v for k, v in {**toml(text), **values}.items() if v is not None and v != {}}
+    old = toml(text)
+    want = {k: v for k, v in {**old, **values}.items() if v is not None and v != {}}
     lines = text.splitlines()
     for k, v in values.items():
         if isinstance(DEFAULTS[k], dict):
-            keep, inside = [], False
+            keep, inside, at = [], False, None
             for line in lines:
                 if line.lstrip().startswith("["):
                     inside = bool(re.match(rf"\s*\[\s*\"?{k}\"?\s*[\].]", line))
-                if not inside:
+                    at = len(keep) if inside and at is None else at
+                if not inside or line.lstrip().startswith("#"):         # a comment stays, also the one that belongs to the next section
                     keep.append(line)
-            lines = keep + (["", *toml_section(k, v).split("\n")] if v else [])
+            at = len(keep) if at is None else at
+            new = toml_section(k, v).split("\n") if v else []
+            lines = keep[:at] + [""] * bool(at and keep[at - 1].strip()) + new + [""] * bool(new and keep[at:]) + keep[at:]
             continue
         end = next((i for i, x in enumerate(lines) if x.lstrip().startswith("[")), len(lines))
         at = [i for i in range(end) if re.match(rf"\s*\"?{k}\"?\s*=", lines[i])]
         new = [] if v is None else [f"{k} = {toml_value(v)}"]
         if at:
-            lines[at[0]:at[0] + 1] = new
+            stop = next((j for j in range(at[0] + 1, end + 1) if toml_part("\n".join(lines[at[0]:j])) == {k: old[k]}), at[0] + 1)     # a list over several lines
+            lines[at[0]:stop] = new
         else:
+            top = end
+            while end < len(lines) and top and lines[top - 1].lstrip().startswith("#"):       # the comment above a section belongs to it
+                top -= 1
+            end = top if top and not lines[top - 1].strip() else end
             while end and not lines[end - 1].strip():
                 end -= 1
             lines[end:end] = new
@@ -1887,7 +2071,7 @@ def set_tags(g, tags):
             try:
                 ext_address(g["name"], " ".join([outsiders()[g["name"]].split()[0], *tags]))
                 return ""
-            except (OSError, ValueError, KeyError, Fail) as e:
+            except (OSError, ValueError, KeyError, Fail, Usage) as e:
                 return str(e) if not isinstance(e, KeyError) else "onbekende fout"
     r = subprocess.run(["pvesh", "set", f"/nodes/{g['node']}/{'lxc' if g['kind'] == 'lxc' else 'qemu'}/{g['key']}/config",
                         *(["--tags", ";".join(tags)] if tags else ["--delete", "tags"])], capture_output=True, text=True, timeout=60)
@@ -1997,6 +2181,8 @@ class Doer:
                 raise Deny("de eindtijd was al voorbij")
             if is_api(x["user"]):
                 api_check(x["user"], "start", {"spec": spec}, inv)
+            if is_link(x["user"]):
+                link_check("start", {"spec": spec}, inv)
             self.begin(spec, x["user"], inv, ends, x["id"])
         except Deny as e:
             if self.taken(e):     # a schedule or another node was just earlier
@@ -2111,8 +2297,10 @@ class Doer:
 
     def join(self, spec, user, inv):
         d = read_queue()
-        if any(x["spec"] == spec for x in d["items"]):
+        if any(link_same(x["spec"]) == link_same(spec) for x in d["items"]):
             raise Deny("deze opdracht staat al in de wachtrij", 409)
+        if is_link(user) and sum(is_link(x["user"]) for x in d["items"]) >= LINK_PLACES:
+            raise Deny(f"er staan al {LINK_PLACES} opdrachten van het centraal overzicht in de wachtrij", 409)
         if len(d["items"]) >= QUEUE_MAX:
             raise Deny(f"de wachtrij is vol, er staan al {QUEUE_MAX} opdrachten in", 409)
         label = spec_label(spec, inv)
@@ -2161,13 +2349,20 @@ class Doer:
         need = {m["name"] for m in machines(Runs().all())[2] if m["kind"] == "host" and m["reboot"]}
         return {"hosts": host_plans(Cluster(load_config()), need)}
 
+    def do_hostready(self, q, user, inv):
+        """Whether one host can go to the next Proxmox. Changes nothing."""
+        node = next((n for k, n in Cluster(load_config()).nodes.items() if k == q.get("host")), None)
+        if not node:
+            raise Deny("ongeldige opdracht", 400)
+        return {"look": host_ready(node)}
+
     def do_hostgo(self, q, user, inv):
         names, all_ = q.get("hosts"), {g["name"] for g in inv if g["kind"] == "host"}
-        if not isinstance(names, list) or not names or not all(isinstance(n, str) and n in all_ for n in names) or q.get("vast") not in ("uit", "skip") or type(q.get("terug")) is not bool:
+        if not isinstance(names, list) or not names or not all(isinstance(n, str) and n in all_ for n in names) or q.get("vast") not in ("uit", "skip") or type(q.get("terug")) is not bool or type(q.get("ceph", False)) is not bool:
             raise Deny("ongeldige opdracht", 400)
         with self.lock:
             try:
-                names = roll_begin(names, q["vast"], q["terug"], user)
+                names = roll_begin(names, q["vast"], q["terug"], user, q.get("ceph", False))
             except (Usage, Busy) as e:
                 raise Deny(str(e), 409) from None
         return {"audit": f"hosts herstarten: {', '.join(names)}"}
@@ -2251,9 +2446,7 @@ class Doer:
         if not isinstance(values, dict) or not values or set(values) - set(DEFAULTS):
             raise Deny("onbekende instelling", 400)
         values = one_test_days(values)
-        if q.get("scope") != "node" and {"round", "test_days"} & set(values) and not home_node() and "test_days" in (self.stored(path).get("round") or {}):
-            was = one_test_days(self.stored(path))      # was still with the patch round, moves now
-            values = {"round": was["round"], "test_days": was["test_days"], **values}
+        seen = q.get("was") if isinstance(q.get("was"), dict) else {}       # what somebody was looking at when changing this
         for k, v in values.items():
             if v is not None and type(v) is not type(DEFAULTS[k]):
                 raise Deny(f"{k}: verkeerd soort waarde", 400)
@@ -2270,27 +2463,26 @@ class Doer:
             if (want := values.get("backup_storage")) and (there := pve_sections(ETC_PVE / "storage.cfg")):
                 if want not in (ok := [x["_name"] for x in there if "backup" in x.get("content", "backup") and "disable" not in x]):
                     raise Deny(f"opslag {want} voor backups bestaat niet, kies uit: {', '.join(ok) or '-'}", 400)
-            was = {**ROUND, **(self.stored(path).get("round") or {})}["on"]
+
+            def change(now):
+                if [k for k in values if k in seen and settled(k, now.get(k)) not in (settled(k, seen[k]), settled(k, values[k]))]:
+                    raise Changed("deze instelling is ondertussen ergens anders veranderd, kijk nog eens en bewaar opnieuw", 409)
+                return values
+
+            def allowed(before, after):         # once more, but now with what will really be there
+                if user != "root@pam" and touches_commands(after, before):
+                    raise Deny("een eigen opdracht voor of na een update kan alleen root@pam aanpassen", 403)
             try:
-                old = path.read_text()
-            except FileNotFoundError:
-                old = T("# Instellingen van nightshift. Ook aan te passen in de webinterface.\n")
-            try:
-                new = toml_edit(old, values)
-                if q.get("scope") != "node":    # also good for nodes without settings of their own
-                    load_config({path: new, config_files()[1]: ""})
-                load_config({path: new})        # has to be right as a whole, otherwise nothing is saved
+                before, after = settings_write(change, path, allowed)
             except ValueError as e:
                 raise Deny(f"{path}: {e}", 400) from None
             except Usage as e:
-                raise Deny(str(e), 400) from None
-            if user != "root@pam" and touches_commands(toml(new), toml(old)):      # once more, but now with what will really be there
-                raise Deny("een eigen opdracht voor of na een update kan alleen root@pam aanpassen", 403)
-            if path.exists():
-                write_atomic(path.with_name(path.name + ".vorige"), old)
-            write_atomic(path, new)
+                raise Deny(str(e), 409 if isinstance(e, NotNow) else 400) from None
+            if "machines" in values and q.get("scope") != "node":
+                with contextlib.suppress(OSError):
+                    door_known(after.get("machines") or {})
             if "round" in values:
-                round_changed(was)
+                round_changed(before.get("round") or {})
         note = ""
         if q.get("scope") != "node":        # a value of its own on this node takes precedence
             try:
@@ -2306,9 +2498,11 @@ class Doer:
             raise Deny("kies minstens één dag", 400)
         if not isinstance(at, str) or not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", at):
             raise Deny("vul een tijd in", 400)
-        dates, nth = q.get("dates") or [], q.get("nth") or []
+        dates, nth, after = q.get("dates") or [], q.get("nth") or [], q.get("after") or 0
         if any(not isinstance(x, list) or any(type(d) is not int or d not in ok for d in x) for x, ok in ((dates, {-1, *range(1, 32)}), (nth, {-1, 1, 2, 3, 4}))) or dates and nth:
             raise Deny("kies minstens één dag", 400)
+        if type(after) is not int or not 0 <= after <= 28 or after and not nth:
+            raise Deny("kies 1 tot en met 28 dagen erna", 400)
         dates, nth = sorted(set(dates)), sorted(set(nth))
         days = list(range(7)) if dates else days
         with self.lock:
@@ -2326,8 +2520,20 @@ class Doer:
                 n = next((i for i in range(1, 100) if i not in plans and not plan_files(i)[2].exists()), None)
                 if n is None:
                     raise Deny("er zijn al te veel schema's", 400)
-            write_plan(n, days, at, argv, on, dates, nth)
-        return {"audit": f"planning {'bewaard' if on else 'uitgezet'}: {cal_text({'days': days, 'dates': dates, 'nth': nth})} · {at} · {label}"}
+            write_plan(n, days, at, argv, on, dates, nth, after)
+        return {"audit": f"planning {'bewaard' if on else 'uitgezet'}: {cal_text({'days': days, 'dates': dates, 'nth': nth, 'after': after})} · {at} · {label}"}
+
+    def do_pause(self, q, user, inv):
+        until, why = q.get("until") or "", q.get("why") or ""
+        if q.get("do") not in ("pause", "resume") or not isinstance(until, str) or not isinstance(why, str):
+            raise Deny("ongeldige keuze", 400)
+        with self.lock, EXT_TAGS:
+            try:
+                return {"audit": rest_set(q["do"] == "pause", until, why)}
+            except BadConfig:
+                raise
+            except Usage as e:
+                raise Deny(str(e), 409) from None
 
     def do_plandel(self, q, user, inv):
         p = next((p for p in read_plans() if type(q.get("id")) is int and p["id"] == q["id"]), None)
@@ -2348,7 +2554,29 @@ class Doer:
             bad = [(g, why) for g, why in zip(todo, pool.map(put, todo)) if why]
         if bad:
             raise Deny(f"Proxmox weigert de tag{' bij ' + ', '.join(g['name'] for g, _ in bad[:5]) if len(todo) > 1 else ''}: {bad[0][1]}", 409)
-        return {"audit": f"tag {tag} {'aan' if q.get('on') is True else 'uit'} op " + ", ".join(f"{g['name']} ({g['id']})" for g in todo)}
+        return {"audit": f"tag {tag} {'aan' if q.get('on') is True else 'uit'} op " + ", ".join(f"{g['name']} ({g['key']})" for g in todo)}
+
+    def do_pair(self, q, user, inv):
+        """Machines that back each other up never go together. Kept as a group tag in Proxmox, so everyone sees it."""
+        keys, here = q.get("keys"), {g["key"]: g for g in inv if g["kind"] != "host"}
+        on, tag = q.get("on") is True, q.get("tag")
+        if not isinstance(keys, list) or not all(isinstance(k, str) and k in here for k in keys) or not (2 if on else 1) <= len(set(keys)) <= 20:
+            raise Deny("ongeldige keuze", 400)
+        todo = [here[k] for k in dict.fromkeys(keys)]
+        mine = lambda g: {t for t in g["tags"] if t.startswith("group-")}
+        if on:
+            old, used = set().union(*map(mine, todo)), set().union(*map(mine, here.values()))
+            name = re.sub(r"[^a-z0-9]+", "-", todo[0]["name"].lower().split(".")[0]).strip("-")[:40] or todo[0]["key"]
+            tag = old.pop() if len(old) == 1 else next(t for i in range(1, 9999) if (t := f"group-{name}" + (f"-{i}" if i > 1 else "")) not in used)
+        elif not isinstance(tag, str) or not tag.startswith("group-") or not any(tag in mine(g) for g in todo):
+            raise Deny("ongeldige keuze", 400)
+        todo = [g for g in todo if (tag in mine(g)) != on]
+        put = lambda g: set_tags(g, [t for t in g["rawtags"] if t.lower() != tag] + ([tag] if on else []))
+        with ThreadPoolExecutor(4) as pool:
+            bad = [(g, why) for g, why in zip(todo, pool.map(put, todo)) if why]
+        if bad:
+            raise Deny(f"Proxmox weigert de tag bij {join_names([g['name'] for g, _ in bad[:5]])}: {bad[0][1]}", 409)
+        return {"audit": f"{'nooit samen' if on else 'losgemaakt'}: " + ", ".join(here[k]["name"] for k in dict.fromkeys(keys)) + f" ({tag})"}
 
     def do_extbackup(self, q, user, inv):
         """Someone says there is a backup of a machine outside Proxmox, or takes that back."""
@@ -2367,6 +2595,13 @@ class Doer:
         with self.lock:
             out, text = api_change(q, user, inv)
         return {**out, "audit": text}
+
+    def do_linkset(self, q, user, inv):
+        """Who may look along from outside, and start updates from there: only root itself decides that."""
+        if user != "root@pam":
+            raise Deny("het centraal overzicht regelen kan alleen root@pam")
+        out, text = link_change(q, user)
+        return {**out, **({"audit": text} if text else {})}
 
     def do_release(self, q, user, inv):
         """Lets restored machines take part in the planning again."""
@@ -2397,9 +2632,39 @@ class Doer:
         if q.get("do") not in ROUND_ACTS or not isinstance(q.get("date", ""), str):
             raise Deny("ongeldige keuze", 400)
         try:
-            return {"audit": round_act(q["do"], q.get("date"))}
+            return {"audit": round_act(q["do"], q.get("date"), user)}
         except Usage as e:
             raise Deny(str(e), 409) from None
+
+    def do_approve(self, q, user, inv):
+        """Only for the central overview. On the cluster itself it is a choice for the round, for who manages."""
+        if not is_link(user):
+            raise Deny("ongeldige keuze", 400)
+        return {"audit": round_approve(q.get("month"), q.get("test"), q.get("by"))}
+
+    def do_rehearsals(self, q, user, inv):
+        """Only for the central overview: trying on a copy before every round, on or off. Here it is a setting of the round, for who manages."""
+        if not is_link(user) or type(q.get("on")) is not bool:
+            raise Deny("ongeldige keuze", 400)
+        text = rehearsals_set(q["on"])
+        return {"text": text, "audit": text}
+
+    def do_rehearse(self, q, user, inv):
+        """Tries the updates of one machine on a copy, stops that, or chooses to go without."""
+        if q.get("do") == "stop":
+            return {"audit": self.own("rehearse", "--stop") and "proef op een kopie gestopt"}
+        g = next((g for g in inv if g["key"] == q.get("key") and g["kind"] in ("lxc", "vm")), None)
+        if not g or q.get("do") not in ("now", "go"):
+            raise Deny("ongeldige keuze", 400)
+        if q["do"] == "go":
+            try:
+                rehearse_go(g["key"], g["name"])
+            except Usage as e:
+                raise Deny(str(e), 409) from None
+            return {"audit": f"mag zonder proef worden bijgewerkt: {g['name']}"}
+        if name := rehearsal_busy():
+            raise Deny(f"er loopt al een proef op een kopie van {name}", 409)
+        return {"task": self.launch(["rehearse", g["key"]], user, f"proef op een kopie: {g['name']}"), "audit": f"proef op een kopie gestart: {g['name']}"}
 
     def do_checkmkset(self, q, user, inv):
         on = q.get("on") is True
@@ -2436,8 +2701,8 @@ class Doer:
 
     @staticmethod
     def free():
-        if (lock_held(inventory()[0]) or {}).get("node") == inventory()[0] or any(running(st) for st in Runs().all()[:5]):
-            raise Deny("er loopt nog een run, wacht die af of stop hem eerst", 409)
+        if why := busy_now():
+            raise Deny(why, 409)
 
     def place(self, text, version, user):
         try:
@@ -2472,7 +2737,7 @@ class Doer:
         if not isinstance(d, dict) or key is not None and (not isinstance(key, str) or len(key) > 500 or re.search(r"[\x00-\x1f\x7f]", key)):
             raise Deny("ongeldige opdracht", 400)
         d = {k: v for k, v in d.items() if k not in MAIL or v != MAIL[k]}
-        self.do_configset({"scope": "cluster", "values": {"mail": d or None}}, user, inv)
+        self.do_configset({"scope": "cluster", "values": {"mail": d or None}, "was": q.get("was")}, user, inv)
         if key is not None or d.get("via") != "server" or not d.get("user"):
             save_mail_key(key)
         return {"audit": "instellingen voor mail aangepast"}
@@ -2489,9 +2754,11 @@ class Doer:
             inv = inventory()[1]
             if is_api(user):
                 api_check(user, op, q, inv)
+            if is_link(user):
+                link_check(op, q, inv)
             return {"code": 200, **getattr(self, f"do_{op}")(q, user, inv)}
         except Deny as e:
-            return {"code": e.code, "error": str(e)}
+            return {"code": e.code, "error": str(e), **({"changed": True} if isinstance(e, Changed) else {})}
         except BadConfig:
             return {"code": 409, "error": HUSH}
         except Usage as e:
@@ -2501,6 +2768,8 @@ class Doer:
         except subprocess.TimeoutExpired:
             return {"code": 504, "error": "dit duurt te lang, kijk op de node"}
         except Exception as e:
+            if isinstance(e, PermissionError) and str(ETC_PVE) in str(e.filename):      # without quorum it is read-only
+                return {"code": 409, "error": f"dat is niet te bewaren in {ETC_PVE}: {e.strerror}"}
             traceback.print_exc()
             return {"code": 500, "error": f"mislukt: {type(e).__name__}, zie: journalctl -u nightshift-do"}
 
@@ -2567,7 +2836,7 @@ def ask_unix(path, q, timeout=60):
 
 def cmd_do(argv):
     doer = Doer()
-    serve_unix(DO_SOCK, doer.answer, {0} if os.geteuid() == 0 else None, size=UPLOAD_MAX, loops=(doer.queue_loop, doer.backup_loop, doer.follow_loop, doer.news.loop, newer_loop))
+    serve_unix(DO_SOCK, doer.answer, {0} if os.geteuid() == 0 else None, size=UPLOAD_MAX, loops=(doer.queue_loop, doer.backup_loop, doer.follow_loop, doer.news.loop, Link().loop, newer_loop, attacked_loop))
 
 
 def cmd_gate(argv):
@@ -2668,6 +2937,8 @@ class Web(http.server.BaseHTTPRequestHandler):
         self.clock.cancel()
         a = self.gate({"op": "api", "method": self.command, "path": path[7:], "query": query, "body": body, "key": auth[7:] if auth.startswith("Bearer ") else "",
                        "once": self.headers.get("Idempotency-Key") or "", "ip": self.client()})
+        if isinstance(a.get("body"), str):      # only the numbers for Prometheus
+            return self.reply(a.get("code", 500), a["body"], "text/plain; version=0.0.4")
         return self.reply(a.get("code", 500), a["body"] if "body" in a else {"error": {"code": "unavailable", "message": a.get("error", "")}})
 
     def do_PATCH(self):
@@ -2683,7 +2954,7 @@ class Web(http.server.BaseHTTPRequestHandler):
             return self.outside()
         if self.headers.get("Content-Length", "0") != "0" or self.headers.get("Transfer-Encoding"):
             self.close_connection = True        # what comes along with it is not read, and must not count as the next question
-        if self.path != "/":
+        if self.path != "/" and not re.fullmatch(r"/\?([\x21-\x7e]*&)?(code|error)=[\x21-\x7e]*", self.path):      # the second: back from an OpenID provider
             return self.reply(404, {"code": 404, "error": "niet gevonden"})
         nonce = secrets.token_urlsafe(18)
         lang = self.gate({"op": "realms", "ip": self.client()}).get("lang")       # this part may not read the settings
@@ -2706,7 +2977,7 @@ class Web(http.server.BaseHTTPRequestHandler):
         if self.headers.get_content_type() != "application/json" or not re.fullmatch(r"\d{1,7}", size) or (
                 int(size) > most or self.headers.get("Transfer-Encoding")):
             return self.refuse(400, "onleesbare vraag")
-        who = {"session": auth[7:] if auth.startswith("Bearer ") else "", "ip": self.client()}
+        who = {"session": auth[7:] if auth.startswith("Bearer ") else "", "ip": self.client(), "site": f"{self.server.scheme}://{self.headers['Host']}"}
         if big:     # only accept such a large file once it is certain that it is allowed, and one at a time
             a = self.gate({"op": "mayupload", **who})
             if a.get("code") != 200:
@@ -3185,6 +3456,8 @@ def cmd_install(argv):
     if a.time and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", a.time):
         raise Usage("geef de tijd als 06:00")
     load_config()       # first know whether the settings are valid, only then change something
+    if not well_placed(Path(os.path.realpath(__file__))) and PLACE.exists() and (why := busy_now()):
+        raise Usage(why)
     if Takeover.found() and (lock_held(inventory()[0]) or {}).get("node") == inventory()[0]:
         raise Usage("er loopt nog een run, wacht die af. Daarna verhuist de installatie alles van pve-update naar nightshift")
     me = Path(os.path.realpath(__file__))
@@ -3240,7 +3513,7 @@ def install_rest(a, argv, row, moved):
     row("Commando", "nightshift" + (T(", of korter: update") if short_ours() else ", want 'update' is al iets anders"))
     plans, odd, other = read_plans(), odd_timers(), home_node(claim=True)
     for p in plans:
-        write_plan(p["id"], p["days"], a.time if a.time and p["id"] == 0 else p["time"], p["argv"], p["on"], p["dates"], p["nth"])
+        write_plan(p["id"], p["days"], a.time if a.time and p["id"] == 0 else p["time"], p["argv"], p["on"], p["dates"], p["nth"], p["after"])
     if odd and not a.time:
         row("Planning", f"eigen aanpassing in {plan_files(odd[0])[2].name}, die blijft staan")
     elif other and not plans and not a.time:
@@ -3351,7 +3624,7 @@ class Takeover:
         for p in read_plans(OLD):
             if p["id"] not in have:
                 self.undo.append(lambda n=p["id"]: drop_plan(n))
-                write_plan(p["id"], p["days"], p["time"], p["argv"], p["on"], p["dates"], p["nth"])
+                write_plan(p["id"], p["days"], p["time"], p["argv"], p["on"], p["dates"], p["nth"], p["after"])
         for n in odd_timers(OLD):       # changed by hand: taken along literally, only the name changes
             if n in have:
                 continue
@@ -3443,7 +3716,13 @@ def cmd_uninstall(argv):
         raise Usage("er loopt nog een run, wacht die af of stop hem eerst: nightshift stop")
     if (d := read_roll()) and not d.get("end"):
         raise Usage("er worden nog hosts herstart, wacht dat af")
-    row = lambda name, text: print(Said(f"  {T(name):<18} {T(text)}"), flush=True)
+    if rehearsal_busy() or copy_lines():
+        raise Usage("er staat nog een kopie waarop updates worden geprobeerd. Kijk met: nightshift rehearse")
+    if door_lines():
+        raise Usage("er staat nog een weg naar buiten open voor een machine. Die gaat vanzelf dicht, probeer het over een paar minuten")
+    if Path(door_lease("host")).exists():       # a run that was killed left the way out of this node itself; it would end by itself
+        HostGate(members().local).down()
+    row, left = lambda name, text: print(Said(f"  {T(name):<18} {T(text)}"), flush=True), []
     had = (ETC / "systemd/system/nightshift-web.service").exists()
     quietly(cmd_web, ["off"])
     if had:
@@ -3451,7 +3730,7 @@ def cmd_uninstall(argv):
     row("webinterface", "weg" if had else "was er niet")
     had = read_plans() or odd_timers()
     quietly(cmd_timer, ["off"])
-    for f in round_units():
+    for f in (*round_units(), *(ETC / "systemd/system" / f"{NEW}-rehearse.{x}" for x in ("service", "timer"))):
         if f.exists():
             subprocess.run(["systemctl", "disable", "--quiet", "--now", f.name], stderr=subprocess.DEVNULL)
             f.unlink()
@@ -3461,11 +3740,21 @@ def cmd_uninstall(argv):
     CMK_OFF.unlink(missing_ok=True)
     PLAN_OFF.unlink(missing_ok=True)
     row("Checkmk", "weg" if had else "was er niet")
-    kept = [f for c in config_files() for f in (c, c.with_name(c.name + ".vorige")) if f.exists()] + [f for f in (MAIL_KEY, API_FILE) if f.exists()] + [LOGDIR] * LOGDIR.exists()
+    kept = [f for c in config_files() for f in (c, c.with_name(c.name + ".vorige")) if f.exists()] + [f for f in (MAIL_KEY, API_FILE, LINK_FILE, LINK_NODE, WAITING, EXT_FILE, DOORS) if f.exists()] + [LOGDIR] * LOGDIR.exists()
     if a.purge and (other := home_node()):          # that node still uses the settings of the cluster
         row("instellingen", f"van het cluster blijven staan, want node {other} gebruikt ze")
         kept = [f for f in kept if ETC_PVE not in f.parents]
+    elif a.purge and (others := {n: v for n, v in sorted(versions_there().items()) if v is not None}):
+        with_it = ", ".join(n for n, v in others.items() if v)
+        row("instellingen", f"van het cluster blijven staan, want Nightshift staat ook op {with_it}" if with_it
+            else f"van het cluster blijven staan, want niet te zien of Nightshift ook staat op {', '.join(others)}")
+        left = [f for f in kept if ETC_PVE in f.parents]
+        kept = [f for f in kept if f not in left]
     if a.purge:
+        if LINK_FILE in kept and (conf := link_conf()):
+            if conf["through"]:
+                row("updates", "worden niet meer via het centraal overzicht opgehaald")
+            row("overzicht", "weet dat dit cluster weg is" if link_leave(conf) else "gaf geen antwoord, haal dit cluster daar zelf ook weg")
         for f in kept:
             shutil.rmtree(f) if f.is_dir() else f.unlink()
             row("verwijderd", f)
@@ -3479,15 +3768,17 @@ def cmd_uninstall(argv):
     had = PLACE.exists()
     PLACE.unlink(missing_ok=True)
     PREV.unlink(missing_ok=True)
+    if COPIES.is_dir():
+        shutil.rmtree(COPIES, ignore_errors=True)
     try:
         if home_node() is None:
             (ETC_PVE / "nightshift.node").unlink(missing_ok=True)
     except (OSError, Fail):
         pass
     row("script", "weg" if had else "was er niet")
-    if kept and not a.purge:
-        print("\nBewaard (weg met: uninstall --purge)")
-        for f in kept:
+    if keep := left if a.purge else kept:
+        print("\nBewaard, verwijder ze zelf als je ze niet meer nodig hebt")
+        for f in keep:
             print(f"  {f}")
     own = Path(AGENT).parent
     if a.purge and any((own / x).exists() for x in ("repo-backup", "host-backup")):

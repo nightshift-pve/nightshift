@@ -3,6 +3,7 @@ param([string]$Root, [Parameter(ValueFromRemainingArguments = $true)][string[]]$
 $env:ProgramFiles = "$Root/Program Files"; $env:SystemRoot = "$Root/Windows"; $env:SystemDrive = 'C:'
 $global:MockRoot = $Root; $global:MockFile = "$Root/wu.json"; $global:MockSelf = $PSCommandPath
 $global:M = Get-Content -Raw $global:MockFile | ConvertFrom-Json -AsHashtable
+if ($global:M.culture) { [cultureinfo]::CurrentCulture = [cultureinfo]::new($global:M.culture) }
 function global:MSave { $global:M | ConvertTo-Json -Depth 8 | Set-Content $global:MockFile }
 function global:MBoots { if (Microsoft.PowerShell.Management\Test-Path "$global:MockRoot/boots") { [int](Get-Content "$global:MockRoot/boots") } else { 0 } }
 function global:MCall([string]$t) { Add-Content "$global:MockRoot/wincalls" $t }
@@ -81,7 +82,9 @@ function global:New-Object {
             } else {
                 $u.done = $true
                 if ($u.reboot) { $global:M.pendingAt = MBoots }
+                foreach ($k in 'ondemand', 'manual') { if ($global:M."to_$k") { $global:M | Add-Member -Force NoteProperty $k $global:M."to_$k" } }
                 if ($global:M.breaks) { $global:M.services = @($global:M.services | Where-Object { $_ -ne $global:M.breaks }); $global:M.ports = @(3389) }
+                if ($global:M.portsAfter) { $global:M.ports = $global:M.portsAfter }
                 MSave
                 $r = MObj @{ ResultCode = 2; HResult = 0; E = '0' }
             }
@@ -95,7 +98,10 @@ function global:New-Object {
 function global:Get-CimInstance {
     param([Parameter(Position = 0)]$ClassName, $Filter)
     switch ($ClassName) {
-        'Win32_OperatingSystem' { MObj @{ Caption = 'Windows Server 2022 Standard'; BuildNumber = '20348'; ProductType = 3 } }
+        'Win32_OperatingSystem' {
+            if ($global:M.sku) { return MObj @{ Caption = $global:M.caption; BuildNumber = '26100'; ProductType = 1; OperatingSystemSKU = [uint32]$global:M.sku } }
+            MObj @{ Caption = 'Windows Server 2022 Standard'; BuildNumber = '20348'; ProductType = 3; OperatingSystemSKU = [uint32]7 }
+        }
         'Win32_LogicalDisk' { $f = $global:M.free; if ($global:M.cleaned) { $f = $global:M.freeAfter }; MObj @{ FreeSpace = [double]$f * 1GB } }
         'Win32_Process' {
             if ($global:M.wmiDown) { Write-Error 'WMI: Invalid class'; return }
@@ -110,14 +116,14 @@ function global:Get-CimInstance {
                 $m = 'Manual'; if (@($global:M.off) -contains $Matches[1]) { $m = 'Disabled' }
                 return MObj @{ Name = $Matches[1]; StartMode = $m }
             }
-            foreach ($n in $global:M.services) { MObj @{ Name = $n } }
+            foreach ($n in $global:M.services) { if ($n -eq $global:M.manual -and $Filter -like '*StartMode*') { continue }; MObj @{ Name = $n; DisplayName = "$n op het scherm" } }
         }
     }
 }
 function global:Get-NetTCPConnection { param($State, $ErrorAction) foreach ($p in $global:M.ports) { MObj @{ LocalPort = $p } } }
 function global:Test-Path {
     param([Parameter(Position = 0)]$Path, $LiteralPath)
-    if ("$Path" -like 'HKLM:*') { return "$Path" -like '*\TriggerService\TriggerInfo' }
+    if ("$Path" -like 'HKLM:*') { return "$Path" -like '*\TriggerService\TriggerInfo' -or ($global:M.ondemand -and "$Path" -like "*\$($global:M.ondemand)\TriggerInfo") }
     if ($LiteralPath -match '^D:\\sources\\install\.(wim|esd)$') { $c = MCd; return [bool]($c -and $c.kind -eq $Matches[1]) }
     if ($LiteralPath) { return Microsoft.PowerShell.Management\Test-Path -LiteralPath $LiteralPath }
     Microsoft.PowerShell.Management\Test-Path $Path

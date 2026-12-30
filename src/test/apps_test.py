@@ -53,6 +53,8 @@ def a1():
     r=cs("storing",script=L(9)); d=go(r,"apps"); t("stays away: failed because of the network, and not 'the updater skips this version'",d["result"]=="failed" and d["appwhy"]=="net" and "waren niet op te halen" in d["msg"] and not d.get("apphold") and ver(r)=="1.0",d)
     r=cs("veilig"); d=go(r,"check",X,"sec=1"); t("security only: apps wait",not d.get("appr"),d)
     r=cs("vast"); d=go(r,"check",X,"appoff=demo,iets"); t("on hold: does not come along",d["appr"]=="" and not d["warn"],d)
+    r=cs("ster"); d=go(r,"check",X,"appoff=dem%"); e=go(r,"apps","appoff=dem%"); t("on hold with a star: does not come along either",d["appr"]=="" and ver(r)=="1.0",(d,e))
+    r=cs("ster2"); d=go(r,"check",X,"appoff=em%"); t("and only names that begin like that",d["appr"].startswith("demo|"),d)
 def a2():
     for n,e in (("spiegel",'bash -c "$(curl -fsSL https://git.community-scripts.org/community-scripts/ProxmoxVE/raw/branch/main/ct/demo.sh)"\n'),("tteck",'bash -c "$(wget -qLO - https://github.com/tteck/Proxmox/raw/main/ct/demo.sh)"\n'),
         ("nieuw",f'#!/usr/bin/env bash\nexport SCRIPT_SLUG="demo"\nexport UPDATE_SCRIPT_NAME="demo"\nexport COMMUNITY_SCRIPTS_URL="{RAW}"\n'),("hernoemd",f'bash -c "$(curl -fsSL {RAW}/ct/alpine-demo.sh)"\n'),("versie",f'bash -c "$(curl -fsSL {RAW}/ct/demo-v5.sh)"\n')):
@@ -131,6 +133,10 @@ case "$1 $2" in "update --updatable") [ -e $PVU_ROOT/klaar ] || printf 'Adapter 
                 k,_,v=l.partition("="); (w.append(v) if k=="warn" else d.__setitem__(k,v))
             if d.get("state") in("done","dead"): break
             time.sleep(.1)
+        for _ in range(200):        # it has reported "done", but is only gone a moment later
+            try: os.kill(int(open(r+"/var/lib/pve-update/work/pid").read()),0)
+            except (OSError,ValueError): break
+            time.sleep(.05)
         d["warn"]=w; d["log"]=base64.b64decode(d["log"]).decode(); return d
     r=own("pihole"); os.makedirs(r+"/etc/pihole"); open(r+"/v","w").write("v6.0.0"); d=go2(r,"check",X); t("Pi-hole: seen","pihole|v6.0.0|v6.1.0||" in d["appr"],d); d=go2(r,"apps"); t("Pi-hole: updated",d["result"]=="ok" and "pihole|v6.0.0|v6.1.0|0" in rows(r,"pkd"),d)
     r=own("iob"); os.makedirs(r+"/opt/iobroker/iobroker-data"); d=go2(r,"check",X); t("ioBroker: every part seen",d["apn"]=="2" and "iobroker.admin|7.0.0|7.1.0" in d["appr"] and "iobroker.js-controller|7.0.6|7.0.7" in d["appr"],d)

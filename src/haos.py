@@ -23,7 +23,7 @@ class HomeAssistant:
 
     def calm(self, limit):
         """Waits until the Supervisor has finished starting."""
-        end = time.time() + (limit if POLL >= 1 else 12)
+        end = time.time() + (limit * self.g.pace if POLL >= 1 else 12)
         while True:
             try:
                 d = self.ask("info")
@@ -59,7 +59,7 @@ class HomeAssistant:
         """Starts a command that may take long and keeps asking whether it is done. Without contact, what is on it afterwards counts."""
         g, job, limit = self.g, self.job, duration(self.w.cfg["timeout"])
         job.patience, job.touched = limit + 900, True
-        r = g.node.run(["qm", "guest", "exec", g.key, "--synchronous", "0", "--", "ha", *args, "--raw-json"], timeout=60)
+        r = g.node.run(["qm", "guest", "exec", g.key, "--synchronous", "0", "--", "ha", *args, "--raw-json"], timeout=60 * g.pace)
         m = re.search(r'"pid"\s*:\s*(\d+)', r.out)
         if not m:
             raise no_answer(Fail(f"opdracht start niet: {r.error}"), r)
@@ -67,13 +67,13 @@ class HomeAssistant:
         while time.time() < end:
             time.sleep(max(POLL, 0.1) * 3)
             self.w.still(job)
-            r = g.node.run(["qm", "guest", "exec-status", g.key, m[1]], timeout=30)
+            r = g.node.run(["qm", "guest", "exec-status", g.key, m[1]], timeout=30 * g.pace)
             try:
                 d = json.loads(r.out)
             except ValueError:
                 lost = lost or time.time()
                 self.w.follow(job)
-                if time.time() - lost > (300 if POLL >= 1 else 8):
+                if time.time() - lost > (300 * g.pace if POLL >= 1 else 8):
                     return "geen contact meer tijdens het bijwerken"
                 continue
             lost = None
@@ -106,7 +106,7 @@ class HomeAssistant:
         if why:
             self.w.log(self.job, why)
         # The Supervisor restarts itself, and an older OS the whole machine: then the answer is gone for a moment
-        end = time.time() + ((900 if kind == "os" else 300) if POLL >= 1 else 12)
+        end = time.time() + ((900 if kind == "os" else 300) * self.g.pace if POLL >= 1 else 12)
         while True:
             try:
                 if self.there(item, was):
@@ -161,6 +161,7 @@ class HomeAssistant:
             self.calm(300)
         else:
             w.safety(job, dry=True)
+            w.works_before(job)
             w.set(job, phase="controleren")
         todo, waits, apart = self.look()
         for i in todo:
@@ -178,9 +179,10 @@ class HomeAssistant:
             if held:        # nothing done and something is still ready: then this counts as looking, otherwise it seems completely up to date
                 w.set(job, result="ok", look=True, msg=f"{len(held)} updates beschikbaar, {self.names(held)}", reboot=waits)
             else:
-                w.set(job, result="uptodate", msg="al bijgewerkt", reboot=waits)
+                w.set(job, result="uptodate", msg=w.backup_anyway(job), reboot=waits)
             return
         snap, before = w.safety(job), self.sick()
+        w.works_before(job)
         done, bad = [], []
         for item in todo:
             w.still(job)
@@ -200,6 +202,8 @@ class HomeAssistant:
         for x in sorted((self.sick() or set()) - before) if before is not None else ():     # unknown before: then nothing can be called new
             w.warn(job, f"Home Assistant meldt sinds de update een probleem: {x}")
             res = "unhealthy" if res == "ok" else res
+        if res == "ok" and done:
+            res = w.works_after(job) or res
         if bad:                     # Home Assistant puts the previous version back by itself; if it does not run after that, more is wrong
             d, warns = w.parse(self.health().out)
             for x in warns:

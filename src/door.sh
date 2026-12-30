@@ -50,9 +50,20 @@ set -- $1
 if [ "$1" = sh ] && [ "$2" = /var/lib/pve-update/agent.sh ]; then
   shift 2
   case $1 in
-    probe | packs | users | bootid | health | software) [ $# = 1 ] || no; agent "$1" ;;
+    probe | packs | users | bootid | health | pulse | software) [ $# = 1 ] || no; agent "$1" ;;
     poll) [ $# = 2 ] || no; case $2 in *[!0-9]*) no ;; esac; agent poll "$2" ;;
     prereboot) agent prereboot role=ext ;;
+    works)      # a port or a service, never an address: this must not become a way to look around in the network
+      shift
+      [ $# -gt 0 ] || no
+      for a; do
+        case $a in
+          tcp: | tcp:*[!0-9]* | service: | service:[!A-Za-z0-9_]* | service:*[!A-Za-z0-9_.@-]*) no ;;
+          tcp:* | service:*) ;;
+          *) no ;;
+        esac
+      done
+      agent works "$@" ;;
     start)
       case $2 in check | update | repair) ;; *) no ;; esac
       mode=$2

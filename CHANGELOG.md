@@ -1,5 +1,146 @@
 # Changes
 
+## 5.43.0
+
+- `nightshift connect` links this cluster to a central overview of several clusters. Off until you connect it. The cluster calls out by itself, and only watching is allowed unless you choose otherwise
+- The central overview also shows how the patch round is going and whether the cluster is paused. If it may update, it can approve the round after the test group. If the result changes after that, the approval lapses and it asks again. The round shows who approved, also if that was done on the cluster itself
+- `nightshift rehearse ID` tries the updates of a machine on a copy first. Its newest backup is restored next to it, in a closed network, updated, restarted and compared with itself from before. By hand, one machine at a time, as often as you like. For containers with Debian, Ubuntu, Rocky and Alpine, and VMs with Debian and Ubuntu; for another system it says that it cannot do that yet. By itself in the nights before every patch round is part of Nightshift Business, and is switched on there
+- `nightshift gateway ID on` updates a machine without internet through its host. The way out is only open while updating, and only to the package sources of that machine
+- A cluster that reaches nothing but Nightshift Business can fetch its updates through it: the packages of the hosts, those of machines with `gateway`, the lists of attacked flaws and a new version of Nightshift. Off until you switch it on, on both sides (`nightshift connect --through on`), and only from names somebody agreed to over there
+- **Update every node before you use the three above.** A node with 5.42 or older that finds a setting it does not know starts nothing. So a new setting is now only saved when every node that has Nightshift knows it, and otherwise you hear which node is behind or does not answer
+- From this version on a node skips a setting in the shared file that it does not know, and says so, instead of stopping. A machine with a rule it does not know is left alone. A typing error, and anything wrong in the file of the node itself, still stops everything
+- What you switch off, or set to its default, now leaves the shared file. How to go back a version is in [recovery](docs/recovery.md#going-back-to-an-older-version)
+- Two people, or two nodes, changing settings at the same moment no longer lose each other's change. That goes for the link with the central overview too
+- `nightshift uninstall --purge` keeps the settings of the cluster while another node still has Nightshift, and says whether the central overview heard that this cluster is gone
+- A new version of Nightshift is not placed while hosts are being restarted, a machine is tried on a copy or a way out is open
+- If the project ever gets another name or owner at GitHub, Nightshift keeps finding its new versions there. Only within GitHub, and only what has our signature is placed
+- What a machine says about itself, such as the names of its services, goes to the log without control characters
+- Through the API you can no longer change where machines may fetch their packages (`gateway_sources`, `rehearse_sources`)
+
+## 5.42.0
+
+- What happens if a host goes down: per host which machines move or stay behind and why, whether the quorum and Ceph survive, and what a sudden failure looks like, when nothing moves and only HA starts machines elsewhere. In the panel to restart hosts, with `nightshift hosts down` and in the API. It only looks
+- Restarting hosts now follows the rules of HA: a machine only goes to a host where HA allows it, preferably one it was given, and machines that HA keeps together or apart stay that way. What then has nowhere to go is off for a while, with the reason
+- Pause the whole cluster with one button or `nightshift pause`, until a date or until someone resumes, with a reason. No schedule, patch round or planned restart of a host begins. Checks go on, and updating yourself still works
+- A schedule a few days after Microsoft's update day: `2-tue+3`. The patch round can also take the first weekend at least so many days after that Tuesday (`--after`)
+- With a period in `pause` that has a reason or no end, or with `after` for the round, update every node: an older version calls that a wrong setting and starts nothing
+- Someone signed in on a Debian or Ubuntu machine is now really seen before a restart. Until now their idle time was read from the wrong place, so nobody seemed to be there. If the machine cannot say who is signed in, it is not restarted
+- No host restarts when Ceph would stop its storage because of it, for example with only two copies. It says why and what helps; to do it anyway, choose Restart anyway in the panel or `--ceph-stop`
+- The message no longer says all is well when a machine was skipped because the other of its pair is broken, or when a repo does not answer and updates may be missing
+- A partner that HA wants on but that is off counts as broken, and with the tag `last` the broken one of a pair goes first
+- A machine that takes more than five minutes to start, or a snapshot that takes more than half an hour, is waited for instead of called failed. A machine that comes on too late is turned off again by the next run
+- No answer from Proxmox no longer counts as a cluster with quorum, and after a reboot an old lock no longer looks busy because another process got its number
+- Slow backup storage on one host no longer holds up the machines on the others
+- A page that was open for a while no longer writes over what somebody else changed since, such as a pause or the approval of the patch round. You see what is there now, with your own changes on top, and save again
+- Restarting hosts never releases the lock of another run
+
+## 5.41.0
+
+- Say per machine what must work after an update: a web address, a TCP port or a service (`must_work`, or in the panel of the machine). If it stops working after an update or a restart, the machine needs attention, and with `--auto-rollback` it goes back to the snapshot. For Linux, Windows and machines outside Proxmox, and web addresses for Home Assistant
+- What did not work before the update either never puts a machine back. That is only reported, also by `nightshift check`
+- Sign in through OpenID (Entra, Authentik, Keycloak): set it up once as a realm in Proxmox, and it is there as a button. Rights stay where they were, in Proxmox
+- Numbers for a dashboard, with an API key that may only look: `/api/v1/metrics` for Prometheus and `/api/v1/summary` for Home Assistant
+- A waiting update that closes a flaw attackers use right now gets the mark "being attacked now": on the screen, in the report and mail, and in the API. For Debian, Ubuntu (not its kernels) and the Debian packages of a Proxmox host. What gets updated, and when, stays the same
+- For that mark one node asks CISA once a day which flaws are used, and Debian or Ubuntu which version closes them. Nothing about the cluster goes along. `look_for_attacked = false` turns it off
+
+## 5.40.0
+
+- `nightshift upgrade` also takes Ubuntu Server 22.04 to 24.04, in containers and VMs, the same way as Debian: calculated first, a snapshot or backup before, a check after a restart, and back if it goes wrong. Repositories of others that have no version for 24.04 are turned off and named
+- What Ubuntu cannot take along by itself is said beforehand, and then nothing changes: a desktop, RabbitMQ, ufw next to iptables-persistent, Docker on aufs, held packages
+- New: `nightshift hosts ready` shows per host whether it can go from Proxmox 8 to 9. It runs the checklist of Proxmox itself (`pve8to9 --full`), which only looks, and says in plain words what to do. Also a button in the panel of a host
+
+## 5.39.0
+
+Nightshift was taken apart and looked at from top to bottom: every command, every screen, every message. This is what came out of it.
+
+**Updating**
+
+- After an automatic rollback a machine could stay off, if the update had kept it from starting. Now it is turned on again
+- When Proxmox loses its quorum during a run, Nightshift no longer restarts guests or begins with new ones, because Proxmox would not start them again
+- Snapshots: how full a storage is, is now looked at before every snapshot, not once per run
+- A hibernated VM no longer keeps a run waiting for 15 minutes
+- Restarting a machine waits up to ten minutes for it to shut down. Windows that installs updates on the way down is turned on again too
+- `upgrade` takes one machine at a time per host, unless you ask for more
+- `repair` listens to `--max-failures`, and Home Assistant gets its backup with `--backup-always`
+- Linux: a restart is noticed for more kinds of kernels, a held package of an app is respected, and repositories of others are asked whether they know the next Debian
+
+**Patch round and schedule**
+
+- A schedule between two and three at night was skipped on the Sunday that summer time starts. A monthly schedule could miss the whole month. That night it now starts an hour later
+- One half of a pair is broken: the patch round now leaves the other one alone, just like every other run
+- Going on after a wave that stopped now also updates the machines that had not had a turn
+- The page of the patch round follows a run by itself, and the forecast says who waits for the test group
+
+**Windows**
+
+- When Windows refuses an update, every kind of damage to its own files now leads to the repair with the installation disc, except when the disk is full or something else is busy
+- Reading what is installed no longer goes wrong on 32-bit PowerShell or in other languages
+
+**Commands, screens and mail**
+
+- `rollback --from-backup` with `--to` or `--release` is refused. It silently put back the newest backup
+- Refreshing the page or going Back stays on the same screen. Escape closes a menu first
+- An old backup can be put back from the web interface as well
+- Mail: a long address no longer pushes the text off a phone, the picture says what it shows, and no more words in the wrong language
+- Many small texts are shorter, clearer or no longer partly Dutch
+- Comments in `nightshift.toml` stay when a setting is changed in the web interface
+
+**API**
+
+- A key made with an empty `--only` or `--from` is refused. It gave access to everything
+- An order that did nothing because its machine needs attention now says `ok: false`
+- The description says 202 where that is the answer, and days of the month are numbers
+- What happened while the API was off is no longer sent as news
+
+**Security**
+
+- Many attempts to sign in at the same time now count one by one
+- `uninstall --purge` also removes the list of machines outside Proxmox
+
+## 5.38.1
+
+- Windows: right after a big update a machine can be too busy to answer when Nightshift asks for the restart. That could be reported as a refusal, and the run stopped there. Now Nightshift waits and asks again
+- Windows: after a big update a machine sometimes restarts a second time by itself, minutes after the first. If Nightshift was just looking whether all was well, it reported a failure. Now it waits for that restart too, and looks again
+- Windows: a service that still runs, but is started in another way since the update, is no longer reported as stopped
+- Virtual machines: when Proxmox gets no answer from the guest agent while an update starts, Nightshift now first looks whether it did start
+
+## 5.38.0
+
+- Fixed: *Update everything* in the web interface did not look whether the other one of a pair was well. A run from a schedule or the command line did. Now they all do
+- When nobody can tell whether the other one of a pair is well, the run goes ahead and the report says so. With `pair_strict = true` the machine then stays as it is
+- Choosing a machine yourself still goes before the pair check, but the window now warns you first if the other one is not well, and it is kept in the history
+- The window before a run shows how many security updates it installs, and which machines stay as they are because of their pair
+- Clusters with many machines: looking at pairs is now just as quick with 1,500 machines
+- Two texts in the English help were still partly Dutch
+- New on the site: [documentation](https://nightshift-pve.app/docs.html), made from the help inside Nightshift, and a short [about page](https://nightshift-pve.app/about.html)
+
+## 5.37.1
+
+- A new task right after the previous one on the same machine was sometimes refused with the message that an earlier update was still running, while that one had just finished. Nightshift now waits a moment
+- Restarting hosts is only shown as finished once the next task can really start
+
+## 5.37.0
+
+- Before a run touches one of a pair, it looks whether the other one is well. Is `dns01` off, unreachable or missing a service or port it had before, then `dns02` stays as it is, and it says why. The broken one can be updated. Naming a machine yourself goes before this, and `pair_check = false` turns it off
+- A machine on which a run went wrong now says how it was left behind and what to do about it
+- The window before a run shows which machines have no way back: no snapshot or backup first, and no recent backup
+- Some steps of a run, such as updating and simulating, were still shown in Dutch in the English version
+- New page: [when something goes wrong, and how to remove Nightshift](docs/recovery.md)
+- Every version is now also tried on a real cluster with trouble: a broken pair, back to a snapshot and to a backup, no room to move a machine, Nightshift killed halfway and the power off on its node. And on Windows Server 2022 and 2025 updates are really installed
+
+## 5.36.3
+
+- Every version is now also tried on a real Proxmox VE cluster of three nodes before it is released: updating, restarting every host in turn, a pair of which one goes wrong, and a node that drops out
+- Before hosts restart, the window now says that containers are usually away for less than a minute while they move. It said about 20 seconds, and on a real cluster that turned out to be too short
+- The source is divided into parts with one subject each. Nothing works differently, and you still get one file
+- What was tested is on a page of its own: https://nightshift-pve.app/tested.html
+
+## 5.36.2
+
+- Machines that back each other up are now protected in every run. When the first one goes wrong, the second stays as it is, also when nothing restarts. Before, that only went for runs with a restart: `dns02` was still updated after a service on `dns01` had fallen over. A failure that changed nothing does not hold up the other one
+- All pairs in a run are named before it starts, not just the first
+- Pairs without a number in their name: Nightshift asks whether machines such as `primary-dns` and `secondary-dns`, or `dc-amsterdam` and `dc-rotterdam`, belong together. Or choose them yourself on the overview, then *Never together*. It is kept as a `group-` tag in Proxmox
+
 ## 5.36.1
 
 - An app from community-scripts whose updater loses its connection halfway is no longer seen as "the updater skips this version". Nightshift tries once more, says there was no connection, and tries again at the next run instead of after a week

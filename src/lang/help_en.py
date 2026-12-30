@@ -6,7 +6,7 @@ HELP_EN = {
   reboot TARGET...         restart, only where needed
   repair TARGET...         fix broken packages, repos or Windows Update
   remove WHAT TARGET...    remove software
-  upgrade MACHINE...       Debian to the next major version
+  upgrade MACHINE...       Debian or Ubuntu to the next major version
   agent TARGET...          install and turn on the guest agent in VMs
   hosts                    restart Proxmox hosts one by one
   power on|off TARGET...   turn on (and check for updates), turn off, or restart
@@ -21,15 +21,18 @@ HELP_EN = {
   rollback ID              back to the snapshot
   cleanup                  remove old own snapshots and logs
   timer                    set up a run on fixed days
-  round                    patch round: one weekend a month, in waves
+  pause, resume            pause the whole cluster, and go on again
+  round, rehearse          monthly patch round; trying on a copy first
   config                   active settings
   external                 machines outside Proxmox: backup and access
+  gateway                  updates for a machine without internet
   mail                     set up a mail server and send a test message
   install                  install or update on this node
   self-update              place the latest version (--check: only look)
   uninstall                remove everything again
   web                      web interface (on, off)
   api                      let other programs in (on, off)
+  connect                  let a central overview look along
   checkmk                  updates of all machines in Checkmk (on, off)
   version                  version number
   help [TOPIC]             everything, or one topic
@@ -61,7 +64,7 @@ HELP_EN = {
   --backup-max-age TIME    how old that backup may be [default: 24h]
  What is included (first three: not with repair)
   --extras LIST            docker,snap,flatpak or all, and apps [default: none]
-                           and apps, see: nightshift help apps
+                           about apps: nightshift help apps
   --security-only          security updates only; hosts and --extras wait
   --remove LIST            remove this software [default: none]
   --windows-source SOURCE  where Windows updates come from:
@@ -71,11 +74,11 @@ HELP_EN = {
   --on LIST  --off LIST    switches for this time, see: nightshift config
   --reboot                 restart afterwards where needed, hosts never
  Progress
-  --parallel N             this many at once per node [default: 2, check 8]
+  --parallel N             this many at once per node [default: 2, check 8, upgrade 1]
   --max-failures N         stop after this many failures [default: 3 or 5%]
   --rest-now               run: do not wait for the test group (tag canary)
   --until HH:MM            nothing new starts after this
-  --preview                only show how long it takes and what restarts
+  --preview                run: only show how long it takes and what restarts
   --plain                  lines of text instead of the live screen
  Order
   --sort COLUMN            id, name, node, type, status, reboot, backup or
@@ -86,7 +89,7 @@ HELP_EN = {
   - only guests with 'reboot needed', Linux and Windows
   - updates nothing
   - checks services and ports afterwards
-  - dns01 and dns02 never together; if one stays away, the other stays on
+  - dns01 and dns02 never together; if one goes wrong, the other stays as it is
   - Windows: anyone signed in is signed out
   - after an update and on a schedule, a restart waits for people still
     working, see wait_users in: nightshift help config
@@ -135,6 +138,9 @@ HELP_EN = {
   hosts restart            all hosts that need it
   hosts restart pve1 ...   these hosts, even when not needed
   hosts stop               finish the host in progress, then stop
+  hosts down [NODE...]     what happens if a host restarts or fails: which
+                           machines move or go off, and if quorum and Ceph stay
+  hosts ready [NODE...]    ready for Proxmox 9? Only looks (pve8to9 --full)
  Per host
   1  machines off          VMs without interruption, containers with a short
                            restart; what cannot move is turned off meanwhile
@@ -147,8 +153,10 @@ HELP_EN = {
  Options
   --skip-fixed             skip a host if something cannot move
   --leave                  do not move machines back afterwards
+  --ceph-stop              even if Ceph stops storage because of it
 """,
     "overig": """OPTIONS OF OTHER COMMANDS
+  software --all           also what nobody installed by hand
   list --not TARGET...     leave out guests
   list --sort COLUMN       also by os, reachable or tags
   report --full            all details and explanation of the last run
@@ -169,10 +177,16 @@ HELP_EN = {
   timer 06:00 run TARGET...  every day at 06:00, with all options of run
   timer 06:00 DAYS run TARGET...
                            only then: mon,thu or 1,15,last (of the month) or
-                           2-tue (second Tuesday) or last-sun
+                           2-tue (second Tuesday) or last-sun; 2-tue+3 is
+                           3 days after Microsoft's update day
   timer                    all schedules, also those from the web interface
   timer off                remove all schedules
   - if a run is already active, a schedule waits until it is done
+  pause [DATE]             nothing starts by itself any more, through that date
+                           or until resume: no schedules, patch round or
+                           restart of hosts. Checks go on, and so can you
+    --why TEXT             the reason, shown with it
+  resume                   go on again
 """,
     "ronde": """PATCH ROUND (update everything in one weekend each month)
   round                    what happens when, and how it stands now
@@ -187,6 +201,8 @@ HELP_EN = {
   - if something fails in the test group, the rest waits until you choose
  Options for on and set
   --week N                 1 to 4, or 5 = last weekend [default: 3]
+  --after N                or: the first weekend at least N days after
+                           Microsoft's update day (second Tuesday)
   --from HH:MM             start on Saturday [default: 22:00]
   --to HH:MM               nothing new after this [default: 12:00]
   --test-days N            test group this many days earlier [default: 2]
@@ -197,6 +213,11 @@ HELP_EN = {
   --ahead on|off           a message the day before about what is in the way
                            [default: on]
   --mail end|waves         message at the end or after each wave [default: end]
+  --rehearse off           no longer try them on a copy first in the nights
+                           before; by itself is part of Nightshift Business, and
+                           switched on there. By hand: rehearse ID
+  --rehearse-from  --rehearse-until HH:MM
+                           those nights from and until [default: 01:00 and 06:00]
  Choose
   round ok                 approve after the test group
   round again              retry what went wrong
@@ -205,6 +226,62 @@ HELP_EN = {
   round pause  resume      put on hold and continue
   round skip  unskip       not this month, or yes after all
   round move 2027-01-23    another Saturday this time
+""",
+    "proef": """ Trying on a copy first, before the real machine gets the updates
+  rehearse                 the latest result of every machine
+  rehearse ID              try now, one machine at a time
+  rehearse ID --go         this one may be updated without a rehearsal
+  rehearse --stop          stop, the copy is cleaned up first
+ What happens
+  1  the newest backup is restored under a number from 990001 up
+  2  that copy starts in a closed network: it can only reach the sources of its
+     updates, and nothing can reach it
+  3  it is updated and restarted, and compared with itself from before
+  4  the copy is taken away again
+ Which machines
+  containers               Debian 12 and 13, Ubuntu LTS, Rocky 9 and 10, Alpine
+  VMs                      Debian 12 and 13, Ubuntu 24.04
+  - of the others Nightshift says that it cannot do that yet
+ In the nights before every patch round, one by one
+  - by itself is part of Nightshift Business, and switched on there
+  - by hand is always possible: nightshift rehearse ID
+  - you can always switch it off here: nightshift round set --rehearse off
+ Result
+  good                     updated, and what worked still works
+  went wrong               the update or something that worked, twice in a row
+  cannot be judged         everything else, with the reason
+  - in the patch round the last two wait until you choose
+  - good holds for 14 days, for the versions that were tried
+  - data outside the backup, like a folder of the host, is not there: then
+    good is not possible
+  - nor when a service of the real machine never runs in the copy
+  - Docker, apps and your own commands are not tried
+ Needed
+  nft on the host, a backup no older than rehearse_age, and enough free
+  memory. The storage may get up to 90% full with the copy on it
+  A source in your own network goes in rehearse_sources
+ Exit code
+  0 good   1 went wrong   3 cannot be judged
+""",
+    "gateway": """ Updates through the host, for a machine without internet
+  gateway                  which machines use this, and their sources
+  gateway ID on            turn it on, or off
+ What happens
+  - only while updating or checking there is a way out, and only to the
+    package sources that are in the machine itself
+  - a container: the gateway listens inside the container on 127.0.0.1
+  - a VM: a temporary second network card, without a route and without DNS
+  - after that everything goes away again, also when Nightshift or the node
+    fails
+ Good to know
+  - a source that is added later only works once you turn this off and on
+    again: otherwise whoever is in the machine chooses a way out
+  - a source in your own network goes in gateway_sources, as name:port
+  - with https only the name is looked at, nothing is opened
+  - the VM has to accept a network card while it runs (hotplug)
+  - no update of a VM begins while a backup is going on
+  - Docker, Snap, Flatpak, apps and Windows do not go along this way
+  - the host itself does need internet, and for a VM also nft
 """,
     "tags": """PROXMOX TAGS (on a guest)
   noupdate                 skip, unless you name it yourself
@@ -216,6 +293,11 @@ HELP_EN = {
   backup-first             always make a new backup first
   group-xyz                same group tag: never together
   - dns01 and dns02 never go together, even without a tag
+  - if the first one goes wrong, the second stays as it is
+  - if one is already broken or off, the other stays as it is too, unless you
+    name it yourself; to turn that off: pair_check = false
+  - if nobody can tell, the other goes ahead and the report says so; with
+    pair_strict = true it then stays as it is too
 """,
     "apps": """APPS (--extras apps)
   - apps from a script of community-scripts.org: with their own updater, without
@@ -258,7 +340,7 @@ HELP_EN = {
   - pick them with: vps, ext:vps or external; they also belong to all and linux
  A backup first
   - Nightshift cannot make one there, so it only updates after you say there
-    is one: nightshift external confirm vps
+    is one: nightshift external confirm vps (--undo: not after all)
   - that counts for 7 days, change it with: external_backup = "14d", or "off"
   - or let your own backup script do this when it is done:
       touch /var/lib/nightshift-backup
@@ -274,6 +356,7 @@ HELP_EN = {
 """,
     "hoofdversie": """NEW MAJOR VERSION (upgrade MACHINE...)
   Debian 11 to 12, and 12 to 13
+  Ubuntu Server 22.04 to 24.04
   - only by hand, and you name every machine yourself
  How it goes
   1  first calculate whether it fits, without changing anything
@@ -281,12 +364,16 @@ HELP_EN = {
   3  update within the old version, then move the repos, then the upgrade
   4  restart and check: services, ports and network
   - if something goes wrong, the snapshot comes back automatically
-  - repos of others move along if they have the new version
+  - repos of others move along if they have the new version. If not, they stay
+    as they are on Debian and are turned off on Ubuntu; you read which ones
   - your own settings stay, the new defaults are put next to them
   - the snapshot stays: nightshift rollback ID
  What stops it
   held packages, a broken apt, too little room, or a Proxmox that cannot start
-  the new Debian in a container yet
+  the new version in a container yet
+  - on Ubuntu also: a desktop, RabbitMQ, or ufw next to iptables-persistent
+ Options
+  --not  --parallel  --max-failures  --until  --plain  --sort  --reverse
 """,
     "docker": """DOCKER (--extras docker)
   - check always shows which containers have a newer version
@@ -330,6 +417,18 @@ HELP_EN = {
   - each takes 15 minutes at most
   - if 'before' fails, the machine is not updated
   - 'after' always runs once 'before' had its turn
+ What must work (must_work), per machine
+    [machines.120]
+    must_work = ["https://10.0.0.5/login", "tcp:5432", "service:nginx"]
+  - a web address must return a code below 400, its own certificate is fine.
+    Asked from the host. If that cannot reach it, then in the machine itself,
+    just like an address with localhost. Redirects are not followed
+  - tcp:PORT listens on the machine itself, service:NAME runs
+  - if it no longer works after an update or restart, the machine needs
+    attention. With --auto-rollback it goes back to the snapshot
+  - it gets 5 minutes to come up, Windows 10
+  - what did not work beforehand either is only reported
+  - the address can appear in the report, so do not put a key in it
 """,
     "mail": """MAIL AND NOTIFICATIONS
   mail to ADDRESS[,ADDRESS]  who gets the report
@@ -375,6 +474,9 @@ HELP_EN = {
   - encrypted, with the certificate of Proxmox itself
   - only reachable from your own network (private addresses)
   - sign in with your Proxmox account, with 2FA if it is enabled there
+  - if Proxmox has a realm with OpenID (Entra, Authentik, Keycloak), it is
+    there as a button. At your provider, also allow the address of
+    Nightshift: https://node:8008
   - rights come from Proxmox, for people who have them on the entire cluster:
     Administrator manages, PVEVMAdmin operates, PVEAuditor views
   - or add someone to one of these groups in Proxmox:
@@ -426,10 +528,41 @@ CHECKMK (through piggyback)
   api remove NAME          revoke
   api test NAME            test message to the report address
   api docs                 all addresses; also at /api/v1/openapi.json
+  - for a dashboard: summary gives a few numbers (Home Assistant), metrics
+    gives them per machine (Prometheus). view is enough
   - creating keys and placing a new version is never possible via the API
   - a key may never do more than whoever created it or took it over
   - what a key does is in the log under its name
-  - in a rest period the API only checks
+  - while the cluster is paused, the API only checks
+""",
+    "koppelen": """CENTRAL OVERVIEW (more clusters on one screen)
+  connect                  is it connected, and what may it do
+  connect CODE             connect with a code that you create over there
+    --allow-updates        also check, update, stop and approve the
+                           patch round from there, and switch trying on a
+                           copy first on or off
+    --yes                  do not ask whether it is right
+  connect --allow-updates  allow that afterwards
+  connect --view-only      only view again
+  connect --address ADDR   the same server at another address: 192.0.2.20 or
+                           192.0.2.20:8443 [default: port 8443]
+  connect --through on     fetch updates over there, for a cluster that reaches
+                           nothing else; off turns it off again
+  connect off              disconnect
+  - this cluster does the calling, no port has to be open
+  - an IP address is enough, no name resolution is needed
+  - you decide here what it may do, and every task is checked against it
+  - hosts, restoring, powering off and other settings are never possible there
+  - per run it is told which security updates were installed, since when they
+    were waiting and which attacked flaws they close
+  - also how the patch round is going, whether the cluster is paused, and the
+    results of trying on a copy
+  - fetching there: the packages of your hosts, of machines with gateway on, the
+    lists of attacked flaws and a new Nightshift. Only from names somebody
+    agreed to over there. Every host has to reach it at port 8443 and 8444.
+    Messages do not go along, and neither do Docker and apps
+  - no passwords, keys, accounts or logs are sent
+  - every task is in the log here, also a refused one
 """,
     "voorbeelden": """EXAMPLES
  Look first
@@ -442,14 +575,12 @@ CHECKMK (through piggyback)
   nightshift run all                        Linux and Windows
  Skip machines
   nightshift run all --not 105              everything except one
-  nightshift run linux --not 105 106 110    everything except a few
  Update Proxmox hosts
   nightshift run host:pve1                  one host
   nightshift run host                       all hosts
  Restart where needed
   nightshift reboot 103 105                 these machines
   nightshift reboot all                     Linux and Windows
-  nightshift reboot --not 105 106           everything except these
   nightshift run windows --reboot           update and then restart
  More
   nightshift run all --security-only        security updates only
@@ -483,4 +614,3 @@ CHECKMK (through piggyback)
   {log}
 """,
 }
-TOPICS_EN = {"round": "ronde"}

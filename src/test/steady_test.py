@@ -19,6 +19,7 @@ def busy(s,key,phase):
     raise SystemExit("never got to "+phase)
 def z_power():
     os.environ["PVU_POWERWAIT"]="0.02"; s=cl("aanuit"); s.g(101,"a"); s.g(102,"oud",status="stopped"); s.pu("power","restart","all"); s.t("restarting leaves alone what is off",on(s,101)=="running" and on(s,102)=="stopped" and "staat uit, dus niet herstart" in s.out and s.rc==0)
+    c=[x for x in s.calls("shutdown") if "/101/" in x]; s.pu("power","off","101"); d=[x for x in s.calls("shutdown") if "/101/" in x][len(c):]; s.t("a restart waits longer than turning off: Windows may be installing",c and d and "600" in c[0] and "180" in d[0])
     s=cl("midden"); s.g(101,"a",state={"up":["a","b"],"slow":1}); p=begin(s,"run","101"); busy(s,"101","updaten"); s.pu("power","off","101"); s.t("not turned off halfway an update",s.rc==2 and "daar loopt nog iets: a" in s.out and on(s,101)=="running"); p.communicate()
 def z_reboot():
     for x in("--snapshot","--backup"):
@@ -69,7 +70,7 @@ def z_hosts():
 def z_follow():
     s=cl("volg"); M=mod(s); f=M.Follow(types.SimpleNamespace(state=lambda u:(False,)))
     order=[]; keep={k:getattr(M,k) for k in("home_node","lock_held","load_config","machines")}; run=M.subprocess.run
-    M.home_node=lambda:""; M.lock_held=lambda n:False; M.load_config=lambda *a:order.append("settings") or {"follow_up":False,"catch_up":False}
+    M.home_node=lambda:""; M.lock_held=lambda n:False; M.load_config=lambda *a:order.append("settings") or {"follow_up":False,"catch_up":False,"pause":""}
     M.machines=lambda *a:order.append("machines") or (0,0,[]); f.ahead=lambda c:False; M.subprocess.run=lambda *a,**k: types.SimpleNamespace(returncode=0,stdout="[]")
     try: f.step()
     finally: M.subprocess.run=run; [setattr(M,k,v) for k,v in keep.items()]

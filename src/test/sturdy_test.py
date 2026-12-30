@@ -203,6 +203,49 @@ def u_haos():
     s=cl("thuis",osid={"120":"haos"}); s.g(120,"home","pve1","vm",state={"ha":{"core":"1","supervisor":"1","os":"1","nieuw":{"core":"2"},"ongezond":["docker"],"straks":["docker"],"slikfout":1}}); open(s.d+"/pve/nightshift.toml","w").write("auto_rollback = true\n"); s.pu("run","120"); s.t("Home Assistant that was already unwell: the good update stays",s.r(120)=="ok" and json.load(open(s.d+"/guests/120/state.json"))["ha"]["core"]=="2")
 def u_windows():
     s=cl("blijft",osid={"301":"mswindows"}); s.g(301,"rds","pve1","vm",ostype="win11",state={"win":{"rounds":[],"altijd":1,"pend":1}}); s.pu("run","301","--reboot"); s.t("Windows that keeps asking for a restart gets one, not two",open(s.d+"/guests/301/bootid").read()=="1")
+    s=cl("bezet",osid={"301":"mswindows","302":"mswindows"},hik={"301":[1,"agent.ps1 reboot",11]}); [s.g(i,n,"pve1","vm",ostype="win11",state={"win":{"rounds":[["KB1"]],"nee":i==302}}) for i,n in((301,"druk"),(302,"nee"))]; s.pu("run","301","302","--reboot")
+    s.t("Windows too busy to answer the request to restart: asked again, restarted once",s.r(301)=="ok" and open(s.d+"/guests/301/bootid").read()=="1" and "nog een keer vragen" in "".join(open(f).read() for f in glob.glob(s.d+"/log/2*/301.log")))
+    s.t("Windows that really refuses to restart is reported",s.r(302)=="failed" and "weigert de herstart" in s.j["302"]["msg"] and "code 5" in s.j["302"]["msg"])
+    s=cl("nogeens",osid={str(i):"mswindows" for i in range(301,305)}); [s.g(i,n,"pve1","vm",ostype="win11",state={"win":{"rounds":[["KB1"]],**w}}) for i,n,w in((301,"een",{"nogeens":1}),(302,"steeds",{"nogeens":9}),(303,"ziek",{"nogeens":1,"badlater":1}),(304,"weg",{"sneeft":1}))]; s.pu("run","301","302","303","304","--reboot")
+    s.t("Windows restarts once more by itself while Nightshift looks: looked again, done",s.r(301)=="ok" and s.j["301"]["updated"]==1 and open(s.d+"/guests/301/bootid").read()=="2" and "uit zichzelf nog een keer" in "".join(open(f).read() for f in glob.glob(s.d+"/log/2*/301.log")))
+    s.t("Windows that keeps restarting by itself is reported",s.r(302)=="failed" and open(s.d+"/guests/302/bootid").read()=="4")
+    s.t("a service that stays away after that second restart is reported",s.r(303)=="unhealthy" and "service weg" in str(s.j["303"]["warnings"]))
+    s.t("an agent that stops without a restart is still a failure",s.r(304)=="failed" and "onverwacht gestopt" in s.j["304"]["msg"] and open(s.d+"/guests/304/bootid").read()=="1")
+    s=cl("traagwin",osid={"301":"mswindows","302":"mswindows"}); [s.g(i,n,"pve1","vm",ostype="win11",status=st,state={"win":{"rounds":[["KB1"]]}}) for i,n,st in((301,"traag","running"),(302,"uit","stopped"))]
+    wrap(s,qm='if [[ "$*" == *"start update"* ]]; then (sleep 5; "$REAL" "$@" >/dev/null 2>&1 </dev/null) >/dev/null 2>&1 & echo \'{"pid":1,"exited":0}\'; exit 0; fi'); s.pu("run","301","302","--start-stopped")
+    s.t("Windows that needs minutes to start the update is waited for",s.r(301)=="ok" and s.j["301"]["updated"]==1); s.t("and is not switched off while the update begins",s.r(302)=="ok" and s.j["302"]["updated"]==1 and on(s,302)=="stopped")
+    s=cl("nogeens2",osid={"301":"mswindows"}); s.g(301,"w","pve1","vm",ostype="win11",state={"win":{"rounds":[["KB1"]]}}); B=s.d+"/guests/301/bootid"
+    wrap(s,qm=f'if [[ "$*" == *"start check"* && "$(cat {B} 2>/dev/null)" = 1 ]]; then printf 2 >{B}; echo \'{{"pid":1,"exited":0}}\'; exit 0; fi'); s.pu("run","301","--reboot"); s.t("no answer to the start because Windows restarts once more: looked again, done",s.r(301)=="ok" and s.j["301"]["updated"]==1 and open(B).read()=="2")
+    s=cl("nooit",osid={"302":"mswindows"}); s.g(302,"w","pve1","vm",ostype="win11",status="stopped",state={"win":{"rounds":[["KB1"]]}}); wrap(s,qm='if [[ "$*" == *"start update"* ]]; then echo \'{"pid":1,"exited":0}\'; exit 0; fi'); s.pu("run","302","--start-stopped"); s.t("the update may still begin: the machine stays on, and that is said",s.r(302)=="failed" and on(s,302)=="running" and "blijft aan staan" in str(s.j["302"]["warnings"]))
+    M=mod(s); PSE='File C:\\Program Files\\pve-update\\agent.ps1 cannot be loaded. The file is not \ndigitally signed.\n    + CategoryInfo          : SecurityError: (:) [], ParentContainsErrorRecordException\n    + FullyQualifiedErrorId : UnauthorizedAccess\n'
+    XML='#< CLIXML\n<Objs Version="1.1.0.1" xmlns="http://schemas.microsoft.com/powershell/2004/04"><S S="Error">Access to the path is denied._x000D__x000A_</S><S S="Error">At line:5 char:1_x000D__x000A_</S><S S="Error">+ [IO.File]::WriteAllText($file, $text)_x000D__x000A_</S><S S="Error">    + FullyQualifiedErrorId : IOException_x000D__x000A_</S></Objs>'
+    s.out=M.Result(1,"",PSE).error+" | "+M.Result(1,"",XML).error; s.t("an error of PowerShell says what is wrong, not its code",s.out=="File C:\\Program Files\\pve-update\\agent.ps1 cannot be loaded. The file is not digitally signed. | Access to the path is denied.")
+    w=M.Worker.__new__(M.Worker); w.dir=M.LOGDIR; (M.LOGDIR/"301.log").write_text("".join(f"2026-12-29 03:00:00 [03:00:00] {x}\n" for x in("beschikbaar: Update A (KB5000001)","beschikbaar: Update B (KB5000002)","installeren: Update A (KB5000001)","installeren: Update B (KB5000002)","niet meer nodig: Update B (KB5000002)")))
+    s.out=str(w.win_packs(NS(t=NS(key="301"),d={"key":"301"}))); s.t("an update that turned out not to be needed is not in the list of changes",s.out=="([], [['Update A', '', 'KB5000001', False]])")
+# ---------- what has to be right when a run is in trouble
+def u_rescue():
+    global PU; C=cl
+    q=open(H+"/steady_test.py").read(); X=dict(globals()); exec(q[q.index("def begin("):q.index("def z_power")],X); go,busy=X["begin"],X["busy"]
+    G=lambda s,i: json.load(open(f"{s.d}/guests/{i}/state.json"))
+    def flag(s,i): os.makedirs(f"{s.d}/guests/{i}/var/run",exist_ok=True); open(f"{s.d}/guests/{i}/var/run/reboot-required","w").close()
+    s=C("uitblijver"); s.g(101,"a",state={"up":["a","b"],"blijftuit":1}); flag(s,101); was=PU
+    wrap(s,pct='if [ "$1" = start ] && grep -q \'"up": \\[\\]\' "$PVU_FAKE/guests/$2/state.json"; then echo "startup for container failed" >&2; exit 1; fi')
+    PU=patched(s,"if t.win else (self.gets(job), 0)","if t.win else (8, 0)")
+    try: s.pu("run","101","--reboot","--auto-rollback")
+    finally: PU=was
+    s.t("does not start any more after the update: back, and on again",s.r(101)=="rolledback" and on(s,101)=="running")
+    s=C("vol"); [x.update(type="zfspool",used_fraction=.5) for n in s.c["nodes"] for x in s.c["storages"][n][1:2]]; s.save(); s.g(101,"a",state={"up":["a"],"slow":1}); s.g(102,"b")
+    p=go(s,"run","all","--snapshot","--parallel","1"); busy(s,"101","updaten"); s.c["storages"]["pve1"][1]["used_fraction"]=.99; s.save(); p.communicate(); s.t("storage that fills up during the run: no more snapshots on it",not s.calls("pct snapshot 102"))
+    s=C("quorum"); s.g(101,"a",state={"up":["a","b"],"slow":2}); s.g(102,"b"); flag(s,101); p=go(s,"run","all","--reboot","--parallel","1"); busy(s,"101","updaten"); s.members(0); p.communicate(); s.pu("report")
+    s.t("quorum lost halfway: nothing is restarted and nothing new begins",not G(s,101).get("reboots") and s.j["101"]["reboot"] and s.r(102)=="skipped" and G(s,102)["up"])
+    s=C("habackup",osid={"120":"haos"}); s.g(120,"home","pve1","vm",state={"ha":{"core":"1","supervisor":"1","os":"1","nieuw":{}}}); s.pu("run","120","--backup-always"); s.t("Home Assistant: a backup too when nothing is ready",s.r(120)=="uptodate" and len(s.calls("pve1 vzdump 120 "))==1)
+    s=C("genoeg",hik={str(i):[99,"start repair",1] for i in(101,102,103)}); [s.g(i,"abc"[i-101]) for i in(101,102,103)]; s.pu("repair","all","--max-failures","1","--parallel","1"); s.t("repair stops at the number that was asked for",[s.r(i) for i in(101,102,103)]==["failed","skipped","skipped"])
+    s=C("blijftaan"); open(s.d+"/pve/nightshift.toml","w").write("check_stopped = true\n"); s.g(101,"a",status="stopped"); wrap(s,pct='if [ "$1" = shutdown ] && [ ! -e "$PVU_FAKE/once" ]; then touch "$PVU_FAKE/once"; echo "Connection closed" >&2; exit 255; fi')
+    s.pu("check","101"); a=on(s,101); s.pu("check","host:pve2"); s.t("could not be turned off again: the next run does it",(a,on(s,101))==("running","stopped"))
+    s=C("winterslaap"); s.g(201,"slaapt","pve1","vm",status="stopped",extra="lock: suspended\n"); open(s.d+"/pve/nightshift.toml","w").write('lock_wait = "20s"\n'); t=time.time(); s.pu("check","all"); s.t("hibernated: do not wait for it",s.r(201)=="skipped" and time.time()-t<15)
+    s=C("wegterug"); s.g(101,"a",state={"up":["a"],"pkgs":["zabbix-agent"],"manual":["zabbix-agent"],"breaksvc":1,"ports":[22,443]}); s.pu("check","all"); s.pu("run","101","--auto-rollback","--remove","zabbix-agent"); s.t("put back: not in the list of what was removed",s.r(101)=="rolledback" and not s.j["101"]["agents"] and "VERWIJDERD" not in s.out)
+    s=C("herpaar"); s.g(110,"dns01",state={"up":["a"],"ports":[22,53]}); s.g(111,"dns02","pve2",state={"up":["a"],"ports":[22,53]}); s.pu("check","all"); s.pu("check","all"); d=G(s,111); d["ports"]=[22]; json.dump(d,open(f"{s.d}/guests/111/state.json","w"))
+    s.pu("check","all"); s.pu("repair","all"); s.pu("run","all"); s.t("repairing the packages does not make a broken half of a pair well",s.r(110)=="skipped" and "dns02 mist poort 53" in s.j["110"]["msg"])
 if __name__=="__main__":
     try:
         for n in sys.argv[1:] or [x for x in dir() if x.startswith("u_")]: globals()[n]()

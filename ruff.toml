@@ -1,8 +1,8 @@
-# src/main.py has places where build.py puts the other parts, so it is no valid Python by itself: the workflow
+# These have places where build.py puts other parts, so they are no valid Python by themselves: the workflow
 # checks the assembled file as well, and there every name has to exist.
 target-version = "py39"
 line-length = 180
-extend-exclude = ["src/main.py"]
+extend-exclude = ["src/main.py", "src/worker.py", "src/help.py"]
 
 [lint]
 select = ["E", "W", "F", "B", "PLE", "C4", "ISC"]

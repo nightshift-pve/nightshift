@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Nightshift: one quiet night, every machine up to date</title>
+<title>Nightshift: automated patch management for Proxmox VE</title>
 <meta name="description" content="Security starts with updates. Nightshift keeps the containers, VMs and hosts of a whole Proxmox VE cluster up to date. One Python file, open source.">
 <meta name="theme-color" content="#0d0a16">
 <link rel="canonical" href="https://nightshift-pve.app/">
@@ -15,12 +15,14 @@
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="style.css">
+<noscript><style>#stage{background-image:var(--still)}.step,.step .card{position:static;height:auto;margin-bottom:0}#show{display:none}</style></noscript>
 </head>
 <body>
 <a class="jump" href="#show">Skip the night</a>
 <header>
   <a class="brand" href="#top" aria-label="Nightshift"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mark"/></svg><b>NIGHTSHIFT</b></a>
-  <nav aria-label="Page"><a href="#show">See it live</a><a href="#covers">What it covers</a><a href="#free">Why free</a><a href="#install">Install</a><a class="gh" href="https://github.com/nightshift-pve/nightshift">GitHub</a></nav>
+  <button class="menu" popovertarget="pages" aria-label="Menu"><i></i></button>
+  <nav id="pages" popover aria-label="Page" onclick="this.hidePopover?.()"><a href="#show">See it live</a><a href="#covers">What it covers</a><a href="#trust">Trust</a><a href="#free">Why free</a><a href="#install">Install</a><a href="business.html">Business</a><a href="docs.html">Docs</a><a class="gh" href="https://github.com/nightshift-pve/nightshift">GitHub</a></nav>
 </header>
 
 <svg width="0" height="0" class="defs" aria-hidden="true"><defs>
@@ -37,9 +39,10 @@
     <div id="rail" aria-hidden="true"><i></i></div>
   </div>
   <div class="step hero" style="--h:150"><div class="card">
+    <p class="for">Free and open source, for Proxmox VE</p>
     <h1>One quiet night, every machine up to date.</h1>
     <p><b>Security comes first.</b> Missed updates are doors left open. Nightshift closes them on every container, VM and host in your Proxmox cluster. One Python file, open source.</p>
-    <p class="go"><a class="btn" href="#install">Install</a><a class="btn ghost" href="https://github.com/nightshift-pve/nightshift">View on GitHub</a></p>
+    <p class="go"><a class="btn" href="demo.html" data-try>Try the live demo</a><a class="btn ghost" href="#install">Install</a></p>
     <p class="hint"><span></span>Scroll to let the night pass</p>
   </div></div>
   <div class="step" style="--h:170"><div class="card">
@@ -48,7 +51,7 @@
   </div></div>
   <div class="step" style="--h:140"><div class="card">
     <h2>A way back, if you want one.</h2>
-    <p>Take a snapshot or a backup first. If services or ports don’t return afterwards, Nightshift can put the machine back.</p>
+    <p>Take a snapshot or a backup first. If services, ports or a web address you chose don’t return afterwards, Nightshift can put the machine back.</p>
   </div></div>
   <div class="step" style="--h:230"><div class="card">
     <h2>A few at a time, all night long.</h2>
@@ -56,7 +59,7 @@
   </div></div>
   <div class="step" style="--h:190"><div class="card">
     <h2>Twins never go together.</h2>
-    <p><code>dns01</code> and <code>dns02</code> are recognised by their names. The second waits until the first is back, and stays untouched if it isn’t.</p>
+    <p><code>dns01</code> and <code>dns02</code> are recognised by their names. The second waits until the first is back, and stays untouched if it isn’t. Other names? Pair them yourself.</p>
   </div></div>
   <div class="step" style="--h:210"><div class="card">
     <h2>Something breaks. It gets repaired.</h2>
@@ -64,7 +67,7 @@
   </div></div>
   <div class="step" style="--h:360"><div class="card">
     <h2>Then the hosts, one by one.</h2>
-    <p>The machines move to the other nodes and the host restarts. Quorum, storage and services are checked, and everyone comes home.</p>
+    <p>VMs move to the other nodes while they run. Containers start again over there, usually within a minute. Then the host restarts, is checked, and everyone comes home.</p>
   </div></div>
   <div class="step last" style="--h:190"><div class="card">
     <h2>Good morning.</h2>
@@ -81,7 +84,7 @@
     <div class="veil" aria-hidden="true"></div>
     <div class="cap wide"><h2>This is no video.</h2><p>The real interface runs right here on this page, with a made-up cluster. Colour means there is something to do. Everything else stays quiet.</p></div>
     <div class="cap "><h2>Windows Update broke. Then it got fixed.</h2><p>Nightshift reads the error code, repairs what fits it and tries again. Follow along, or read it back tomorrow.</p></div>
-    <div class="cap "><h2>Hosts restart, one at a time.</h2><p>The machines move away, the host restarts, everything is checked, and they all come home. Then the next one.</p></div>
+    <div class="cap "><h2>Hosts restart, one at a time.</h2><p>The machines move away, the host restarts, everything is checked, and they all come home. You see beforehand what will be away for a moment, and what happens if a host fails.</p></div>
     <div class="cap "><h2>One weekend a month, in waves.</h2><p>The test group goes days ahead, the hosts go last. If the test group goes wrong, the rest waits for you.</p></div>
     <div class="cap "><h2>Clean up everywhere at once.</h2><p>See what is installed where. Remove a program, pin its version, or require it on every machine.</p></div>
     <div class="cap wide"><h2>Your turn.</h2><p>Click anything. Nothing can break, the cluster is made up.</p><p class="go"><button class="btn" data-try>Try it yourself</button></p></div>
@@ -92,22 +95,48 @@
 <section id="covers" class="band">
   <h2>What it looks after</h2>
   <ul class="rows">
-    <li class="glow"><h3>Linux and BSD</h3><p>Debian, Ubuntu, Alpine, Fedora, Red Hat, Rocky, Arch and FreeBSD, in containers and VMs. It cleans up, spots services running on old libraries, and warns about versions that no longer get updates.</p></li>
-    <li class="glow"><h3>Windows</h3><p>From Microsoft directly or through your WSUS server. A failed update is read, repaired step by step and tried again.</p></li>
+    <li class="glow"><h3>Linux and BSD</h3><p>Debian, Ubuntu, Alpine, Fedora, Red Hat, Rocky, Arch and FreeBSD, in containers and VMs. It cleans up, spots services running on old libraries, and warns about versions that no longer get updates. An update against a flaw that is being attacked right now gets a mark.</p></li>
+    <li class="glow"><h3>Windows</h3><p>From Microsoft directly or through your WSUS server. A failed update is read, repaired step by step and tried again. Wait a few days after Microsoft’s update day if you like.</p></li>
     <li class="glow"><h3>Docker</h3><p>Only the containers with a new image are renewed. If the new version doesn’t start, the previous one comes back.</p></li>
     <li class="glow"><h3>Home Assistant</h3><p>Core, OS and add-ons, from the same screen as everything else.</p></li>
-    <li class="glow"><h3>Apps</h3><p>What you installed with <a href="https://github.com/community-scripts/ProxmoxVE">community-scripts</a>, plus Pi-hole, AdGuard Home, UniFi and more. Always a snapshot or backup first, and back if the app doesn’t return.</p></li>
-    <li class="glow"><h3>The next Debian</h3><p>From 11 to 12, and from 12 to 13. Calculated first, checked afterwards, and put back by itself when it goes wrong.</p></li>
+    <li class="glow"><h3>Apps</h3><p>What you installed with <a href="https://github.com/community-scripts/ProxmoxVE">community-scripts</a>, plus Pi-hole, AdGuard Home, UniFi and more. Always a snapshot or backup first. With a snapshot it goes back by itself if the app doesn’t return.</p></li>
+    <li class="glow"><h3>The next version</h3><p>Debian 11 and 12, and Ubuntu 22.04. Calculated first, checked afterwards, and back to the snapshot when it goes wrong.</p></li>
     <li class="glow"><h3>Beyond the cluster</h3><p>A VPS or a Raspberry Pi joins in over SSH, with an account that can only do updates. pfSense and OPNsense are watched, and updated if you allow it.</p></li>
-    <li class="glow"><h3>Proxmox hosts</h3><p>Updated, then restarted one at a time while their machines run elsewhere.</p></li>
-    <li class="glow"><h3>Your other tools</h3><p>Reports by mail, Teams, Slack, Discord, Mattermost, ntfy or webhook. Status in Checkmk. An API with a key per program.</p></li>
+    <li class="glow"><h3>Proxmox hosts</h3><p>Updated, then restarted one at a time. VMs keep running on another host, containers are usually away for less than a minute while they move.</p></li>
+    <li class="glow"><h3>Your other tools</h3><p>Reports by mail, Teams, Slack, Discord, Mattermost, ntfy or webhook. Status in Checkmk, numbers for Prometheus and Home Assistant. An API with a key per program.</p></li>
   </ul>
+</section>
+
+<section id="trust" class="band">
+  <h2>You give it root. Here is why you can.</h2>
+  <ul class="why6">
+    <li><h3>Nobody is watching</h3><p>No account and no telemetry. Once a day it asks GitHub for a new version, and CISA, Debian and Ubuntu which flaws are being attacked. Nothing about your cluster goes along, and you can turn both off.</p></li>
+    <li><h3>Every version is signed</h3><p>A file that was changed on the way is refused. Only the maintainer has the key to sign with, and it is kept off GitHub.</p></li>
+    <li><h3>Your own sign-in</h3><p>Proxmox accounts, their rights, two-factor and OpenID. Only reachable from your own network, over HTTPS.</p></li>
+    <li><h3>It knows when to stop</h3><p>If one of a pair goes wrong, the other stays as it is. After a few failures nothing new is started.</p></li>
+    <li><h3>There is a way back</h3><p>Snapshot or backup first, if you want. With a snapshot it can put a machine back by itself when services don’t return.</p></li>
+    <li><h3>Tested on real systems</h3><p>Proxmox VE, eight kinds of Linux, Windows Server, FreeBSD and Home Assistant OS. <a href="tested.html">See the list</a></p></li>
+  </ul>
+</section>
+
+<section id="faq" class="band">
+  <h2>Good to know first.</h2>
+  <div class="faq">
+    <details name="faq"><summary>Can it break my cluster?</summary><p>An update can always go wrong, with or without Nightshift. That is why it can make a snapshot or backup first, checks every machine afterwards, leaves the second of a pair alone when the first one goes wrong, and stops after a few failures.</p></details>
+    <details name="faq"><summary>Does it work with a single host?</summary><p>Yes. Only moving machines away is not possible then, so they are down for a moment when the host itself restarts.</p></details>
+    <details name="faq"><summary>Does it work with HA and Ceph?</summary><p>Yes. Machines under HA are restarted by HA. While a host restarts, Ceph is told not to move data around, and it has to be in order before the next host goes.</p></details>
+    <details name="faq"><summary>Does it need the internet?</summary><p>Your machines need the sources they already use, and that can be a mirror or WSUS server of your own. Nightshift itself asks two things once a day: whether there is a new version, and which flaws are being attacked. You can turn both off.</p></details>
+    <details name="faq"><summary>What happens when an update fails?</summary><p>It repairs what it knows how to repair and tries again. If that doesn’t help, you see on which machine it went wrong and why, with the whole log. With a snapshot it can go back by itself, with a backup it takes one command.</p></details>
+    <details name="faq"><summary>What if Nightshift itself stops halfway?</summary><p>A machine that is being updated finishes that on its own. Nothing new is started, and you see that the run was broken off. Your cluster never needs Nightshift to keep running.</p></details>
+    <details name="faq"><summary>Can I use it at work?</summary><p>Yes, also for customers, and it stays free. Only if you change Nightshift and let others use your version, you share those changes too. That is the AGPL.</p></details>
+    <details name="faq"><summary>How do I get rid of it?</summary><p><code>nightshift uninstall</code> removes the program, the web interface and the schedules. With <code>--purge</code> the settings and logs go too. Updates that were installed stay.</p></details>
+  </div>
 </section>
 
 <section id="free" class="band">
   <div class="why"><h2 class="rv">So why is it free?</h2>
-    <p class="lead">Because security matters most, and it starts with updates. A hole that was fixed last month still lets people in wherever the fix is missing, in a rack at work and in a cupboard at home.</p>
-    <p class="lead">Being safe should not depend on a budget. So there is no paid edition, no price per node and no account. Nightshift tells nobody about your cluster unless you ask it to, and the source is open, so you can check that yourself.</p></div>
+    <p class="lead">Because security starts with updates, in a rack at work and in a cupboard at home. That should not depend on a budget.</p>
+    <p class="lead">The open source version stays free, without a limit of machines, hosts or time. For those who look after several clusters there will be <a href="business.html">Nightshift Business</a>.</p></div>
   <div class="slip" aria-label="A receipt where everything costs nothing"><div class="slot" aria-hidden="true"></div><div class="paper"><div class="ink">
     <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mark"/></svg><b>NIGHTSHIFT</b><small>one night, 21:58 to 07:20</small>
     <dl><div><dt>3 hosts</dt><dd>0.00</dd></div><div><dt>49 machines</dt><dd>0.00</dd></div><div><dt>Windows repair</dt><dd>0.00</dd></div><div><dt>Patch round</dt><dd>0.00</dd></div><div><dt>Two-factor sign-in</dt><dd>0.00</dd></div><div><dt>API and Checkmk</dt><dd>0.00</dd></div><div><dt>Next version</dt><dd>0.00</dd></div></dl>
@@ -117,14 +146,16 @@
 <div id="end">
 <div id="dusk" aria-hidden="true"></div>
 <section id="install" class="band">
-  <h2>One line, and the shift begins.</h2>
-  <p class="lead">Run this as root on one node. It only looks, until you ask for more.</p>
-  <div class="term"><div class="tb"><span>root@node-01</span><button id="copy">Copy</button></div><pre><code id="cmd">curl -fLO https://github.com/nightshift-pve/nightshift/releases/latest/download/nightshift &amp;&amp; python3 nightshift install</code></pre>
-  <ul class="facts"><li>One file, nothing else to install</li><li>Sign in with your Proxmox account</li><li>New versions in one click</li></ul></div>
+  <h2>One command, and the shift begins.</h2>
+  <p class="lead">Run this as root on one node. You get the web interface and a check every morning. Nothing is updated until you ask.</p>
+  <div class="term"><div class="tb"><div class="pick" role="group" aria-label="How to install"><button aria-pressed="true" data-how="check">With signature check</button><button aria-pressed="false" data-how="quick">Short</button></div><button id="copy">Copy</button></div><pre><code id="cmd">U=https://github.com/nightshift-pve/nightshift/releases/latest/download
+curl -fLO $U/nightshift &amp;&amp; curl -fLO $U/nightshift.sig &amp;&amp; curl -fLO https://nightshift-pve.app/release.pub &amp;&amp;
+openssl dgst -sha256 -verify release.pub -signature nightshift.sig nightshift &amp;&amp; python3 nightshift install</code><code id="cmd2" hidden>curl -fLO https://github.com/nightshift-pve/nightshift/releases/latest/download/nightshift &amp;&amp; python3 nightshift install</code></pre>
+  <ul class="facts"><li>One file, nothing else to install</li><li><a href="https://github.com/nightshift-pve/nightshift/blob/main/SECURITY.md">Fingerprint of the key</a></li><li>Sign in with your Proxmox account</li><li>New versions in one click</li></ul></div>
 </section>
 <footer role="contentinfo"><a class="brand" href="#top"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mark"/></svg><b>NIGHTSHIFT</b></a>
   <p>Open source under the AGPL 3.0 or later. An independent project, not affiliated with Proxmox Server Solutions GmbH or Microsoft.</p>
-  <p><a href="https://github.com/nightshift-pve/nightshift">Source</a><a href="https://github.com/nightshift-pve/nightshift/releases">Releases</a><a href="https://github.com/nightshift-pve/nightshift/issues">Issues</a></p></footer>
+  <p><a href="https://github.com/nightshift-pve/nightshift">Source</a><a href="docs.html">Docs</a><a href="tested.html">Tested</a><a href="about.html">About</a><a href="business.html">Business</a><a href="https://github.com/nightshift-pve/nightshift/releases">Releases</a><a href="https://github.com/nightshift-pve/nightshift/issues">Issues</a></p></footer>
 </div>
 </main>
 <dialog id="try" aria-label="Nightshift demo"><div class="tb"><span>A made-up cluster. Nothing here is real, so click away.</span><button class="close">Back to the page</button></div><div class="fr"></div></dialog>

@@ -11,8 +11,8 @@ API_RATE, API_KEEP = 300, 1000          # questions per minute per key; this man
 API_MOST = 50                           # this many keys
 # What the executing part accepts from a key. The second group is about the whole cluster and does not fit a key for a few machines
 API_OPS = {"start", "stop", "queue", "power", "rollback", "release", "tag"}
-API_WHOLE = {"plan", "plandel", "roundact", "configset", "hostgo", "hoststop"}
-API_NEVER = {"proxmox_roles", "mail", "notify", "ssh", "external", "before", "after", "machines"}     # who may come in, where messages go and commands of your own
+API_WHOLE = {"plan", "plandel", "roundact", "configset", "hostgo", "hoststop", "hostplan", "pause"}
+API_NEVER = {"proxmox_roles", "mail", "notify", "ssh", "external", "before", "after", "must_work", "machines", "gateway_sources", "rehearse_sources"}     # who may come in, where messages go, commands of your own and what the host asks or lets through
 
 
 def api_conf():
@@ -49,12 +49,14 @@ def role_of(user):
     if is_api(user):
         k = api_key(user)
         return k["role"] if k else 0
+    if is_link(user):
+        return link_role()
     return access_list().get(user, 0)
 
 
 def by_itself(by):
     """Not started by a person: then the rest period and 'wait until I release it' apply."""
-    return by in ("planning", ROUND_BY) or is_api(by)
+    return by in ("planning", ROUND_BY) or is_api(by) or is_link(by)
 
 
 def api_scope(k, inv):
@@ -120,8 +122,8 @@ def api_machine(m):
     off = m["t"] == "staat uit"
     return {"id": m["key"], "name": m["name"], "node": m["node"], "type": API_TYPE[m["kind"]], "os": "proxmox" if m["os"] == "host" else m["os"] if m["os"] != "onbekend" else "unknown",
             "system": m["sys"], "state": "off" if off else "no_agent" if m["t"].startswith("guest agent") else API_STATE.get(m["s"], "unknown"), "updates": m["u"],
-            "security_updates": m["sec"], "docker_updates": len(d.get("new") or []) + len(d.get("solo") or []) if d.get("n") else None, "restart_needed": m["reboot"],
-            "held": bool(m.get("held")), "text": T(m["t"]), "reason": T(m["why"]), "checked": stamp(m["at"]), "backup": stamp(m["backup"]), "snapshot": stamp(m["snap"]), "tags": m["tags"]}
+            "security_updates": m["sec"], "attacked_updates": m["hot"], "docker_updates": len(d.get("new") or []) + len(d.get("solo") or []) if d.get("n") else None, "restart_needed": m["reboot"],
+            "held": bool(m.get("held")), "gateway": bool(m.get("gw")), "text": T(m["t"]), "reason": T(m["why"]), "checked": stamp(m["at"]), "backup": stamp(m["backup"]), "snapshot": stamp(m["snap"]), "tags": m["tags"]}
 
 
 def api_run(st, mine=None, rows=False):
@@ -135,7 +137,7 @@ def api_run(st, mine=None, rows=False):
         r = API_RESULT.get(j["result"]) or ("running" if live and j["start"] else "waiting" if live else "aborted")
         count_of[r] = count_of.get(r, 0) + 1
     out = {"id": st["run"], "order": st.get("task"), "type": API_MODE.get(st["mode"], st["mode"]), "state": "running" if live else "stopped" if st["stop"] else "finished" if st["done"] else "aborted",
-           "ok": None if live else bool(st["done"] and not st["stop"]) and not any(count_of.get(x) for x in ("failed", "attention", "rolled_back", "aborted")),
+           "ok": None if live else bool(st["done"] and not st["stop"]) and not any(count_of.get(x) for x in ("failed", "attention", "rolled_back", "aborted")) and not (st["mode"] != "check" and any(map(stuck, J)) and not (count_of.get("ok") or count_of.get("up_to_date"))),
            "by": st.get("by") or "CLI", "started": stamp(st["start"]), "ended": stamp(st["end"]), "stopped_because": None if not st["stop"] else T(st["stop"]) if mine is None else "stopped", "count": count_of}
     if rows:
         out["machines"] = [{"id": j["key"], "name": j["name"], "node": j["node"], "result": API_RESULT.get(j["result"]) or ("running" if live and j["start"] else "waiting" if live else "aborted"),
@@ -206,6 +208,8 @@ ROUTES = (
     ("GET", "machines", 1, "machines", "alle machines met hun stand (?state= ?os= ?node= ?tag=)", {}),
     ("GET", "machines/{machine}", 1, "machine", "één machine, met wat er klaarstaat", {}),
     ("GET", "machines/{machine}/software", 1, "software_of", "wat er op die machine staat", {}),
+    ("GET", "summary", 1, "summary", "de stand in een paar getallen, voor een dashboard", {}),
+    ("GET", "metrics", 1, "metrics", "dezelfde stand per machine, voor Prometheus", {}),
     ("GET", "software", 1, "software", "alle software en op welke machines", {}),
     ("GET", "runs", 1, "runs", "wat er is gedaan (?limit=)", {}),
     ("GET", "runs/{run}", 1, "run", "één run, per machine", {}),
@@ -216,6 +220,8 @@ ROUTES = (
     ("GET", "queue", 1, "queue", "de wachtrij", {}),
     ("GET", "schedules", 1, "schedules", "de vaste schema's", {}),
     ("GET", "round", 1, "round", "de patchronde", {}),
+    ("GET", "pause", 1, "paused", "of het cluster gepauzeerd is", {}),
+    ("GET", "hosts", 3, "hosts_down", "wat er gebeurt als een host herstart of uitvalt", {}),
     ("GET", "settings", 3, "settings", "de instellingen", {}),
     ("POST", "check", 2, "start", "machines controleren", {**WHO, **HOW}),
     ("POST", "update", 2, "start", "machines bijwerken", {**WHO, **UPD, **HOW}),
@@ -229,10 +235,12 @@ ROUTES = (
     ("POST", "rules", 3, "rules", "vaste regel op machines", {"machines": WHO["machines"], "rule": (str, ", ".join(API_RULE)), "on": (bool, "aan of uit")}),
     ("POST", "runs/{run}/stop", 2, "stop", "niets nieuws meer beginnen", {"force": (bool, "meteen afbreken, alleen beheer")}),
     ("DELETE", "queue/{order}", 2, "unqueue", "uit de wachtrij halen", {}),
-    ("POST", "schedules", 3, "schedule", "schema maken", {"days": (list, "mon tot en met sun"), "dates": (list, "in plaats van days: dagen van de maand, 1 tot en met 31 of last"), "weeks": (list, "bij days: alleen de 1e, 2e, 3e, 4e of last van de maand"), "time": (str, "06:00"), "type": (str, "check, update of restart"), "all": WHO["all"], "nodes": WHO["nodes"], **UPD}),
+    ("POST", "schedules", 3, "schedule", "schema maken", {"days": (list, "mon tot en met sun"), "dates": (list, "in plaats van days: dagen van de maand, 1 tot en met 31 of last"), "weeks": (list, "bij days: alleen de 1e, 2e, 3e, 4e of last van de maand"), "days_after": (int, "bij weeks: zoveel dagen na die dag, 1 tot en met 28"), "time": (str, "06:00"), "type": (str, "check, update of restart"), "all": WHO["all"], "nodes": WHO["nodes"], **UPD}),
     ("DELETE", "schedules/{schedule}", 3, "unschedule", "schema weghalen", {}),
+    ("POST", "pause", 3, "pause", "het hele cluster pauzeren", {"until": (str, "tot en met deze datum, zonder: tot je hervat"), "reason": (str, "waarom")}),
+    ("POST", "resume", 3, "resume", "het cluster hervatten", {}),
     ("POST", "round/{action}", 3, "roundact", "patchronde: " + ", ".join(API_ROUND), {"date": (str, "bij move: de zaterdag")}),
-    ("POST", "hosts/restart", 3, "hosts", "Proxmox-hosts één voor één herstarten", {"hosts": (list, "namen van de hosts"), "fixed": (str, "machines die niet kunnen verhuizen: off of skip"), "back": (bool, "daarna terugverhuizen")}),
+    ("POST", "hosts/restart", 3, "hosts", "Proxmox-hosts één voor één herstarten", {"hosts": (list, "namen van de hosts"), "fixed": (str, "machines die niet kunnen verhuizen: off of skip"), "back": (bool, "daarna terugverhuizen"), "ceph_stop": (bool, "ook als Ceph daardoor opslag stilzet")}),
     ("POST", "hosts/stop", 3, "hosts_stop", "daarna geen host meer", {}),
     ("PATCH", "settings", 3, "set", "instellingen wijzigen, null is weer standaard", {"values": (dict, "naam en waarde")}),
 )
@@ -275,6 +283,8 @@ class Ask:
             if type(v) is not fields[f][0]:
                 raise Deny(f"veld {f}: verkeerd soort waarde", 400)
         a = getattr(self, f"do_{name}")()
+        if name in ("about", "openapi", "summary", "metrics"):      # nothing about other machines in it, and an address has to stay an address
+            return a
         return (a[0], api_clean(a[1], self.inv, self.mine)) if isinstance(a, tuple) else api_clean(a, self.inv, self.mine)
 
     def act(self, op, **q):
@@ -352,11 +362,56 @@ class Ask:
     def do_machine(self):
         key = self.one(self.part["machine"])["key"]
         d = self.gate.op_machine({"key": key}, None, self.role)
-        packs_of = lambda L: [{"name": x["n"], "from": x["o"] or None, "to": x["v"] or None, "security": x["s"]} for x in L]
+        packs_of = lambda L: [{"name": x["n"], "from": x["o"] or None, "to": x["v"] or None, "security": x["s"], **({"attacked": x["hot"]} if "hot" in x else {})} for x in L]
         return {**api_machine(d["row"]), "ready": packs_of(d["ready"]), "last_changes": {"at": stamp(d["done"]["at"]), "packages": packs_of(d["done"]["L"])} if d["done"] else None,
                 "snapshots": d["snaps"], "notes": [{"title": T(n["title"]), "detail": T(n["detail"] or ""), "info": bool(n["info"])} for n in d["notes"]],
                 "docker": {k: d["row"]["docker"].get(k) for k in ("n", "new", "solo")} if (d["row"].get("docker") or {}).get("n") else None,
                 "history": [{"run": p["run"], "type": API_MODE.get(p["mode"], p["mode"]), "started": stamp(p["start"]), "text": T(p["t"])} for p in d["past"]]}
+
+    def latest(self):
+        """The latest run that did more than look, of what this key may see; and whether something runs now."""
+        busy, last = False, None
+        for st in self.gate.runs.all():
+            r = api_run(st, self.mine)
+            busy = busy or bool(r and r["state"] == "running")
+            if r and not last and r["state"] != "running" and r["type"] != "check":
+                last = api_run(Runs.read(LOGDIR / st["run"]) if st["light"] else st, self.mine)
+            if last:
+                break
+        return busy, last
+
+    def do_summary(self):
+        L = [api_machine(m) for m in self.rows()]
+        n = lambda state: sum(m["state"] == state for m in L)
+        (busy, last), seen = self.latest(), [m["checked"] for m in L if m["checked"]]
+        return {"machines": len(L), "up_to_date": n("up_to_date"), "with_updates": sum(bool(m["updates"]) for m in L), "updates": sum(m["updates"] or 0 for m in L),
+                "security_updates": sum(m["security_updates"] or 0 for m in L), "attacked_updates": sum(m["attacked_updates"] or 0 for m in L), "restart_needed": sum(bool(m["restart_needed"]) for m in L), "attention": n("attention"),
+                "unknown": n("unknown"), "checked": max(seen, default=None), "running": busy,
+                "last_run": last and {k: last[k] for k in ("id", "type", "ok", "ended")}, "version": VERSION}
+
+    def do_metrics(self):
+        """The text form of Prometheus. What is not known is left out, so it never looks like zero."""
+        quote = lambda v: str(v).replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ")
+        out, rows = [], [(m, api_machine(m)) for m in self.rows()]
+        busy, last = self.latest()
+
+        def add(name, text, values):
+            out.extend((f"# HELP nightshift_{name} {text}", f"# TYPE nightshift_{name} gauge"))
+            out.extend(f"nightshift_{name}{'{' + ','.join(f'{k}=' + chr(34) + quote(v) + chr(34) for k, v in tags.items()) + '}' if tags else ''} {value:.15g}" for tags, value in values)
+        who = lambda a: {"id": a["id"], "name": a["name"], "node": a["node"], "type": a["type"]}
+        known = [(m, a) for m, a in rows if m["at"]]
+        add("info", "Version of Nightshift", [({"version": VERSION, "cluster": cluster_name()}, 1)])
+        add("machine_state", "How a machine stands: always 1, the state is a label", [({**who(a), "state": a["state"]}, 1) for _, a in rows])
+        add("machine_updates", "Updates that wait", [(who(a), a["updates"] or 0) for _, a in known])
+        add("machine_security_updates", "Security updates that wait", [(who(a), a["security_updates"] or 0) for _, a in known])
+        add("machine_attacked_updates", "Updates that wait and close a flaw that is being attacked now", [(who(a), a["attacked_updates"] or 0) for _, a in known])
+        add("machine_restart_needed", "1 if a restart is needed", [(who(a), bool(a["restart_needed"])) for _, a in known])
+        add("machine_checked_timestamp_seconds", "When it was last looked at", [(who(a), m["at"]) for m, a in known])
+        add("machine_backup_timestamp_seconds", "When the newest backup was made", [(who(a), m["backup"]) for m, a in rows if m["backup"]])
+        add("run_active", "1 if something is running now", [({}, busy)])
+        if last:
+            add("last_run_ok", "1 if the latest run that changed something went well", [({"type": last["type"]}, last["ok"] is True)])
+        return "\n".join(out) + "\n"
 
     def do_software_of(self):
         key = self.one(self.part["machine"])["key"]
@@ -441,7 +496,7 @@ class Ask:
 
     def do_schedules(self):
         self.whole()
-        return {"schedules": [{"id": p["id"], "on": p["on"], "days": [API_DAYS[d] for d in p["days"]] if p["days"] and not p["dates"] else [], "dates": ["last" if d < 0 else d for d in p["dates"]], "weeks": ["last" if n < 0 else n for n in p["nth"]], "time": p["time"], "command": shlex.join(p["argv"])} for p in read_plans()]}
+        return {"schedules": [{"id": p["id"], "on": p["on"], "days": [API_DAYS[d] for d in p["days"]] if p["days"] and not p["dates"] else [], "dates": ["last" if d < 0 else d for d in p["dates"]], "weeks": ["last" if n < 0 else n for n in p["nth"]], "days_after": p["after"], "time": p["time"], "command": shlex.join(p["argv"])} for p in read_plans()]}
 
     def do_round(self):
         self.whole()
@@ -505,8 +560,28 @@ class Ask:
         days = list(API_DAYS) if dates and not days else days
         if not act or not days or any(d not in API_DAYS for d in days):
             raise Deny("geef type (check, update of restart) en days (mon tot en met sun)", 400)
-        self.act("plan", spec=self.spec(act), days=sorted({API_DAYS.index(d) for d in days}), dates=dates, nth=weeks, time=self.body.get("time"), on=True)
+        self.act("plan", spec=self.spec(act), days=sorted({API_DAYS.index(d) for d in days}), dates=dates, nth=weeks, after=self.body.get("days_after") or 0, time=self.body.get("time"), on=True)
         return {"ok": True}
+
+    def do_paused(self):
+        self.whole()
+        now = paused(load_config())
+        return {"paused": bool(now), "until": now[1] or None if now else None, "reason": now[2] if now else ""}
+
+    def do_pause(self):
+        self.act("pause", do="pause", until=self.body.get("until", ""), why=self.body.get("reason", ""))
+        return self.do_paused()
+
+    def do_resume(self):
+        self.act("pause", do="resume")
+        return self.do_paused()
+
+    def do_hosts_down(self):
+        self.whole()
+        few = lambda L: [{"machine": x["id"], "name": x["name"], "reason": T(x["why"])} for x in L]
+        return {"hosts": [{"name": h["name"], "seconds": h["sec"], "quorum_stays": h["votes"], "ceph": h["ceph"] and {"state": h["ceph"][0], "text": T(h["ceph"][1])},
+                           "restart": {"moves": [{"machine": x["id"], "name": x["name"], "to": x["node"], "without_interruption": x["live"]} for x in h["moves"]], "off": few(h["stays"])},
+                           "failure": {"starts_elsewhere": [{"machine": x["id"], "name": x["name"]} for x in h["crash"]["go"]], "off": few(h["crash"]["down"])}} for h in self.act("hostplan")["hosts"]]}
 
     def do_unschedule(self):
         self.act("plandel", id=int(self.part["schedule"]) if re.fullmatch(r"\d{1,3}", self.part["schedule"]) else None)
@@ -518,7 +593,7 @@ class Ask:
 
     def do_hosts(self):
         self.whole()
-        self.act("hostgo", hosts=self.body.get("hosts"), vast={"off": "uit", "skip": "skip"}.get(self.body.get("fixed", "skip")), terug=self.body.get("back", True))
+        self.act("hostgo", hosts=self.body.get("hosts"), vast={"off": "uit", "skip": "skip"}.get(self.body.get("fixed", "skip")), terug=self.body.get("back", True), ceph=self.body.get("ceph_stop", False))
         return 202, {"ok": True}
 
     def do_hosts_stop(self):
@@ -675,6 +750,8 @@ class News:
                     self.step()
                     self.send()
                     self.rights()
+                elif read_json(API_NEWS, {}).get("seen") is not None:      # off: what happens now is no news once it is on again
+                    self.change(lambda d: d.update(seen=None, tasks={}))
             except Exception:       # again next time; nothing gets lost
                 traceback.print_exc()
 
@@ -964,16 +1041,17 @@ def api_view():
 def api_document():
     """OpenAPI 3.0: the same list, readable for programs."""
     kinds = {list: {"type": "array", "items": {"type": "string"}}, int: {"type": "integer"}, bool: {"type": "boolean"}, str: {"type": "string"}, dict: {"type": "object"}}
+    days = {"type": "array", "items": {"oneOf": [{"type": "integer"}, {"type": "string", "enum": ["last"]}]}}
     paths = {}
-    for how, path, role, _, text, fields in ROUTES:
+    for how, path, role, name, text, fields in ROUTES:
         op = {"operationId": f"{how.lower()}_{re.sub(r'[^a-z]+', '_', path).strip('_') or 'about'}", "summary": T(text), "x-role": API_ROLES[role - 1],
-              "responses": {"200": {"description": "OK"}, "default": {"description": "Error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}}}
+              "responses": {"202" if name in ("start", "power", "restore", "hosts") else "200": {"description": "OK"}, "default": {"description": "Error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}}}
         args = [{"name": x, "in": "path", "required": True, "schema": {"type": "string"}} for x in re.findall(r"\{(\w+)\}", path)]
         args += [{"name": x, "in": "query", "schema": {"type": "string"}} for x in re.findall(r"\?(\w+)=", text)]
         if how != "GET":
             args.append({"name": "Idempotency-Key", "in": "header", "schema": {"type": "string", "maxLength": 100}})
         if fields:
-            op["requestBody"] = {"content": {"application/json": {"schema": {"type": "object", "additionalProperties": False, "properties": {f: {**kinds[t], "description": T(x)} for f, (t, x) in fields.items()}}}}}
+            op["requestBody"] = {"content": {"application/json": {"schema": {"type": "object", "additionalProperties": False, "properties": {f: {**(days if f in ("dates", "weeks") else kinds[t]), "description": T(x)} for f, (t, x) in fields.items()}}}}}
         paths.setdefault(f"/{path}" if path else "/", {})[how.lower()] = {**op, **({"parameters": args} if args else {})}
     return {"openapi": "3.0.3", "info": {"title": "Nightshift", "version": "1"}, "servers": [{"url": f"{web_url()}/api/v1"}], "security": [{"key": []}], "paths": paths, "components": {
         "securitySchemes": {"key": {"type": "http", "scheme": "bearer"}},
@@ -1002,9 +1080,16 @@ def cmd_api(argv):
         q = {"do": {"remove": "del", "test": "try"}.get(a.what, a.what)}
         if a.what == "new":
             inv = inventory()[1]
-            key = {g["name"].lower(): g["key"] for g in inv if g["kind"] != "host"}
             split = lambda x: [y for y in re.split(r"[,\s]+", x or "") if y]
-            q.update(name=a.name, role=API_ROLES.index(a.role or "view") + 1, only=[key.get(x.lower(), x) for x in split(a.only)] if a.only else None,
+            key = {}
+            for g in inv:
+                if g["kind"] != "host":
+                    key.setdefault(g["name"].lower(), []).append(g["key"])
+            if a.only is not None and not split(a.only) or a.begin is not None and not split(a.begin):      # an empty variable in a script must not open everything
+                raise Usage("zo werkt dat niet, zie: nightshift help api")
+            if twice := next((x for x in split(a.only) if len(key.get(x.lower(), [])) > 1), None):
+                raise Usage(f"er zijn meer machines met de naam {twice}, gebruik het nummer")
+            q.update(name=a.name, role=API_ROLES.index(a.role or "view") + 1, only=[key.get(x.lower(), [x])[0] for x in split(a.only)] if a.only else None,
                      until=a.until, hook=a.hook, loose=a.no_check, **{"from": split(a.begin)})
         elif a.name:
             q["id"] = next((k["id"] for k in v["keys"] if k["name"].lower() == a.name.lower()), None)

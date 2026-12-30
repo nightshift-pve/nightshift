@@ -23,7 +23,7 @@ class Words:
     DAYS = dict(zip("maandag dinsdag woensdag donderdag vrijdag zaterdag zondag ma di wo do vr za zo".split(),
                     "Monday Tuesday Wednesday Thursday Friday Saturday Sunday Mon Tue Wed Thu Fri Sat Sun".split()))
     DATE = re.compile(rf"\b(?:({'|'.join(DAYS)}) )?(\d{{1,2}}) ({'|'.join(MONTHS)})\b")
-    LONE = re.compile(r"^(maandag|dinsdag|woensdag|donderdag|vrijdag|zaterdag|zondag|januari|februari|maart|april|juni|juli|augustus|september|oktober|november|december)$")
+    LONE = re.compile(r"^(maandag|dinsdag|woensdag|donderdag|vrijdag|zaterdag|zondag|ma|di|wo|do|vr|za|zo|januari|februari|maart|april|mei|juni|juli|augustus|september|oktober|november|december)$")
 
     HEAD = re.compile(r"(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d |\[\d\d:\d\d:\d\d\] |--- |=== |[✔✘–!↶·] +)")
 
@@ -67,7 +67,7 @@ class Words:
             return self.exact.get(text)
         for need, parts_, en, _, most in self.forms:
             m = (most > 3 or not sure) and need in text and self.fit(parts_, text)
-            if m and all(x.count(" ") < most for x in m):
+            if m and all(x.count(" ") < most and not re.match(r"[^(]*\)", x) for x in m):     # a bracket that closes first belongs to another sentence
                 got = [self.some(x) for x in m]
                 if re.search(r"\{\d\}", en):
                     return re.sub(r"\{(\d)\}", lambda x: got[int(x[1]) - 1], en)

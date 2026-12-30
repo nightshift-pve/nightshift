@@ -1,6 +1,6 @@
 // Only rules that find mistakes; the page itself is written compactly on purpose
 const browser = Object.fromEntries(['window', 'document', 'navigator', 'location', 'history', 'sessionStorage', 'localStorage', 'fetch', 'setTimeout', 'clearTimeout',
-  'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'addEventListener', 'matchMedia', 'getSelection', 'performance', 'structuredClone', 'URL', 'Blob', 'File', 'FileReader',
+  'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'addEventListener', 'matchMedia', 'getSelection', 'performance', 'structuredClone', 'URL', 'URLSearchParams', 'Blob', 'File', 'FileReader',
   'FormData', 'Event', 'Element', 'HTMLElement', 'Node', 'ResizeObserver', 'IntersectionObserver', 'MutationObserver', 'CSS', 'crypto', 'TextDecoder', 'TextEncoder', 'btoa', 'atob',
   'innerWidth', 'innerHeight', 'scrollY', 'scrollTo', 'getComputedStyle', 'console', 'AbortController', 'XMLHttpRequest', 'queueMicrotask'].map(x => [x, 'readonly']));
 

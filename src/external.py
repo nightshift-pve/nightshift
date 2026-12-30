@@ -90,13 +90,12 @@ def ext_address(name, text):
     """Puts another address, or other tags, with this machine in the settings."""
     for path in reversed(config_files()):
         try:
-            old = path.read_text()
+            if name not in (toml(path.read_text()).get("external") or {}):
+                continue
         except FileNotFoundError:
             continue
-        d = toml(old).get("external") or {}
-        if name in d:
-            write_atomic(path, toml_edit(old, {"external": {**d, name: text}}))
-            return
+        settings_write(lambda now: {"external": {**(now.get("external") or {}), name: text}}, path)
+        return
     raise Fail("onbekende fout")
 
 
@@ -152,7 +151,7 @@ def ext_setup(cl, g, a):
         raise Fail("deze node heeft geen SSH-sleutel, maak er een met: ssh-keygen")
     script = ext_script(keys)
     if a.print:
-        print(script, end="")
+        print(Said(script), end="")       # a script, not a text to translate
         return 0
     was = cl.cfg["external"][g.name].split()[0]
     host = was.rpartition("@")[2]
