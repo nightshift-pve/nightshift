@@ -24,9 +24,13 @@ def go(r,mode,*a):
         if p.returncode!=75: break
         time.sleep(.2)
     if "started" not in p.stdout: return {"state":"startfout","warn":[],"log":p.stdout+p.stderr}
+    lost=0
     for _ in range(60):
         q=ps(r,"poll","0"); o=q.stdout.strip()
-        if not o.startswith("b64="): return {"state":"pollfout","warn":[],"log":q.stdout+q.stderr}
+        if not o.startswith("b64="):    # Nightshift asks again as well; on a busy machine PowerShell sometimes says nothing at all
+            lost+=1
+            if lost>3: return {"state":"pollfout","rc":q.returncode,"warn":[],"log":q.stdout+q.stderr}
+            time.sleep(1); continue
         t=base64.b64decode("".join(o.split())[4:]).decode(); d={}; w=[]
         for l in t.splitlines():
             k,_,v=l.partition("="); w.append(v) if k=="warn" else d.__setitem__(k,v)
