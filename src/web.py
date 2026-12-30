@@ -95,6 +95,29 @@ def outsiders():
     return out
 
 
+CONF_SEEN = {}
+
+
+def guest_conf(path):
+    """What the inventory needs from the file of a guest. Every open page asks for all of them every few seconds, so a file is only read again when it changed."""
+    now, s = time.time(), path.stat()
+    stamp = (s.st_mtime_ns, s.st_size, s.st_ino)
+    old = CONF_SEEN.get(path)
+    if old and old[0] == stamp:
+        return old[1]
+    text = path.read_text(errors="replace")
+    conf, snaps = parse_conf(text)
+    mine = sorted((x for x in snaps if snapshot_time(x)), reverse=True)
+    out = {"template": conf.get("template") == "1", "name": conf.get("hostname") or conf.get("name") or path.stem, "ost": conf.get("ostype", ""),
+           "onboot": conf.get("onboot") == "1", "snap": mine[0] if mine else None, "snaps": mine, "times": snap_times(text),
+           "rawtags": [t for t in re.split(r"[;, ]+", conf.get("tags", "")) if t]}
+    if len(CONF_SEEN) > 20000:
+        CONF_SEEN.clear()
+    if now - s.st_mtime > 5:        # /etc/pve counts in whole seconds: what was written just now may be written again without looking different
+        CONF_SEEN[path] = (stamp, out)
+    return out
+
+
 def inventory():
     """All guests and nodes according to /etc/pve, without templates."""
     try:
@@ -111,20 +134,14 @@ def inventory():
             if not path.stem.isdigit() or int(path.stem) in copies or path.parts[-3] not in nodes and path.parts[-3] != me:      # left behind by a node that was removed
                 continue
             try:
-                text = path.read_text(errors="replace")
-                conf, snaps = parse_conf(text)
+                c = guest_conf(path)
             except OSError:         # just migrated or removed
                 continue
-            if conf.get("template") == "1":
+            if c["template"]:
                 continue
-            out.append({"key": path.stem, "id": int(path.stem), "kind": kind, "node": path.parts[-3],
-                        "name": conf.get("hostname") or conf.get("name") or path.stem,
-                        "os": real_os(kind, path.stem, conf.get("ostype", ""), seen), "ost": conf.get("ostype", ""), "onboot": conf.get("onboot") == "1",
-                        "snap": max((x for x in snaps if snapshot_time(x)), default=None),
-                        "snaps": sorted((x for x in snaps if snapshot_time(x)), reverse=True),
-                        "times": snap_times(text),
-                        "rawtags": [t for t in re.split(r"[;, ]+", conf.get("tags", "")) if t],
-                        "tags": [t for t in re.split(r"[;, ]+", conf.get("tags", "").lower()) if t]})
+            out.append({"key": path.stem, "id": int(path.stem), "kind": kind, "node": path.parts[-3], "name": c["name"],
+                        "os": real_os(kind, path.stem, c["ost"], seen), "ost": c["ost"], "onboot": c["onboot"], "snap": c["snap"],
+                        "snaps": [*c["snaps"]], "times": {**c["times"]}, "rawtags": [*c["rawtags"]], "tags": [t.lower() for t in c["rawtags"]]})
     for name, text in outsiders().items():
         tags = outside(text)[3]
         out.append({"key": f"ext:{name}", "id": None, "kind": "ext", "node": "", "name": name, "os": "linux", "ost": "", "snap": None, "snaps": [], "times": {}, "rawtags": tags, "tags": tags})
@@ -159,10 +176,10 @@ def group_of(j, mode):
 
 class Runs:
     """Reads state.json of all runs, and only again when something has changed."""
-    FULL = 15000        # this many machine rows stay in memory; of older runs only the counts
+    FULL = 15000        # this many machine rows stay in memory, and as many of checks; of older runs only the counts
 
     def __init__(self):
-        self.seen, self.lock = {}, threading.Lock()
+        self.seen, self.lock, self.past = {}, threading.Lock(), {}
 
     @staticmethod
     def read(d):
@@ -173,10 +190,18 @@ class Runs:
             st["n"][g] = st["n"].get(g, 0) + 1
         return st
 
-    def all(self):
-        """Newest first."""
+    def forget(self, st):
+        """Leaves out the machines of an older run. What stays is since when a machine is not up to date: that is about months, and those no longer fit."""
+        for j in st["jobs"]:
+            if t := look_time(st, j):
+                cur, first = self.past.get(j["key"], (None, t))
+                self.past[j["key"]] = max(cur or 0, t) if current(st, j) else cur, min(first, t)
+        return {**st, "jobs": [], "light": True, "past": self.past}
+
+    def all(self, most=None):
+        """Newest first. With 'most' only so many, without reading the years before."""
         with self.lock:
-            now, room = {}, self.FULL
+            now, room = {}, {True: self.FULL, False: self.FULL}      # the nightly checks never push out what the updates did
             for d in sorted(LOGDIR.glob("20*-*"), reverse=True):
                 if not RUN_ID.fullmatch(d.name):
                     continue
@@ -189,10 +214,13 @@ class Runs:
                     st = old[1] if old and old[0] == stamp else self.read(d)
                 except (TypeError, KeyError, AttributeError):       # half written or unreadable
                     continue
-                room -= len(st["jobs"])
-                if room < 0 and st["done"] and not st["light"]:
-                    st = {**st, "jobs": [], "light": True}
+                check = st["mode"] == "check"
+                room[check] -= len(st["jobs"])
+                if room[check] < 0 and st["done"] and not st["light"]:
+                    st = self.forget(st)
                 now[d.name] = (stamp, st)
+                if len(now) == most:
+                    break
             self.seen = now
             return [now[k][1] for k in sorted(now, reverse=True)]
 
@@ -216,6 +244,16 @@ def mode_of(st, j):
     return "check" if st["mode"] == "run" and j.get("look") or st["mode"] == "agent" and (j.get("look") or j["result"] == "skipped" and j["msg"].startswith(("guest agent", "staat uit"))) else st["mode"]
 
 
+def look_time(st, j):
+    """When this machine was really looked at, or None."""
+    return (j["end"] or st["start"]) if j["result"] and j["result"] != "skipped" and mode_of(st, j) in ("check", "run") else None
+
+
+def current(st, j):
+    """Was it completely up to date then?"""
+    return j["result"] in ("ok", "uptodate") and not pending(j, mode_of(st, j))
+
+
 def latest(runs):
     """Per machine what was last known: (check or update, restart needed, backup)."""
     seen = {}
@@ -229,10 +267,10 @@ def latest(runs):
             idle, mode = j["result"] == "skipped", mode_of(st, j)
             if not idle and j["left"] is not None:
                 m.setdefault("left", j["left"])
-            if not idle and mode in ("check", "run"):     # when this machine was last completely up to date
-                m["first"] = j["end"] or st["start"]
-                if j["result"] in ("ok", "uptodate") and not pending(j, mode):
-                    m.setdefault("cur", m["first"])
+            if t := look_time(st, j):     # when this machine was last completely up to date
+                m["first"] = min(t, m.get("first", t))
+                if current(st, j):
+                    m["cur"] = max(t, m.get("cur", t))
             if "look" not in m and mode in ("check", "run") and not (
                     idle and re.match(r"run ge|niet aangeraakt|geen |wacht op de testgroep|(Proxmox|Home Assistant) kent geen aparte", j["msg"])):
                 m["look"] = (j, {**st, "mode": mode})
@@ -242,6 +280,11 @@ def latest(runs):
                 m["docker"] = j["docker"]
             if "backup" not in m and (j.get("backup") is not None or j.get("btime") or j["net"] == "geen"):
                 m["backup"], m["bat"] = j["backup"] if j.get("backup") is not None else j.get("btime") or 0, j["end"] or st["start"]
+    for key, (cur, first) in list(next((st["past"] for st in runs if st.get("light")), {}).items()):       # a copy: another question may be adding to it
+        m = seen.setdefault(key, {})
+        m["first"] = min(first, m.get("first", first))
+        if cur:
+            m["cur"] = max(cur, m.get("cur", cur))
     return seen
 
 
@@ -595,7 +638,7 @@ def power_blocked(keys, inv):
     here, me, own = {g["key"]: g for g in inv}, cluster_node(), lock_held(cluster_node())
     if own and own.get("node") != me and any(g["name"] == own.get("node") and g["online"] for g in inv if g["kind"] == "host"):
         return f"op node {own['node']} loopt een opdracht. Zet machines daar aan of uit, of wacht tot die klaar is"
-    busy = {j["key"] for st in Runs().all()[:3] if running(st) for j in st["jobs"] if j["start"] and not j["result"]} | {
+    busy = {j["key"] for st in Runs().all(3) if running(st) for j in st["jobs"] if j["start"] and not j["result"]} | {
         k for k, p in powers().items() if p["st"] == "busy"}
     now = [here[k]["name"] for k in keys if k in busy]
     return f"daar loopt nog iets: {', '.join(now[:5])}" if now else ""
@@ -2164,7 +2207,7 @@ class Doer:
             d = read_queue()
             if not d["items"] or d["paused"] or lock_held(cluster_node()):
                 return
-            last = next((st for st in Runs().all()[:1] if st["done"]), None)
+            last = next((st for st in Runs().all(1) if st["done"]), None)
             if last and last["run"] != d["seen"] and (last["end"] or 0) >= d["items"][0]["at"]:
                 d["seen"] = last["run"]
                 if last["stop"] and not last["stop"].startswith("eindtijd"):
@@ -2172,7 +2215,7 @@ class Doer:
                     return self.save_queue(d)
             x = d["items"][0]
             if x.get("begun"):          # the executing part dropped out while this one was starting: never a second time
-                if any(task_of(LOGDIR / st["run"]) == x["id"] for st in Runs().all()[:10]):
+                if any(task_of(LOGDIR / st["run"]) == x["id"] for st in Runs().all(10)):
                     d["items"].pop(0)
                     return self.save_queue(d)
             x["begun"] = True
@@ -2880,7 +2923,10 @@ class Web(http.server.BaseHTTPRequestHandler):
     def reply(self, code, body, kind="application/json", nonce=None):
         if isinstance(body, dict):
             body = json.dumps(body)
-        body = body.encode()
+        body, packed = body.encode(), len(body) > 4000 and re.search(r"\bgzip\b(?!; *q=0(\.0*)?(,|$))", self.headers.get("Accept-Encoding", ""))
+        if packed:          # the overview of a large cluster is a megabyte, every few seconds, and packed a tenth of that. Another site cannot ask for it, so its size tells nobody anything
+            tool = zlib.compressobj(1, zlib.DEFLATED, 31)       # 31: with the head and tail of gzip
+            body = tool.compress(body) + tool.flush()
         self.send_response(code)
         for k, v in {
                 "Content-Type": f"{kind}; charset=utf-8", "Content-Length": str(len(body)), "Cache-Control": "no-store",
@@ -2889,6 +2935,8 @@ class Web(http.server.BaseHTTPRequestHandler):
                 "Content-Security-Policy": "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
                 + (f"; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; connect-src 'self'; img-src data:" if nonce else "")}.items():
             self.send_header(k, v)
+        if packed:
+            self.send_header("Content-Encoding", "gzip")
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
@@ -3750,7 +3798,7 @@ def cmd_uninstall(argv):
     p = parser("uninstall")
     p.add_argument("--purge", action="store_true")
     a = p.parse_args(argv)
-    if any(running(st) for st in Runs().all()[:5]):
+    if any(running(st) for st in Runs().all(5)):
         raise Usage("er loopt nog een run, wacht die af of stop hem eerst: nightshift stop")
     if (d := read_roll()) and not d.get("end"):
         raise Usage("er worden nog hosts herstart, wacht dat af")

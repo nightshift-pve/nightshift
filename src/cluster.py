@@ -554,7 +554,7 @@ class Cluster:
         Lang.names = frozenset([*self.nodes, *(g.name for g in self.guests)])
         self.backups, self.storages, self.unread, self._idx = {}, {}, {}, threading.Lock()
         self.mute, self.taken, self.turns = {}, {}, {}         # nodes that did not answer, and room for backups being made right now
-        self.origin = {}
+        self.origin, self.kept, self.fresh = {}, None, {}      # whose a backup is: seen now, remembered from before, and still to be remembered
 
     def read_members(self):
         """False when Proxmox does not say. In a cluster that is never read as: all is well."""
@@ -709,15 +709,18 @@ class Cluster:
         True, False, or None when there is no way to tell. What is in a backup never changes, so it is read only once."""
         vol = b["volid"]
         if vol not in self.origin:
-            kept = noted(ORIGIN).get(vol)
+            if self.kept is None:
+                self.kept = noted(ORIGIN)
+            kept = self.kept.get(vol)
             if kept is None:
                 r = g.node.run(["pvesm", "extractconfig", vol], timeout=60)
                 self.origin[vol] = conf = parse_conf(r.out)[0] if r.rc == 0 else {}
                 if conf:
                     keep = {k: v for k, v in conf.items() if re.fullmatch(r"net\d+|smbios1|hostname|name", k)}
                     with self._idx, contextlib.suppress(OSError):
-                        there = {x["volid"] for found in self.backups.values() for x in (found if isinstance(found, list) else ()) if "volid" in x}
-                        write_atomic(LOGDIR / ORIGIN, json.dumps({**{k: v for k, v in noted(ORIGIN).items() if k in there}, vol: keep}, separators=(",", ":")))
+                        self.fresh[vol] = keep
+                        if len(self.fresh) * 20 >= len(self.kept):      # not the whole file again for every one of thousands; the few that miss out are read again next time
+                            self.remember()
             else:
                 self.origin[vol] = kept
         conf = self.origin[vol]
@@ -726,6 +729,14 @@ class Cluster:
             return bool(old & new)
         name = conf.get("hostname") or conf.get("name")
         return name.lower() == g.name.lower() if name else None
+
+    def remember(self):
+        """Keeps whose the backups are. What is gone may only go once every node has told what it has, otherwise the next run reads the rest again."""
+        there = {x["volid"] for found in list(self.backups.values()) for x in (found if isinstance(found, list) else ()) if "volid" in x}
+        all_told = len(self.storages) == len(self.nodes) and not any(self.unread.values())
+        self.kept = {k: v for k, v in {**noted(ORIGIN), **self.fresh}.items() if k in there or not all_told}
+        self.fresh = {}
+        write_atomic(LOGDIR / ORIGIN, json.dumps(self.kept, separators=(",", ":")))
 
     def backup_of(self, g, max_age=None, check=True):
         self.load_backups(g.node)

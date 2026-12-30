@@ -1,5 +1,5 @@
 *{box-sizing:border-box;min-width:0}
-:root{color-scheme:dark;--bg:#151018;--panel:#1e1722;--raise:#2a2130;--line:#3a2f41;--ink:#f7f2ef;--mute:#ab9fae;--gold:#ecccb2;--on:#231826;--ok:#8fd89a;--up:#ecb86a;--re:#8fb3ee;--bad:#f27d76;--no:#a89daf;--new:#83778a;--un:#c3a6ee;--gr:#f08be0;--ga:#b3a2ec;--uit:#8f8496;--dk:#7cc8d4;--soft:#2c2333;--hover:#ffffff0a}
+:root{color-scheme:dark;--bg:#151018;--panel:#1e1722;--raise:#2a2130;--line:#3a2f41;--ink:#f7f2ef;--mute:#ab9fae;--gold:#ecccb2;--on:#231826;--ok:#8fd89a;--up:#ecb86a;--re:#8fb3ee;--bad:#f27d76;--no:#a89daf;--new:#9d91a4;--un:#c3a6ee;--gr:#f08be0;--ga:#b3a2ec;--uit:#8f8496;--dk:#7cc8d4;--soft:#2c2333;--hover:#ffffff0a}
 .k-ok{--k:var(--ok)}.k-up{--k:var(--up)}.k-re{--k:var(--re)}.k-bad{--k:var(--bad)}.k-no{--k:var(--no)}.k-wait{--k:var(--new)}.k-new{--k:var(--new)}.k-un{--k:var(--un)}.k-gr{--k:var(--gr)}.k-ga{--k:var(--ga)}.k-uit{--k:var(--uit)}.k-dk{--k:var(--dk)}.k-busy{--k:var(--gold)}.k-node{--k:var(--mute)}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;overflow-x:clip}
 b,strong{font-weight:450}h1,h2,h3,p,ul{margin:0}h1{font-size:28px;font-weight:500;letter-spacing:-.028em;line-height:1.15}h2{font-size:16px;font-weight:500;letter-spacing:-.015em}h3{font-size:14px;font-weight:500;margin:22px 0 8px}
@@ -309,7 +309,7 @@ dialog[open]{animation:venster .2s cubic-bezier(.2,.8,.25,1)}#side[open]{animati
 .tl.mt>.vk{background:none}.tl.mt.k-bad>.vk{background:var(--bad);box-shadow:0 0 18px -2px #f27d76aa}
 .gr:not(.stil) .vk .ic{filter:drop-shadow(0 0 6px color-mix(in srgb,var(--k) 60%,transparent))}
 #map .stil .tl.mk:not(.on){background:none;box-shadow:none;height:28px}#map .stil .tl.mk:not(.on):hover{background:var(--hover)}#map .stil .tls{gap:1px 5px}
-.stil .mk .tn{color:#c4b8c7;line-height:28px}.stil .mk em{color:#81758a}.stil .vk{opacity:.75}#map .stil .mk .km{top:4px}
+.stil .mk .tn{color:#c4b8c7;line-height:28px}.stil .mk em{color:#8f8398}.stil .vk{opacity:.75}#map .stil .mk .km{top:4px}
 .mb{background:#ffffff0f}.mb i{background:#93859c}.vol .mb i{background:var(--up)}
 .tl{transition:background .2s,opacity .28s,box-shadow .28s}.schijn .tl:not(.raak){opacity:.16}.schijn .gk{opacity:.35}.gk{transition:opacity .28s}#map.schijn .stil .raak .tn{color:var(--ink)}
 

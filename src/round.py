@@ -36,22 +36,26 @@ def forecast(rows, hist, cfg, start, reboot=False, until=None):
     rest = [r for r in guests if r not in first and r not in last]
     for part, most in ((first, par), (rest, par), (last, 0), ([r for r in rows if r["kind"] == "host"], 0)):
         waiting, busy = sorted(part, key=lambda r: (r["id"] or 0, r["name"])), []
+        on = dict.fromkeys((r["node"] for r in part), 0)        # how many are busy per node: with thousands of machines too many to count every time
         while waiting or busy:
             for r in list(waiting):
                 if until and now >= until:
                     waiting.remove(r)
                     out.append({"key": r["key"], "name": r["name"], "node": r["node"], "start": None, "end": None, "reboot": False})
                     continue
-                if most and sum(b[1]["node"] == r["node"] for b in busy) >= most or not most and busy:
+                if most and on[r["node"]] >= most or not most and busy:
                     continue
                 if any(set(b[1]["group"]) & set(r["group"]) for b in busy):
                     continue
                 sec, again = expected(r, hist, reboot)
                 waiting.remove(r)
                 busy.append((now + sec, r))
+                on[r["node"]] += 1
                 out.append({"key": r["key"], "name": r["name"], "node": r["node"], "start": now, "end": now + sec, "reboot": again})
             if busy:
                 now = min(b[0] for b in busy)
+                for b in busy:
+                    on[b[1]["node"]] -= b[0] <= now
                 busy = [b for b in busy if b[0] > now]
     return out
 

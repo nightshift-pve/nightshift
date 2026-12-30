@@ -227,4 +227,6 @@ const later=await vm.runInContext(`(async()=>{const L=[],keep={ask,dock,meld};co
  view='cluster';data.instellingen={cluster:{round:{on:true}},node:{},raw:'{"cluster":{"round":{"on":true}},"node":{}}',defaults:{}};ED={cluster:{round:{on:true,week:4},parallel:5},node:{}};
  const r=await act('configset',{scope:'cluster',values:{...ED.cluster}});const out=[r,Q[0][1].was,ED.cluster,data.instellingen.cluster.pause,L];({ask,dock,meld}=keep);ED={cluster:{},node:{}};data={};return out})()`,g);
 t('refused because somebody else was first: the new state is there, and so is what was typed',JSON.stringify(later)==='[null,{"round":{"on":true},"parallel":null},{"round":{"on":true,"approve":true,"week":4},"parallel":5},"x",["Anders"]]');
+// Going back from the first page somebody opens leads to the overview, not out of Nightshift
+const hs=vm.runInContext(`(()=>{const L=[null];scrollTo=()=>{};nav=()=>{};history={get state(){return L.at(-1)},pushState(v){L.push(v)},replaceState(v){L[L.length-1]=v}};const w=tick,l=load;tick=async()=>{};load=async()=>{};enter();show('planning');show('planning');tick=w;load=l;return L.join()})()`,g);t('back from the first page leads to the overview',hs==='cluster,planning');
 console.log(`${all-bad} passed ${bad} failed`);process.exit(bad?1:0)})();

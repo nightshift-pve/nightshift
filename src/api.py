@@ -87,7 +87,7 @@ def api_check(user, op, q, inv):
             raise Deny("deze sleutel mag niet bij die machines")
         asked = [*s["pick"], *(s.get("also") or [])]
     elif op == "stop":
-        st = next((st for st in Runs().all()[:5] if st["run"] == q.get("run")), None)
+        st = next((st for st in Runs().all(5) if st["run"] == q.get("run")), None)
         asked = [j["key"] for j in st["jobs"]] if st else []
     else:
         asked = q["keys"] if isinstance(q.get("keys"), list) else [q.get("key")] if op != "queue" else []

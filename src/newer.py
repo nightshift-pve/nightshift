@@ -153,7 +153,7 @@ def newer_loop():
 def busy_now():
     """What this node is doing that a new version must not get in the way of, or "". What another node does, that one finishes with its own version."""
     me = inventory()[0]
-    if (lock_held(me) or {}).get("node") == me or any(running(st) for st in Runs().all()[:5]):
+    if (lock_held(me) or {}).get("node") == me or any(running(st) for st in Runs().all(5)):
         return "er loopt nog een run, wacht die af of stop hem eerst"
     if (d := read_roll()) and not d.get("end"):
         return "er worden nog hosts herstart, wacht dat af"

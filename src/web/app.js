@@ -14,7 +14,9 @@ for(const e of['pointerup','pointercancel'])addEventListener(e,()=>setTimeout(fr
 // A notice belongs in the topmost open window: outside of it nothing can be clicked
 const MSG=$('msg'),host=()=>$('dlg').open?$('dlg'):$('side').open?$('side'):document.body;
 const lift=e=>{const on=e.matches(':popover-open');if(e.parentNode!==host())host().append(e);if(on&&!e.matches(':popover-open'))e.showPopover()};
-const modal=d=>{d.setAttribute('aria-label',d.querySelector('h2')?.textContent||'');if(!d.open)d.showModal();lift(MSG)};
+// The browser puts the focus back where it was when a window closes, but not when that was drawn again meanwhile: then it is the new one
+const modal=d=>{d.setAttribute('aria-label',d.querySelector('h2')?.textContent||'');if(!d.open){d.van=document.activeElement?.dataset.x;d.showModal()}lift(MSG)};
+for(const d of[$('side'),$('dlg')])d.addEventListener('close',()=>{if(d.van&&!d.open&&(document.activeElement===document.body||d.contains(document.activeElement)))host().querySelector(`[data-x="${CSS.escape(d.van)}"]`)?.focus({preventScroll:true})});
 function draw(el,safe){if(held){later.set(el,safe);return}const s=put(safe);if(el.was===s&&el.firstChild)return;el.was=s;const a=el.contains(document.activeElement)?document.activeElement:null,f=a?.dataset.x,fi=a?.dataset.i||a?.id,typed=a?.matches('input,textarea')?a.value:null;
  const at=el.open===false?[]:keepers.map(c=>[c,el.querySelector('.'+c)?.scrollTop]);const top=[MSG].filter(x=>x!==el&&el.contains(x)).map(x=>[x,x.matches(':popover-open')]);el.innerHTML=s;for(const[x,on]of top){el.append(x);if(on)x.showPopover()}for(const[c,y]of at)if(y){const n=el.querySelector('.'+c);if(n)n.scrollTop=y}
  if(fi&&!f){const n=el.querySelector(`[data-i="${CSS.escape(fi)}"]${a.dataset.d?`[data-d="${a.dataset.d}"]`:''},#${CSS.escape(fi)}`);if(n){if(typed!==null&&n.type!=='time')n.value=typed;n.focus({preventScroll:true});try{n.setSelectionRange(a.selectionStart,a.selectionEnd)}catch{n.select?.()}}}
@@ -101,7 +103,7 @@ async function back(){const p=new URLSearchParams(location.search),mine=localSto
  if(!mine||p.get('state')!==mine)return login('Dit aanmelden is niet hier begonnen, meld je opnieuw aan');
  try{const a=await ask('ssoback',{state:mine,code:p.get('code')});localStorage.setItem('pvu-user',a.user);begin(a)}catch(e){login(e.message)}}
 function begin(a){key=a.session;half=null;sessionStorage.setItem('pvu',key);enter()}
-function enter(){$('login').hidden=true;draw($('login'),h``);$('app').hidden=false;touched=true;show(VW[history.state]?history.state:'cluster',1)}
+function enter(){$('login').hidden=true;draw($('login'),h``);$('app').hidden=false;touched=true;const v=VW[history.state]?history.state:'cluster';history.replaceState(v,'');show(v,1)}
 // Back and refresh stay on the page you were on
 addEventListener('popstate',e=>{if(!key||!S)return;for(const i of['side','dlg'])if($(i).open)$(i).close();show(VW[e.state]?e.state:'cluster',1)});
 
@@ -406,7 +408,7 @@ let accin=false;const accuit=()=>{if(accin){accin=false;nav()}};
 let schijn='';const licht=s=>{schijn=s||'';const a=$('map');a.classList.toggle('schijn',!!s);if(s)for(const e of a.querySelectorAll('.tl')){const m=named(e.dataset.m);e.classList.toggle('raak',!!m&&bij(m,s))}};
 document.addEventListener('mouseover',e=>{if(S&&view==='cluster')licht(e.target.closest('#rail [data-l]')?.dataset.l)});
 document.documentElement.addEventListener('mouseleave',()=>licht());document.addEventListener('click',e=>{if(!e.target.closest('.acc'))accuit()});
-function show(v,terug){if(!terug&&v!==history.state)history[history.state?'pushState':'replaceState'](v,'');view=v;accin=false;const c=v==='cluster';$('cl').hidden=!c;shut();nohov();$('tip').hidden=true;$('page').hidden=c;scrollTo(0,0);nav();if(!c)load();tick().then(()=>key&&nav())}
+function show(v,terug){if(!terug&&v!==history.state)history.pushState(v,'');view=v;accin=false;const c=v==='cluster';$('cl').hidden=!c;shut();nohov();$('tip').hidden=true;$('page').hidden=c;scrollTo(0,0);nav();if(!c)load();tick().then(()=>key&&nav())}
 const SRC={ronde:'round',planning:'planning',historie:'runs',instellingen:'config',toegang:'access',versie:'access',api:'apiview',centraal:'linkview',checkmk:'checkmk',software:'software'};
 async function load(){const v=view;if(!data[v]||!S)draw($('page'),kast(h`<div class="ph"><h1>${v==='instellingen'?SETS[sg]?.[0]||'Aangepast':VW[v]}</h1></div>`));
  await guard(async()=>{if(data[v])try{page()}catch{delete data[v]}if(['checkmk','planning','software','ronde','toegang','api','centraal','versie'].includes(v)&&!data.instellingen)data.instellingen=await ask('config');data[v]=await ask(SRC[v]);if(v==='checkmk'){cka=Date.now();proef()}if(v==='historie'){const R=data[v].runs;if(!R.some(r=>r.run===rid))rid=R[0]?.run||'';rows=rid?await ask('run',{run:rid}):null}if(view===v)page()});dock()}

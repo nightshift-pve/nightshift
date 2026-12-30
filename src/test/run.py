@@ -23,7 +23,7 @@ SPLIT = {
     "steady_test.py": "z_power z_reboot z_undo z_killed z_round z_hosts z_follow z_keys z_mail z_language z_secret",
     "sturdy_test.py": "u_error u_force u_hangup u_start u_slow u_sleep u_screen u_view u_small u_agent u_web u_mail u_hosts u_monitor u_waves u_haos u_windows u_rescue",
     "promises_test.py": "b_report b_at_once b_round b_wave b_end b_test b_cmk b_mail b_cli b_hold b_pair b_many",
-    "many_test.py": "m_nights m_size",
+    "many_test.py": "m_nights m_size m_past",
     "doubt_test.py": "d_users d_start d_snap d_members d_lock d_backups d_pair",
 }
 
