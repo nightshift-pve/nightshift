@@ -55,6 +55,10 @@ def dicht(vol):
     if vol: (h/"bin/awk").write_text("#!/bin/sh\necho 'awk: write failure (No space left on device)' >&2\nexit 2\n"); (h/"bin/awk").chmod(0o755)       # a full disk: nothing gets written
     r=subprocess.run(["/bin/sh","-c",M.EXT_CLOSE.replace("@@KEYS@@","AAAAnode")],env={"HOME":str(h),"PATH":f"{h}/bin:/usr/bin:/bin"},capture_output=True,text=True); return r.returncode,f.read_text(),oct(f.stat().st_mode)[-3:]
 t("the key of the node goes, the others stay",lambda: dicht(0)==(0,"ssh-ed25519 AAAAbeheer beheer\n","600") or str(dicht(0)))
+def gelinkt():       # some keep it somewhere else, and Proxmox itself does too
+    dicht(2); h=Path(T)/"thuis2"; f=h/".ssh/authorized_keys"; echt=h/"echt"; echt.write_text("ssh-ed25519 AAAAnode root@pve1\nssh-ed25519 AAAAbeheer beheer\n"); f.unlink(); f.symlink_to(echt)
+    subprocess.run(["/bin/sh","-c",M.EXT_CLOSE.replace("@@KEYS@@","AAAAnode")],env={"HOME":str(h),"PATH":"/usr/bin:/bin"},check=True); return f.is_symlink() and echt.read_text()=="ssh-ed25519 AAAAbeheer beheer\n" or f"link {f.is_symlink()}: {echt.read_text()}"
+t("a list of keys that is a link stays a link, and the key is gone where it really was",gelinkt)
 t("a full disk does not lock everybody out",lambda: (lambda x: x[0]!=0 and "beheer" in x[1] or str(x))(dicht(1)))
 
 # ---------- a container that says its app needs all the memory of the node

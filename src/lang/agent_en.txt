@@ -82,7 +82,8 @@ van {} container(s) is vooraf niet te zien of er een nieuwe image is|for {} cont
 Docker-project '{}': compose-bestand staat niet op deze machine (bijv. Portainer), werk het daar bij: {}|Docker project '{}': compose file is not on this machine (e.g. Portainer), update it there: {}
 Docker-project '{}': compose-bestand is ongeldig: {}|Docker project '{}': compose file is invalid: {}
 Docker-project '{}': variabelen ontbreken in het compose-bestand, daarom niet opnieuw aangemaakt: {}|Docker project '{}': variables are missing in the compose file, so it was not recreated: {}
-Docker-project '{}': een gewone gebruiker ({}) kan het compose-bestand aanpassen en het is veranderd sinds de containers zijn gemaakt, daarom niet bijgewerkt. Kijk het na en doe het met de hand: {}|Docker project '{}': an ordinary user ({}) can change the compose file and it has changed since the containers were made, so it was not updated. Have a look and do it by hand: {}
+iedereen mag erin schrijven|everybody may write in it
+Docker-project '{}': een gewone gebruiker ({}) kan het compose-bestand aanpassen en het is niet meer hetzelfde als toen de containers zijn gemaakt, daarom niet bijgewerkt. Kijk het na en voer daar docker compose up -d uit: {}|Docker project '{}': an ordinary user ({}) can change the compose file and it is not the same any more as when the containers were made, so it was not updated. Have a look and run docker compose up -d there: {}
 Docker-project '{}' niet bijgewerkt, alles draait nog op de vorige versie. Compose meldt: {}|Docker project '{}' not updated, everything still runs on the previous version. Compose reports: {}
 Docker-project '{}' is na 3 minuten nog aan het opstarten: {}|Docker project '{}' is still starting after 3 minutes: {}
 nieuwe versie werkt niet, vorige images terugzetten|new version does not work, putting back the previous images

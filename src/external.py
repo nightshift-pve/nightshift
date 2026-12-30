@@ -43,6 +43,7 @@ EXT_NO = {"root": "dat moet als root, of met een gebruiker die sudo mag zonder w
 # Takes the keys of these nodes away from the account that was used until now; other keys stay. Also on a full disk: half a file would lock everybody out
 EXT_CLOSE = r"""f=$HOME/.ssh/authorized_keys
 [ -f "$f" ] || exit 0
+[ ! -L "$f" ] || f=$(readlink -f "$f")
 rest() { awk -v k="@@KEYS@@" 'BEGIN {n = split(k, w, " ")} {for (i = 1; i <= n; i++) if (index($0, w[i])) next; print}' "$f"; }
 cp -p "$f" "$f.nightshift" && cp -p "$f" "$f.new" && rest >"$f.new" && rest | cmp -s - "$f.new" && mv -f "$f.new" "$f" && exit 0
 rm -f "$f.new"

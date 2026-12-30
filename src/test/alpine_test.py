@@ -22,6 +22,8 @@ d=go(r,"update"); t("updating",d["result"]=="ok" and d["updated"]=="2" and d["ms
 d=go(r,"update"); t("second time nothing to do",d["result"]=="uptodate" and d["msg"]=="al bijgewerkt" and "apt" not in C(r),d)
 r=al("b",{"up":["apk-tools"]+[f"p{i}" for i in range(11)]}); d=go(r,"check"); t("new apk and numbers with a space",d["inst"]=="12",d)
 r=al("kern",{"up":["linux-virt"]}); d=go(r,"update","role=vm"); t("VM: new kernel asks for a restart",d["reboot"]=="1" and "reboot=1" in los(r,"prereboot","role=vm"),d)
+nr=lambda x: (os.makedirs(r+"/proc/sys/kernel/random",exist_ok=True),open(r+"/proc/sys/kernel/random/boot_id","w").write(x)); r=al("kernvast"); m=r+"/lib/modules/"; os.rename(m+os.listdir(m)[0],m+"6.99.1-0-virt"); nr("a"); a=los(r,"prereboot","role=vm"); nr("b"); b=los(r,"prereboot","role=vm"); os.rename(m+"6.99.1-0-virt",m+"6.99.2-0-virt"); c=los(r,"prereboot","role=vm")
+t("VM: a kernel that never starts asks for one restart, a newer one gets its own","reboot=1" in a and "reboot=1" not in b and "oude kernel" in b and "reboot=1" in c,a+b+c)
 r=al("kernlxc",{"up":["linux-virt"]}); d=go(r,"update","role=lxc"); t("container: kernel does not count",'reboot' not in d,d)
 r=al("lib",{"up":["openssl"],"oudlib":1}); d=go(r,"update","role=lxc"); t("process still runs on an old library: restart",d.get("reboot")=="1",d)
 r=al("weg",{"up":["a"],"purge":["openssh-server"]}); d=go(r,"check"); t("check reports a dangerous removal",W(d,"openssh-server"),d)

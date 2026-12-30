@@ -1133,7 +1133,7 @@ new_kernel() { # what waits; 0 = a restart is what it takes
   if [ "$(sed 1q "$D/boot.want" 2>/dev/null)" != "$1" ]; then printf '%s\n%s\n' "$1" "$b" >"$D/boot.want"; return 0; fi
   o=$(sed -n 2p "$D/boot.want")
   [ "$o" != "$b" ] || return 0
-  case $o$b in *[!0-9]*) ;; *) o=$((o - b)); [ "${o#-}" -gt 60 ] || return 0 ;; esac      # FreeBSD: a time, and that moves along when the clock is set right
+  case $o$b in *[!0-9]*) ;; *) o=$((o - b)); [ "${o#-}" -gt 10800 ] || return 0 ;; esac      # FreeBSD: a time, and that moves along when the clock is set right, by hours when it stood in another zone
   BOOTVAIN="ook na een herstart draait nog de oude kernel $(uname -r): kijk naar de opstartinstellingen, nog een herstart helpt niet"
   return 1
 }
@@ -1154,7 +1154,7 @@ kernel_waits() {
   [ "$ROLE" = lxc ] && return 1
   if is_alpine; then
     # A new kernel replaces the folder with modules of the running one
-    [ -e "$R/lib/modules" ] && [ ! -d "$R/lib/modules/$(uname -r)" ] && new_kernel "not $(uname -r)"
+    [ -e "$R/lib/modules" ] && [ ! -d "$R/lib/modules/$(uname -r)" ] && new_kernel "not $(uname -r) but $(ls "$R/lib/modules" | tr '\n' ' ')"
     return
   fi
   if is_rp; then rp_kernel; return; fi
@@ -1779,19 +1779,33 @@ dk_running() { # are all containers from dk.rows still running, so was nothing r
 # that anyway, but for another ordinary user the project has to be what it was when the containers were made.
 dk_other() { # who that is, or nothing
   (set -f; IFS=,
-    for f in $CF $CE "$CD/.env"; do
-      while [ -n "$f" ]; do      # the folders above it too: whoever owns one can put another in its place
-        ls -ldnL "$f" 2>/dev/null
-        case $f in */*) f=${f%/*} ;; *) f="" ;; esac
+    for p in $CF $CE .env; do
+      case $p in /*) ;; *) p=$CD/$p ;; esac
+      for f in "$p" "$(readlink -f "$p" 2>/dev/null)"; do      # behind a link the folders are others
+        while [ -n "$f" ]; do      # the folders above it too: whoever owns one can put another in its place
+          ls -ldnL "$f" 2>/dev/null
+          case $f in */*) f=${f%/*} ;; *) f="" ;; esac
+        done
       done
     done) | awk 'substr($1,9,1)=="w" && substr($1,10,1) !~ /[tT]/ {print "-"} {print $3}' | sort -u | while read -r u; do
-    [ "$u" != - ] || { echo others; continue; }
+    [ "$u" != - ] || { echo "iedereen mag erin schrijven"; continue; }
     u=$(awk -F: -v U="$u" '$3==U && U!=0 {print $1; exit}' "$R/etc/passwd" 2>/dev/null)
     [ -n "$u" ] || continue       # nobody can sign in with that number
     id -Gn "$u" 2>/dev/null </dev/null | tr ' ' '\n' | grep -qxE 'root|docker|sudo|wheel|admin|lxd|incus-admin' && continue
     cat "$R/etc/sudoers" "$R"/etc/sudoers.d/* 2>/dev/null </dev/null | awk -v U="$u" '$1==U {f=1} END {exit !f}' && continue
     echo "$u"
   done | head -n 1
+}
+dk_same() { # services: do the settings equal those of the running containers?
+  for s in $1; do
+    want=$(awk -F'|' -v P="$CP" -v S="$s" '$5==P && $6==S && tolower($15)!="true" {print $10; exit}' "$W/dk")
+    # with every profile, otherwise Compose does not know a service that has one
+    now=$({ dcomp --profile '*' config --hash "$s" || dcomp config --hash "$s"; } 2>/dev/null | awk -v S="$s" '$1==S {print $NF; exit}')
+    [ "$want" = "$now" ] || return 1
+  done
+}
+dk_refuse() { # services
+  warn "Docker-project '$CP': een gewone gebruiker ($other) kan het compose-bestand aanpassen en het is niet meer hetzelfde als toen de containers zijn gemaakt, daarom niet bijgewerkt. Kijk het na en voer daar docker compose up -d uit: $1"
 }
 dk_project() { # line from dk.groups
   dk_context "$1"
@@ -1808,17 +1822,14 @@ dk_project() { # line from dk.groups
     return
   fi
   other=$(dk_other)
-  if [ -n "$other" ] || grep -qi 'variable is not set' "$W/dk.cfg"; then
-    # Empty is fine, as long as the settings equal those of the running container
-    for s in $svcs; do
-      want=$(awk -F'|' -v P="$CP" -v S="$s" '$5==P && $6==S{print $10; exit}' "$W/dk.changed")
-      have_h=$(dcomp config --hash "$s" 2>/dev/null | awk 'NF{print $NF; exit}')
-      if [ "$want" != "$have_h" ]; then
-        if [ -n "$other" ]; then warn "Docker-project '$CP': een gewone gebruiker ($other) kan het compose-bestand aanpassen en het is veranderd sinds de containers zijn gemaakt, daarom niet bijgewerkt. Kijk het na en doe het met de hand: $svcs"
-        else warn "Docker-project '$CP': variabelen ontbreken in het compose-bestand, daarom niet opnieuw aangemaakt: $svcs"; fi
-        return
-      fi
-    done
+  if [ -n "$other" ]; then
+    # What shares the network of these is made again as well, see the end of docker_update
+    along=$(awk -F'|' 'FILENAME==ARGV[1] {g[$1]=1; g[$2]=1; k=$5 FS $7 FS $8 FS $9; next}
+      $5 FS $7 FS $8 FS $9==k && $16 ~ /^container:/ && substr($16,11) in g {print $6}' "$W/dk.rows" "$W/dk" | sort -u | tr '\n' ' ')
+    dk_same "$svcs $along" || { dk_refuse "$svcs"; return; }
+  elif grep -qi 'variable is not set' "$W/dk.cfg" && ! dk_same "$svcs"; then      # empty is fine, as long as the settings equal those of the running container
+    warn "Docker-project '$CP': variabelen ontbreken in het compose-bestand, daarom niet opnieuw aangemaakt: $svcs"
+    return
   fi
   changed
   log "Docker-project '$CP': $svcs"
@@ -1939,6 +1950,8 @@ docker_update() {
     CF=$(backwards "$files"); CE=$(backwards "$envs")
     log "$name deelt het netwerk van een vernieuwde container: opnieuw aanmaken"
     [ -z "$CP" ] || dk_scale "$CP" "$svc"
+    other=""; [ -z "$CP" ] || other=$(dk_other)
+    if [ -n "$other" ] && ! dk_same "$svc"; then set_s health bad; dk_refuse "$svc"; continue; fi
     if [ -z "$CP" ] || ! dk_files_ok || ! dk_up --force-recreate "$svc" || ! dk_healthy "$CP" "$svc"; then
       set_s health bad
       warn "Docker-container $name deelt het netwerk van een vernieuwde container en moet opnieuw worden aangemaakt"
@@ -3035,7 +3048,7 @@ rp_kernel() {
     dnf) k=$(rpm -qf --qf '%{NAME}\n' "/lib/modules/$(uname -r)/vmlinuz" 2>/dev/null | grep -xE 'kernel[a-z0-9-]*' | head -n 1)      # Oracle and ELRepo have one of their own next to it
       n=$(rpm -q --qf '%{INSTALLTIME} %{VERSION}-%{RELEASE}.%{ARCH}\n' "${k:-kernel-core}" 2>/dev/null | grep -E '^[0-9]' | sort -n | tail -n 1 | cut -d' ' -f2)
       k=$(uname -r); [ -n "$n" ] && [ "$n" != "${k%%+*}" ] && new_kernel "$n" ;;      # some kinds add +rt or +64k
-    pacman) [ -d "$R/usr/lib/modules" ] && [ ! -d "$R/usr/lib/modules/$(uname -r)" ] && new_kernel "not $(uname -r)" ;;
+    pacman) [ -d "$R/usr/lib/modules" ] && [ ! -d "$R/usr/lib/modules/$(uname -r)" ] && new_kernel "not $(uname -r) but $(ls "$R/usr/lib/modules" | tr '\n' ' ')" ;;
     pkg) k=$(freebsd-version -k 2>/dev/null); [ -n "$k" ] && [ "$k" != "$(uname -r)" ] && new_kernel "$k" ;;
   esac
 }

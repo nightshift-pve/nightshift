@@ -259,7 +259,8 @@ elif me=="docker":
         if "--services" in a:
             [out(c["svc"]) for c in Cs if ken(c) and ("--profile" in a or not c.get("profiel"))]; sys.exit(0)
         if "config" in a:
-            if "--hash" in a: out(a[-1]+" "+d.get("nieuwehash","h"))
+            if "--hash" in a and any(ken(c) and c["svc"]==a[-1] and c.get("profiel") for c in Cs) and "--profile" not in a: out("no such service: "+a[-1]); sys.exit(1)
+            elif "--hash" in a: h=d.get("nieuwehash","h"); out(a[-1]+" "+(h.get(a[-1],"h") if isinstance(h,dict) else h))
             elif "-q" not in a:
                 out("name: "+P+"\nservices:"); [out(f"  {c['svc']}:\n"+("    build:\n      context: /x\n" if c.get("bouw") else "")+"    image: "+c["img"]) for c in Cs if ken(c)]; out("networks:\n  default:\n    build: nee")
             elif P in d.get("unset",[]): out('level=warning msg="The \\"PUID\\" variable is not set. Defaulting to a blank string."')

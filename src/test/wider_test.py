@@ -88,7 +88,12 @@ def w_door():
     key2=s.d+"/k2.pem"; subprocess.run(["openssl","genrsa","-out",key2,"3072"],check=True,capture_output=True); next_="".join(subprocess.run(["openssl","rsa","-in",key2,"-pubout"],check=True,capture_output=True,text=True).stdout.split("\n")[1:-2]); plain=whole
     whole=keys(mine,next_); a=stuur(V("99.11")).returncode; whole=keys(next_); b=stuur(V("99.12"),key2).returncode; c=stuur(V("99.13")).returncode; whole=keys("onzin"); d=stuur(V("99.14"),key2).returncode; whole=keys(); e=stuur(V("99.14"),key2).returncode
     s.t("a second key that a version brings along counts from then on, and one that is gone does not",(a,b,c,d,e)==(0,0,1,1,1) and os.listdir(L).count("0.pub")==1 and not os.path.exists(L+"/1.pub") and open(L+"/version").read()=="99.12\n")
-    whole=keys(mine); a=stuur(V("99.15"),key2); s.t("and back again",a.returncode==0 and open(L+"/0.pub").read()==pub); whole=plain
+    whole=keys(mine); a=stuur(V("99.15"),key2); s.t("and back again",a.returncode==0 and open(L+"/0.pub").read()==pub)
+    # /var on a disk of its own: moving to there or from there is copying, and here the power goes halfway
+    knip=s.d+"/knip"; os.makedirs(knip); open(knip+"/mv","w").write('#!/bin/sh\nfor x; do case $x in -*) ;; *) from=${to:-}; to=$x ;; esac; done\ncase $from:$to in */var/lib/*:*/usr/local/*|*/usr/local/*:*/var/lib/*) head -c 300 "$from" >"$to"; exit 1 ;; esac\nexec /bin/mv "$@"\n'); os.chmod(knip+"/mv",0o755)
+    heel=env["PVU_PATH"]; env["PVU_PATH"]=knip+":"+heel; a=stuur(V("99.16")); env["PVU_PATH"]=heel; b=D("true"); was=os.stat(L+"/version").st_ino; c=stuur(V("99.16"))
+    s.t("a power cut halfway does not lock the door: the next time it is finished",a.returncode!=0 and b.returncode==0 and b.stdout=="nightshift-door=99.15\n" and c.returncode==0 and D("true").stdout=="nightshift-door=99.16\n")
+    s.t("and the version is never empty in between",os.stat(L+"/version").st_ino!=was and not glob.glob(L+"/new.*")); whole=plain
     # the node does this by itself when it is newer; without a signature it says what to do
     open(L+"/version","w").write("5.30.0\n"); hub=s.d+"/leeg"; os.environ["PVU_RELEASES"]="http://127.0.0.1:1/r"; s.pu("check","web"); s.t("an old agent there and no signature here",s.r("ext:web")=="skipped" and "nightshift external setup web" in s.j["ext:web"]["msg"])
     der="".join(pub.split("\n")[1:-2]); os.environ["PVU_SIGNER"]=der; open(s.d+"/log/nightshift.sig","wb").write(subprocess.run(["openssl","dgst","-sha256","-sign",key],input=open(PU,"rb").read(),check=True,capture_output=True).stdout)

@@ -40,7 +40,16 @@ def a3():
     r=van("vreemd2","pvujan"); d=go(r,"update",X); t("not changed: updated as always",st(r)["app"]["iid"]==B,d)
     r=van("vreemd3","pvujan","pvujan ALL=(ALL) ALL\n",nieuwehash="anders"); d=go(r,"update",X); t("somebody who may be root anyway: updated as always",st(r)["app"]["iid"]==B,d)
     r=van("vreemd4","",nieuwehash="anders"); d=go(r,"update",X); t("a number nobody can sign in with: updated as always",st(r)["app"]["iid"]==B,d)
-    r=van("vreemd5","",nieuwehash="anders"); os.chmod(r+"/stack/override.yml",0o666); d=go(r,"update",X); t("a file everybody may write in",st(r)["app"]["iid"]==A and W(d,"(others)"),d)
+    r=van("vreemd5","",nieuwehash="anders"); os.chmod(r+"/stack/override.yml",0o666); d=go(r,"update",X); t("a file everybody may write in",st(r)["app"]["iid"]==A and W(d,"(iedereen mag erin schrijven)"),d)
+    r=dk("vreemd8",[C("app",profiel=1)],reg={"app:latest":B}); os.makedirs(r+"/etc",exist_ok=True); open(r+"/etc/passwd","w").write(f"pvujan:x:{os.getuid()}:100::/home/x:/bin/sh\n"); d=go(r,"update",X); t("a service behind a profile that did not change: updated as always",st(r)["app"]["iid"]==B and not d["warn"],d)
+    def pad(naam,files,**k):       # the same, for a file that is not where its name says
+        r=van(naam,"",nieuwehash="anders"); s=json.load(open(r+"/state.json")); s["docker"]["c"][0]["files"]=files.replace("@",r+"/stack"); json.dump(s,open(r+"/state.json","w")); os.chmod(r+"/stack",0o755); return r
+    r=pad("vreemd6","../override.yml"); os.chmod(r+"/stack/override.yml",0o666); d=go(r,"update",X); t("also when Compose only wrote down the name of the file",st(r)["app"]["iid"]==A and W(d,"gewone gebruiker"),d)
+    r=pad("vreemd7","@/link.yml"); os.makedirs(r+"/open"); open(r+"/open/x.yml","w").close(); os.chmod(r+"/open",0o777); os.symlink(r+"/open/x.yml",r+"/stack/link.yml"); d=go(r,"update",X); t("and behind a link: the folder it really is in counts",st(r)["app"]["iid"]==A and W(d,"gewone gebruiker"),d)
+    def achter(naam,**q):      # a container that is made again because it shares the network of the one that was renewed
+        r=dk(naam,[C("gluetun","vpn:1"),C("qbit","qb:1",iid=Z,net="container:gluetun1",via="gluetun",**q)],reg={"vpn:1":B},nieuwehash={"qbit":"anders"}); os.makedirs(r+"/etc",exist_ok=True); open(r+"/etc/passwd","w").write(f"pvujan:x:{os.getuid()}:100::/home/x:/bin/sh\n"); return r
+    r=achter("mee"); d=go(r,"update",X); s=st(r); t("what shares the network counts too, and nothing loses its network",not s["qbit"].get("ups") and s["gluetun"]["iid"]==A and W(d,"gewone gebruiker (pvujan)") and d.get("health")!="bad",d)
+    r=achter("mee2",proj="ander"); d=go(r,"update",X); s=st(r); t("also from another project",not s["qbit"].get("ups") and s["gluetun"]["iid"]==B and W(d,"'ander': een gewone gebruiker") and d.get("health")=="bad",d)
     r=dk("vars2",[C("app")],reg={"app:latest":B},unset=["web"]); d=go(r,"update",X); t("empty variable that was always empty: fine",st(r)["app"]["iid"]==B,d)
 def a6():
     r=dk("wees",[C("foutpagina","nginx:1",proj="tunnel",kwijt=1),C("tunnel","p:1",proj="tunnel")],reg={"nginx:1":B,"p:1":B}); d=go(r,"check",X); t("orphan: check only counts what is possible",d["extra"]=="1" and W(d,"docker rm -f foutpagina"),d)

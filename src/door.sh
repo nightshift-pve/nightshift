@@ -18,7 +18,7 @@ agent() { exec sh "$D/agent.sh" "$@"; }
 renew() {
   command -v openssl >/dev/null 2>&1 || { echo "openssl ontbreekt op de machine" >&2; exit 1; }
   mkdir -p "$D"
-  T=$(mktemp -d "$D/new.XXXXXX") || exit 1
+  T=$(mktemp -d "$L/new.XXXXXX") || exit 1      # next to the door: from another disk it would be copied, and a power cut leaves half a door
   trap 'rm -rf "${T:?}"' EXIT
   trap 'exit 1' HUP INT TERM
   IFS= read -r sig
@@ -48,7 +48,7 @@ renew() {
   mv -f "$T/AGENT_SH" "$D/agent.sh" && chmod 755 "$T/DOOR_SH" && mv -f "$T/DOOR_SH" "$L/door" || exit 1
   set +f
   for k in "$L"/*.pub; do [ -e "$T/${k##*/}" ] || old="$old ${k##*/}"; done
-  mv -f "$T"/*.pub "$L/" && for k in $old; do rm -f "$L/$k"; done && echo "$new" >"$L/version" || exit 1
+  mv -f "$T"/*.pub "$L/" && for k in $old; do rm -f "$L/$k"; done && echo "$new" >"$T/version" && mv -f "$T/version" "$L/version" || exit 1
   set -f
   echo "nightshift-door=$new"
 }
