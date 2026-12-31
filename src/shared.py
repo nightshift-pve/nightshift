@@ -4,7 +4,7 @@
 # Newer than 5.41, and from which version on a node knows it
 SINCE = {"round.after": "5.42.0", "pause": "5.42.0", "rehearse_age": "5.43.0", "rehearse_sources": "5.43.0", "round.rehearse": "5.43.0", "round.rehearse_from": "5.43.0",
          "round.rehearse_until": "5.43.0", "gateway": "5.43.0", "gateway_sources": "5.43.0", "machines.gateway": "5.43.0",
-         "connect.through": "5.43.0"}        # the last one is with the link, in link.py
+         "connect.through": "5.43.0", "connect.hours": "5.46.0"}        # the last two are with the link, in link.py
 SHARED_WAIT = 10        # seconds for another writer; one takes less than a second, so whoever holds it longer is gone
 
 

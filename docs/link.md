@@ -194,6 +194,8 @@ its checks, its queue, its rest period and "wait until I release it". Every task
 `update` for several machines is a group on the cluster, like `update` for all of them: when it has a test group (tag `canary`), that one goes first and the rest waits the
 days that are set there. One machine on its own is somebody's choice and goes at once, for at most 5 of those in a day; after that they wait as well. A cluster carries out at most
 60 tasks in an hour. So whoever breaks into Business and tells every cluster to update everything, reaches only the test group where there is one, and people have days to stop the rest.
+An administrator can also say between which hours updates may come from here (`nightshift connect --hours 22:00-06:00`, always by default). Outside them the cluster refuses `update`
+with the hours in its answer, and what began inside them begins nothing new after the end. The round keeps its own times.
 Without a test group there is no such delay: all guests of that cluster are updated, with its own limit on failures.
 
 `stop` only stops an ordinary run of guests, a check or an update. Work on hosts, a restore or anything else that was started on the cluster

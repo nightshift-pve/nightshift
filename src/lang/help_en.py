@@ -550,6 +550,8 @@ CHECKMK (through piggyback)
     --yes                  do not ask whether it is right
   connect --allow-updates  allow that afterwards
   connect --view-only      only view again
+  connect --hours 22:00-06:00  update from there only then [default: always]
+                           off takes that away
   connect --address ADDR   the same server at another address: 192.0.2.20 or
                            192.0.2.20:8443 [default: port 8443]
   connect --through on     fetch updates over there, for a cluster that reaches

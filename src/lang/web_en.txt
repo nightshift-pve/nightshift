@@ -1351,6 +1351,9 @@ Toestaan|Allow
 Opnieuw koppelen kan alleen met een nieuwe code.|Connecting again needs a new code.
 Daar is het niet aangekomen. Haal dit cluster daar zelf ook weg.|It did not get through. Remove this cluster over there yourself too.
 Ander adres|Another address
+Op welke uren|At which hours
+Buiten deze uren wordt bijwerken van daar geweigerd. Leeg is altijd. De patchronde houdt haar eigen tijden.|Outside these hours an update from there is refused. Empty means always. The patch round keeps its own times.
+Uren gewijzigd|Hours changed
 Voor dezelfde server. Een naam hoeft niet, een IP-adres is genoeg.|For the same server. No name is needed, an IP address is enough.
 Adres gewijzigd|Address changed
 Wijzigen|Change

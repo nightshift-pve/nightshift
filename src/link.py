@@ -17,6 +17,7 @@ LINK_ALONE = 5              # updates in a day of one machine by name. After tha
 LINK_LINES = 5              # refusals in the log in one go, after that they are only counted
 LINK_DO = {"check": "controleren", "update": "bijwerken", "stop": "stoppen", "approve": "akkoord geven", "rehearse": "eerst op een kopie proberen"}
 LINK_FORM = {"url": r"https://[\x21-\x7e]{1,300}", "print": r"([0-9a-f]{64})?", "id": r"c_[0-9a-f]{16}", "token": r"[A-Za-z0-9_-]{43}"}
+LINK_HOURS = r"(?:[01]\d|2[0-3]):[0-5]\d-(?:[01]\d|2[0-3]):[0-5]\d"      # when an update may start from there
 LINK_MAY = {"view": "alleen meekijken", "update": "meekijken, controleren en bijwerken"}
 
 
@@ -27,8 +28,8 @@ class LinkGone(Fail):
 def link_conf():
     """The link as an administrator made it, or None."""
     d = read_json(LINK_FILE, {})
-    good = d.get("may") in LINK_MAY and all(isinstance(d.get(k), str) and re.fullmatch(form, d[k]) for k, form in LINK_FORM.items())
-    return {**d, "through": d.get("through") is True and bool(d["print"]), "by": str(d.get("by") or ""), "since": d["since"] if type(d.get("since")) is int else 0} if good else None
+    good = d.get("may") in LINK_MAY and all(isinstance(d.get(k), str) and re.fullmatch(form, d[k]) for k, form in LINK_FORM.items()) and re.fullmatch(f"({LINK_HOURS})?", str(d.get("hours") or ""))
+    return {**d, "through": d.get("through") is True and bool(d["print"]), "hours": d.get("hours") or "", "by": str(d.get("by") or ""), "since": d["since"] if type(d.get("since")) is int else 0} if good else None
 
 
 def link_memory(conf):
@@ -48,6 +49,20 @@ def link_role():
     return 2 if conf and conf["may"] == "update" else 0
 
 
+def link_when(hours):
+    return f"tussen {hours[:5]} en {hours[6:]}" if hours else "altijd"
+
+
+def link_hours(hours):
+    """Refuses outside the hours of this cluster. Returns when they end, for the run: after that nothing new begins."""
+    if not hours:
+        return None
+    (a, b), now = hours.split("-"), time.strftime("%H:%M")
+    if not (a <= now < b if a < b else now >= a or now < b):
+        raise Deny(f"vanaf het centraal overzicht mag hier alleen tussen {a} en {b} worden bijgewerkt")
+    return b
+
+
 def link_check(op, q, inv):
     """The limits of the central overview, in the executing part: checking or updating guests and stopping that, without a single choice of its own."""
     if op == "stop" and not q.get("force"):
@@ -55,7 +70,7 @@ def link_check(op, q, inv):
     if op in ("approve", "rehearsals"):
         return None
     s = q.get("spec")
-    if op != "start" or not isinstance(s, dict) or s.get("act") not in ("check", "run") or any(v for k, v in s.items() if k not in ("act", "pick", "os", "group")) \
+    if op != "start" or not isinstance(s, dict) or s.get("act") not in ("check", "run") or any(v for k, v in s.items() if k not in ("act", "pick", "os", "group", "until")) \
             or s["act"] == "run" and len(s.get("pick") or []) > 1 and s.get("group") is not True:       # several by name would not wait for the test group
         raise Deny("dit kan niet via het centraal overzicht")
     guests = {g["key"]: g for g in inv if g["kind"] != "host"}
@@ -63,6 +78,8 @@ def link_check(op, q, inv):
         raise Deny("deze machines kunnen niet via het centraal overzicht")
     if s["act"] == "run" and any("noupdate" in guests[k]["tags"] for k in s.get("pick") or []):
         raise Deny("deze machine is hier uitgesloten van bijwerken")
+    if (s.get("until") or None) != (link_hours((link_conf() or {}).get("hours")) if s["act"] == "run" else None):
+        raise Deny("dit kan niet via het centraal overzicht")
     return None
 
 
@@ -319,6 +336,15 @@ def link_change(q, user):
                 known_everywhere({"connect.through"})       # an older node goes on fetching everything itself
             link_write(conf, {**conf, "through": q["on"]})
             return {}, f"updates ophalen via het centraal overzicht: {'aan' if q['on'] else 'uit'}"
+        if q.get("do") == "hours" and isinstance(q.get("hours"), str):
+            hours = re.sub(r"\s", "", q["hours"])
+            hours = "" if hours == "off" else hours
+            if hours and (not re.fullmatch(LINK_HOURS, hours) or hours[:5] == hours[6:]):
+                raise Usage("schrijf de uren zo: 22:00-06:00")
+            if hours and hours != conf["hours"]:
+                known_everywhere({"connect.hours"})         # an older node would carry on at any hour
+            link_write(conf, {**conf, "hours": hours})
+            return {}, f"bijwerken vanaf het centraal overzicht mag nu: {link_when(hours)}"
         if q.get("do") != "may" or type(q.get("update")) is not bool:
             raise Usage("onbekende opdracht")
         may = "update" if q["update"] else "view"
@@ -342,7 +368,7 @@ def link_view():
     m = link_memory(conf)
     sign = "gone" if m["gone"] else "quiet" if over(m["at"], LINK_QUIET) and over(conf["since"], LINK_QUIET) else ""
     home = home_node() if sign or not m["at"] else None
-    return {"on": True, "url": conf["url"], "since": conf["since"], "by": conf["by"], "may": conf["may"], "through": conf["through"], "there": None if home else m["there"], "direct": bool(conf["print"]), "node": home, "at": None if home else m["at"] or None,
+    return {"on": True, "url": conf["url"], "since": conf["since"], "by": conf["by"], "may": conf["may"], "hours": conf["hours"], "through": conf["through"], "there": None if home else m["there"], "direct": bool(conf["print"]), "node": home, "at": None if home else m["at"] or None,
             "why": "" if home else m["why"], "sign": "" if home else sign}
 
 
@@ -774,12 +800,14 @@ class Link:
         if do == "update":
             if paused(calm_config()):
                 raise Deny("het cluster is gepauzeerd, er wordt niets bijgewerkt")
+            ends = link_hours(self.conf["hours"])
             keys = keys and [k for k in keys if "noupdate" not in guests[k]["tags"]]
             if keys == []:
                 raise Deny("deze machine is hier uitgesloten van bijwerken")
         pick = sorted(set(keys or []))
-        group = {"group": True} if do == "update" and pick and (len(pick) > 1 or self.often(self.alone, LINK_ALONE, LINK_AGAIN)) else {}
-        a = self.pass_on("start", user, queue=True, spec={"act": "check" if do == "check" else "run", "pick": pick, "os": [] if pick else ["linux", "windows"], **group})
+        more = {"until": ends} if do == "update" and ends else {}
+        more |= {"group": True} if do == "update" and pick and (len(pick) > 1 or self.often(self.alone, LINK_ALONE, LINK_AGAIN)) else {}
+        a = self.pass_on("start", user, queue=True, spec={"act": "check" if do == "check" else "run", "pick": pick, "os": [] if pick else ["linux", "windows"], **more})
         return "in de wachtrij" if a.get("queued") else "gestart"
 
     def approve(self, t, user):
@@ -829,9 +857,10 @@ def cmd_connect(argv):
     p.add_argument("--view-only", action="store_true")
     p.add_argument("--address")
     p.add_argument("--through", choices=("on", "off"))
+    p.add_argument("--hours")
     p.add_argument("--yes", action="store_true")
     a = p.parse_args(argv)
-    if sum(map(bool, (a.allow_updates, a.view_only, a.address is not None, a.through, a.code == "off"))) > 1 or a.code and (a.address is not None or a.through):
+    if sum(map(bool, (a.allow_updates, a.view_only, a.address is not None, a.through, a.hours is not None, a.code == "off"))) > 1 or a.code and (a.address is not None or a.through or a.hours is not None):
         raise Usage("zo werkt dat niet, zie: nightshift help connect")
     if a.code and a.code != "off":
         if not home_node() and not (ETC / "systemd/system/nightshift-web.socket").exists():
@@ -847,8 +876,8 @@ def cmd_connect(argv):
             return 1
         print(cap(T(link_change({"do": "on", "code": a.code, "update": a.allow_updates}, "root@pam")[1])))
         return 0
-    if a.code == "off" or a.allow_updates or a.view_only or a.address is not None or a.through:
-        got, text = link_change({"do": "off"} if a.code else {"do": "through", "on": a.through == "on"} if a.through else {"do": "address", "address": a.address} if a.address is not None else {"do": "may", "update": a.allow_updates}, "root@pam")
+    if a.code == "off" or a.allow_updates or a.view_only or a.address is not None or a.through or a.hours is not None:
+        got, text = link_change({"do": "off"} if a.code else {"do": "through", "on": a.through == "on"} if a.through else {"do": "address", "address": a.address} if a.address is not None else {"do": "hours", "hours": a.hours} if a.hours is not None else {"do": "may", "update": a.allow_updates}, "root@pam")
         print(cap(T(text)))
         if got.get("told") is False:
             print("Daar is dat niet aangekomen. Haal dit cluster daar zelf ook weg.")
@@ -862,6 +891,8 @@ def cmd_connect(argv):
     when_ = lambda t: time.strftime("%d-%m-%Y %H:%M", time.localtime(t))
     print(f"  Adres:    {v['url']}")
     print(f"  Mag:      {LINK_MAY[v['may']]}")
+    if v["may"] == "update":
+        print(f"  Uren:     {link_when(v['hours'])}")
     print(f"  Updates:  {link_through(v)}")
     print(f"  Sinds:    {when_(v['since'])}")
     print(f"  Contact:  loopt via node {v['node']}" if v["node"] else f"  Contact:  {when_(v['at'])}" if v["at"] else "  Contact:  nog niet")

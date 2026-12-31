@@ -129,6 +129,15 @@ try:
     K.alone.clear(); z=turn(task(m=("102","101","105"))); T("several machines by name are a group: they wait for the test group like the rest",z[2]==[("link!anna",{"act":"run","pick":["101","102"],"os":[],"group":True},True)],z)
     z=turn(*[task() for _ in range(7)]); T("one by name goes at once, but not the whole cluster one by one",[x[1].get("group",False) for x in z[2]]==[False]*5+[True]*2,z); K.alone.clear()
     z=turn(task("check",("101","102"))); T("looking needs no test group","group" not in z[2][0][1],z); started.clear(); e=D.answer({"op":"start","user":"link!anna","spec":{"act":"run","pick":["101","102"]}}); T("the executing part: several by name only as a group",e["code"]==403 and not started,e)
+    # the hours of this cluster
+    hm=lambda m: time.strftime("%H:%M",time.localtime(time.time()+m*60)); inside,past=f"{hm(-5)}-{hm(60)}",f"{hm(60)}-{hm(120)}"; at=lambda h,*t: (setattr(M,"link_conf",lambda: {**was_conf(),"hours":h}),turn(*t),setattr(M,"link_conf",was_conf))[1]; was_conf=M.link_conf
+    z=at(past,task(),task("check")); T("outside the hours of this cluster: no update from there, looking may",z[1]==[False,True] and [x[1]["act"] for x in z[2]]==["check"] and past[:5] in z[0][0],z)
+    z=at(inside,task(m=None),task("check")); T("inside them: with the end, after which nothing new begins",[x[1].get("until") for x in z[2]]==[inside[6:],None],z)
+    def door(h,**x): link("update",hours=h); return D.answer({"op":"start","user":"link!anna","spec":{"act":"run","pick":["101"],**x}})["code"]
+    z=[door(past,until=past[6:]),door(inside),door(inside,until="23:59" if inside[6:]!="23:59" else "23:58"),door("",until="05:00"),door("22:00")]; started.clear(); T("the executing part holds the hours too, and hours that are not right are no link",z==[403]*5,z)
+    z=[door(inside,until=inside[6:]),door("")]; T("and inside them it goes",z==[200,200],z); started.clear()
+    link("update"); z=[err(M.link_change,{"do":"hours","hours":h},"root@pam") for h in("22:00","25:00-06:00","22:00-22:00","22-6","")]; T("hours that cannot be are refused",all(x and "22:00-06:00" in x for x in z[:4]) and z[4] is None,z)
+    M.link_change({"do":"hours","hours":"22:00 - 06:00"},"root@pam"); T("hours are kept, and shown",M.link_view()["hours"]=="22:00-06:00"); M.link_change({"do":"hours","hours":"off"},"root@pam"); T("off: always again",M.link_view()["hours"]=="")
     z=turn(*[task("check") for _ in range(20)]); n=log().count("\n")
     with contextlib.redirect_stdout(io.StringIO()): [K.work([task("check") for _ in range(20)]) for _ in range(9)]
     T("sixty tasks in an hour, and the log stays readable",len(started)==60 and [x["ok"] for x in K.mem["done"]].count(True)==60 and "te veel opdrachten" in K.mem["done"][-1]["text"] and log().count("\n")-n<=40+M.LINK_LINES,(len(started),log().count("\n")-n,K.mem["done"][-1]))

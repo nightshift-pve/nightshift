@@ -2246,6 +2246,12 @@ updates ophalen via het centraal overzicht: uit|fetching updates through the cen
 Zet het daar ook aan voor dit cluster. Elke bron gaat pas open als daar iemand akkoord gaf.|Switch it on there too for this cluster. A source only opens after somebody agreed to it there.
 Updates:  {}|Updates:  {}
 worden daar opgehaald|are fetched there
+vanaf het centraal overzicht mag hier alleen tussen {} en {} worden bijgewerkt|the central overview may update here only between {} and {}
+schrijf de uren zo: 22:00-06:00|write the hours like this: 22:00-06:00
+bijwerken vanaf het centraal overzicht mag nu: {}|the central overview may now update: {}
+  Uren:     {}|  Hours:    {}
+tussen {} en {}|between {} and {}
+altijd|always
 daar nog niet aangezet voor dit cluster|not switched on there yet for this cluster
 nog niet bekend of dat daar kan|not known yet whether that is possible there
 worden daar niet opgehaald|are not fetched there

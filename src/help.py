@@ -549,6 +549,8 @@ CHECKMK (via piggyback)
     --yes                  niet vragen of het klopt
   connect --allow-updates  dat alsnog toestaan
   connect --view-only      weer alleen meekijken
+  connect --hours 22:00-06:00  alleen dan vandaar bijwerken [standaard: altijd]
+                           off haalt dat weg
   connect --address ADRES  dezelfde server op een ander adres: 192.0.2.20 of
                            192.0.2.20:8443 [standaard: poort 8443]
   connect --through on     updates daar ophalen, voor een cluster dat verder
