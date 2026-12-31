@@ -89,7 +89,7 @@ base() {
   [ -e /usr/local/sbin/nightshift ] || [ -e /usr/local/bin/nightshift ] || python3 /root/nightshift install </dev/null | tail -n 12
 }
 web01() {
-  for i in 1 2 3; do pveam update >/dev/null && break; sleep 20; done; T=$(pveam available --section system | awk "/debian-13-standard.*amd64/{print \$2}" | tail -n 1); pveam download local "$T" 2>&1 | tail -n 1
+  for _ in 1 2 3; do pveam update >/dev/null && break; sleep 20; done; T=$(pveam available --section system | awk "/debian-13-standard.*amd64/{print \$2}" | tail -n 1); pveam download local "$T" 2>&1 | tail -n 1
   pct create 101 "local:vztmpl/$T" --hostname web01 --memory 512 --rootfs "local:3" --unprivileged 1 --features nesting=1 --onboot 1 --net0 name=eth0,bridge=vmbr0,ip=10.10.0.101/24,gw=10.10.0.1 --nameserver 1.1.1.1 --start 1 2>&1 | tail -n 1; sleep 6
   inv 101 'apt-get update -q >/dev/null 2>&1; DEBIAN_FRONTEND=noninteractive apt-get install -y -q nginx >/dev/null 2>&1; echo mine >/root/mine; systemctl is-active nginx'; t "a web server in a container" $?
 }
