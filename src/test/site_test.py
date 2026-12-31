@@ -1,9 +1,9 @@
 # What goes online is only what is on the list: the site as it is passes, and every way in which something else could slip in is stopped.
 import os,shutil,subprocess,sys,tempfile
-H=os.path.dirname(os.path.abspath(__file__)); SITE=H+"/../../site"; bad=0
+H=os.path.dirname(os.path.abspath(__file__)); SITE=H+"/../../site"; n=bad=0
 def t(name,ok,say=""):
-    global bad
-    bad+=not ok; print(("ok   " if ok else "FAIL ")+name+("" if ok else "\n"+say))
+    global n,bad
+    n+=1; bad+=not ok; print(("ok   " if ok else "FAIL ")+name+("" if ok else "\n"+say))
 def look(change=None):
     d=tempfile.mkdtemp(); s=d+"/site"; shutil.copytree(SITE,s)
     try:
@@ -25,4 +25,4 @@ for name,change in [("a file that is not on the list",put("business-demo/app.js"
         ("a picture that tells more",put("poster.jpg",b"\xff\xd8\xff\xe1\x00\x10Exif\x00\x00aaaaaaaa")),("a PDF with a script",add("business-report.pdf","\n/JavaScript (x)")),("a PDF with a name in it",add("business-report.pdf","\n/Author (Somebody)")),
         *[("in the demo: "+x,add("business-demo/demo.js","\n"+x)) for x in DEMO]]:
     c,o=look(change); t("stopped: "+name,c==1 and "Traceback" not in o,o)
-sys.exit(bool(bad))
+print(f"{n-bad} passed {bad} failed"); sys.exit(bool(bad))
