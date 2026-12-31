@@ -73,7 +73,7 @@ last_words() { # what the node said on its screen before it went, and whether it
 inside() { n "bash /root/real_rehearse.sh inside $*"; }
 case $part in power) w=container ;; power-vm) w=vm ;; *) inside "$part"; r=$?; [ $r != 255 ] || { echo "FAIL  the connection with the node is gone"; last_words; }; exit $r ;; esac
 inside before $w || bad=1
-inside cut $w; [ $? = 255 ] || { echo "FAIL  the power did not go"; exit 1; }          # 255: the connection is gone
+inside power_off $w; [ $? = 255 ] || { echo "FAIL  the power did not go"; exit 1; }          # 255: the connection is gone
 sleep 15; up 'uname -r && pvesh get /version'
 inside back $w || bad=1
 finish
@@ -476,7 +476,7 @@ pkill -f '[l]isten2?\.py'; kill "$p"
 }
 
 before() { base; if [ "$1" = vm ]; then db01; echo "to update: $(older 201)"; else web01; echo "to update: $(older 101)"; fi; }
-cut() { # container or vm: the power goes. So nothing in here can use the command of that name
+power_off() { # container or vm: the power goes. The name is of no command that a test uses
   local id=101; [ "$1" = vm ] && id=201
   say "the power goes during the update of a $1"; wait_for 400 inv $id true; halfway $id; echo "copy: $(copy)"; real disks >/root/real.disks; echo "$bad" >/root/cut.bad; sync; echo b >/proc/sysrq-trigger; sleep 60
 }
