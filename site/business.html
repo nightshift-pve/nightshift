@@ -20,7 +20,7 @@
 <header class="solid">
   <a class="brand" href="#top" aria-label="Nightshift Business"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mark"/></svg><b>NIGHTSHIFT</b><small>Business</small></a>
   <button class="menu" popovertarget="pages" aria-label="Menu"><i></i></button>
-  <nav id="pages" popover aria-label="Page" onclick="this.hidePopover?.()"><a href="#month">Your month</a><a href="#report">Report</a><a href="#rehearsal">Rehearsal</a><a href="#safe">Your data</a><a href="#compare">Free or Business</a><a href="#price">Price</a><a class="gh" href="./">Nightshift</a></nav>
+  <nav id="pages" popover aria-label="Page" onclick="this.hidePopover?.()"><a href="#month">Your month</a><a href="#rehearsal">Rehearsal</a><a href="#report">Report</a><a href="#safe">Your data</a><a href="#compare">Free or Business</a><a href="#price">Price</a><a href="business-demo/">Demo</a><a class="gh" href="./">Nightshift</a></nav>
 </header>
 <svg width="0" height="0" class="defs" aria-hidden="true"><defs>
   <linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="4" y1="1" x2="17" y2="23"><stop offset="0" stop-color="#fff0dc"/><stop offset="1" stop-color="#cf8f6d"/></linearGradient>
@@ -32,8 +32,13 @@
   <p class="for">Nightshift Business, for more than one Proxmox VE cluster<span class="soon">From 1 February 2027</span></p>
   <h1>Every customer.<br>Every cluster.<br>One screen.</h1>
   <p class="lead">See who needs you today, update from one place, and show your customers that it was done.</p>
-  <p class="go"><a class="btn" href="#start">Be ready for it</a><a class="btn ghost" href="#month">See what it does</a></p>
-  <p class="from">From €32.50 a month. Try it for 30 days first.</p>
+  <p class="go"><a class="btn" href="business-demo/">Try the demo</a><a class="btn ghost" href="business-report.pdf">See a report (PDF)</a></p>
+  <p class="from">From €32.50 a month, billed once a year. Try it for 30 days first.</p>
+  <ul class="gains">
+    <li><h2>Rehearsed</h2><p>Test updates on a copy of your servers before they reach production.</p></li>
+    <li><h2>In one place</h2><p>All your customers and clusters on one screen, on your own server.</p></li>
+    <li><h2>Proven</h2><p>A monthly report your customer understands, with your logo.</p></li>
+  </ul>
   <div class="frame"><img src="business-screen.jpg" width="2200" height="1528" alt="Ten clusters of six customers in one list, the one that needs attention on top"></div>
 </section>
 
@@ -48,15 +53,9 @@
   </ol>
 </section>
 
-<section id="report" class="band two" style="padding-top:0">
-  <div><h2>Finally, work they can see.</h2>
-    <p class="lead">Good patching is invisible, until somebody asks for proof. The report shows how many machines are up to date, how fast leaks were closed and what you ask of them. One page for the board, the details for the auditor. With your logo.</p></div>
-  <div class="pages"><img loading="lazy" src="business-cover.jpg" width="876" height="1240" alt="Cover of a monthly report"><img loading="lazy" src="business-summary.jpg" width="876" height="1240" alt="Management summary: 55 of 59 machines up to date, 97% of the security updates within 7 days"></div>
-</section>
-
 <section id="rehearsal" class="band pair" style="padding-top:0">
   <div><h2>Let it go wrong on a copy.</h2>
-    <p class="lead">Nightshift puts back your own backup next to the real machine, updates it, restarts it, and checks whether everything still works.</p>
+    <p class="lead">Test updates on a copy of your servers before they reach production. Nightshift puts back your own backup next to the real machine, updates it, restarts it, and checks whether what worked before still works.</p>
     <ul class="try3">
       <li><h3>Closed off</h3><p>The copy cannot reach your network. Only the update sources are open.</p></li>
       <li><h3>Honest</h3><p>Not sure means not sure. It never says “good” about something it could not see.</p></li>
@@ -65,6 +64,13 @@
     <li><b>shop-web</b><span>Good. 38 packages and a restart, everything still works.</span></li>
     <li class="no"><b>intranet</b><span>Went wrong. nginx does not start any more. The real one waits for you.</span></li>
     <li class="q"><b>files</b><span>Cannot be judged. The last backup is nine days old.</span></li></ul><p style="padding:14px 0 0">Containers with Debian, Ubuntu, Rocky and Alpine, and VMs with Debian, Ubuntu and Rocky. More follow, each one proven first.</p></div>
+</section>
+
+<section id="report" class="band two" style="padding-top:0">
+  <div><h2>Finally, work they can see.</h2>
+    <p class="lead">Good patching is invisible, until somebody asks for proof. The report shows how many machines are up to date, how fast leaks were closed and what you ask of them. One page for the board, the details for the auditor. With your logo.</p>
+    <p class="go"><a class="btn ghost" href="business-report.pdf">Open an example (PDF)</a></p></div>
+  <div class="pages"><img loading="lazy" src="business-cover.jpg" width="876" height="1240" alt="Cover of a monthly report"><img loading="lazy" src="business-summary.jpg" width="876" height="1240" alt="Management summary: 55 of 59 machines up to date, 96% of the security updates within 7 days"></div>
 </section>
 
 <section id="approval" class="band two flip" style="padding-top:0">
@@ -108,7 +114,7 @@
 <section id="price" class="band pricing">
   <p class="for">One edition, everything in it</p>
   <h2>All your customers.<br><em>From €32.50 a month.</em></h2>
-  <p class="lead">For your first 5 hosts. That is about five minutes of your time per host.</p>
+  <p class="lead">For your first 5 hosts, billed once a year. That is about five minutes of your time per host.</p>
   <div class="cost">
     <div class="slide">
       <label for="hosts">How many Proxmox hosts do you look after?</label><output id="n" for="hosts">5</output>
@@ -116,10 +122,10 @@
       <p class="ends" aria-hidden="true"><span>1</span><span>25</span><span>50</span><span>75</span><span>100</span></p>
     </div>
     <dl aria-live="polite">
-      <div class="main"><dt>A month</dt><dd id="month-price">€32.50</dd></div>
+      <div class="main"><dt>A month, billed once a year</dt><dd id="month-price">€32.50</dd></div>
       <div><dt>Per host, a month</dt><dd id="host-price">€6.50</dd></div>
       <div><dt>Your time, per host</dt><dd id="minutes">5 minutes</dd></div>
-      <div><dt>Billed once a year</dt><dd id="year-price">€390</dd></div>
+      <div><dt>The bill, once a year</dt><dd id="year-price">€390</dd></div>
     </dl>
     <small>A subscription for a year: €390 for up to 5 hosts, every next host €69, from the 26th €49. Excluding VAT. Your time is counted at €75 an hour. A host is a server that runs Proxmox VE. More than 100? We make you an offer.</small>
   </div>
@@ -134,7 +140,7 @@
 <section id="start" class="band ask">
   <h2>From 1 February 2027.</h2>
   <p class="lead">You can buy it from that day, and try it for 30 days. Put the free Nightshift on your clusters now, and you only have to connect them.</p>
-  <p class="go"><a class="btn" href="./#install">Install Nightshift, free</a></p>
+  <p class="go"><a class="btn" href="./#install">Install Nightshift, free</a><a class="btn ghost" href="business.ics">Put the date in my calendar</a></p>
 </section>
 </main>
 <footer role="contentinfo"><a class="brand" href="./"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mark"/></svg><b>NIGHTSHIFT</b></a>

@@ -57,7 +57,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-      - run: npx --yes eslint@10.17.0 src/web/app.js
+      - run: npx --yes eslint@10.17.0 src/web/app.js site/business-demo/demo.js site/business-demo/data.js
 
   powershell:
     name: PowerShell
