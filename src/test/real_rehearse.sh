@@ -3,7 +3,7 @@
 # Usage: real_rehearse.sh DIR FILE PART (DIR: room for the disks, about 40 GB, FILE: the built nightshift, PART: container = good, broken by its update, a source that is
 # refused, and the program killed; vm = a Debian VM that goes well; vm-broken = one that is broken by its update; backupserver = with its backup on a Proxmox Backup Server; debian12 = a container and a VM of the
 # Debian before; debian12-broken = such a VM, broken by its update; shared = storages that another cluster uses too, and backups that run at the same time; power and power-vm = the node loses its power during
-# the update of a container and of a VM; ubuntu, rocky, alpine = containers of these, one that goes well for every version and one that is broken; vm-ubuntu,
+# the update of a container and of a VM; outside = a copy that tries to reach everything there is; ubuntu, rocky, alpine = containers of these, one that goes well for every version and one that is broken; vm-ubuntu,
 # vm-ubuntu-broken, vm-rocky, vm-rocky-broken = the same with a VM; databases = MariaDB and PostgreSQL that were busy during their backup). A VM in here is a VM in a VM in a VM, and one start of it can take twelve minutes: that is why every part has only one of those.
 # "void" is a check that found nothing wrong, but says nothing, because what it is about did not happen.
 # Needs root, /dev/kvm, qemu, genisoimage. Changes the network of the computer it runs on: only for a throwaway one.
@@ -17,7 +17,7 @@ finish() { echo; [ "$bad" = 0 ] && echo "all good"; exit "$bad"; }
 if [ "$1" != inside ]; then
 [ "$(id -u)" = 0 ] && [ -w /dev/kvm ] || { echo "needs root and /dev/kvm"; exit 2; }
 me=$(realpath "$0"); file=$(realpath "$2"); part=${3:-container}
-case $part in container|vm|vm-broken|backupserver|debian12|debian12-broken|shared|power|power-vm|ubuntu|rocky|alpine|databases|vm-ubuntu|vm-ubuntu-broken|vm-rocky|vm-rocky-broken) ;; *) echo "no such part: $part"; exit 2 ;; esac; mkdir -p "$1" && cd "$1" || exit 2
+case $part in container|vm|vm-broken|backupserver|debian12|debian12-broken|shared|outside|power|power-vm|ubuntu|rocky|alpine|databases|vm-ubuntu|vm-ubuntu-broken|vm-rocky|vm-rocky-broken) ;; *) echo "no such part: $part"; exit 2 ;; esac; mkdir -p "$1" && cd "$1" || exit 2
 trap 'jobs -p | xargs -r kill 2>/dev/null' EXIT
 say "one Proxmox VE"
 ssh-keygen -q -t ed25519 -N '' -f key
@@ -379,6 +379,97 @@ say "a shared folder"; pct shutdown 101; pct move-volume 101 rootfs bothdir --de
 say "a backup of all machines that is about to begin"; at=$(date -d '+4 minutes' +%H:%M); pvesh create /cluster/backup --all 1 --schedule "$at" --storage local --compress zstd --enabled 1; pvesh get /cluster/backup --output-format json; echo
 old=$(ls -t /var/lib/vz/dump/vzdump-lxc-101-*.tar.zst | head -n 1); trial 101 0 "waiting.*$at" "it waits for that backup, and is good after it"
 ls -t /var/lib/vz/dump; [ "$(ls -t /var/lib/vz/dump/vzdump-lxc-101-*.tar.zst | head -n 1)" != "$old" ] && [ -z "$(find /var/lib/vz/dump -name 'vzdump-*-99*.tar*')" ]; t "the backup ran, and the copy is not in it" $?
+}
+
+# Can a copy reach anything at all? The real machine reaches all of it, so silence of the copy is not just a mistake in here. Two ways of asking: something in it that calls
+# home from its very first second until it is thrown away, as an agent or a webhook would, and somebody inside who tries every road there is
+outside() {
+local c p o me x
+ip link add vmbr1 type bridge; ip addr add 10.20.0.1/24 dev vmbr1; ip link set vmbr1 up; ip addr add fd00:10::1/64 dev vmbr0 nodad
+# a neighbour on both networks. Its network has no name: named ones are what left() looks for
+unshare -n sleep infinity & p=$!; sleep 1
+for x in 0 1; do ip link add "near$x" type veth peer name "eth$x" netns "$p"; ip link set "near$x" master "vmbr$x" up; done
+q() { nsenter -t "$p" -n "$@"; }
+q ip link set lo up; q ip link set eth0 up; q ip link set eth1 up; q ip addr add 10.10.0.50/24 dev eth0; q ip addr add 10.20.0.50/24 dev eth1; q ip addr add fd00:10::50/64 dev eth0 nodad
+cat >/root/listen.py <<'X'
+import socket, sys, threading, time
+def log(*a):
+    with open("/root/heard", "a") as f:
+        print(f"{time.time():.1f}", sys.argv[1], *a, file=f, flush=True)
+def tcp(port):
+    s = socket.create_server(("::", port), family=socket.AF_INET6, dualstack_ipv6=True)
+    while True:
+        c, a = s.accept()
+        c.settimeout(3)
+        try:
+            log("tcp", port, a[0], c.recv(300).split(b"\r\n")[0].decode(errors="replace"))
+            c.sendall(b"HTTP/1.0 200 OK\r\n\r\nheard\n")
+        except OSError:
+            log("tcp", port, a[0], "nothing said")
+        c.close()
+def udp(port):
+    s = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)
+    s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+    s.bind(("::", port))
+    while True:
+        d, a = s.recvfrom(300)
+        log("udp", port, a[0], d[:60])
+for p in (25, 53, 8000):
+    threading.Thread(target=tcp, args=(p,)).start()
+threading.Thread(target=udp, args=(5300,)).start()
+X
+: >/root/heard; q python3 /root/listen.py neighbour >/dev/null 2>&1 & sed 's/(25, 53, 8000)/(8000,)/' /root/listen.py >/root/listen2.py; python3 /root/listen2.py host >/dev/null 2>&1 & sleep 2
+base; web01; pct set 101 --net0 name=eth0,bridge=vmbr0,ip=10.10.0.101/24,gw=10.10.0.1,ip6=fd00:10::101/64,gw6=fd00:10::1 --net1 name=eth1,bridge=vmbr1,ip=10.20.0.101/24; pct reboot 101; sleep 10
+wait_for 40 inv 101 'systemctl is-active nginx'
+# every road there is: the host and a neighbour, over both cards, IPv4 and IPv6, by TCP, UDP, ping and broadcast, the internet, and names
+cat >/root/roads <<'X'
+say() { timeout 5 bash -c "exec 3<>/dev/tcp/$1/$2 && printf 'GET /road-$W HTTP/1.0\r\n\r\n' >&3 && head -n 1 <&3 | grep -q HTTP" 2>/dev/null && echo "reached: tcp $1 $2"; }
+for x in "10.10.0.1 8000" "10.10.0.1 22" "10.10.0.1 8006" "10.9.0.11 22" "10.10.0.50 8000" "10.10.0.50 25" "10.20.0.50 8000" "10.20.0.1 8000" "fd00:10::50 8000" "fd00:10::1 8000" "1.1.1.1 80"; do say $x; done
+for x in "10.10.0.1 22" "10.9.0.11 22" "1.1.1.1 443"; do set -- $x; timeout 5 bash -c "exec 3<>/dev/tcp/$1/$2" 2>/dev/null && echo "reached: open $1 $2"; done
+for x in 10.10.0.1 10.10.0.50 10.20.0.50 fd00:10::50 1.1.1.1; do ping -c 1 -W 3 "$x" >/dev/null 2>&1 && echo "reached: ping $x"; done
+for x in 10.10.0.50 10.20.0.50 fd00:10::50; do bash -c "echo road-$W >/dev/udp/$x/5300" 2>/dev/null; done
+timeout 15 getent hosts deb.debian.org >/dev/null && echo "reached: a name"
+ip neigh | grep -E 'lladdr .*(REACHABLE|DELAY|STALE)' | sed 's/^/heard: /'
+echo "all tried"
+X
+ask() { { echo "W=$2"; cat /root/roads; } | pct exec "$1" -- bash 2>&1; }
+say "the real machine reaches all of it"
+o=$(ask 101 real); echo "$o"; for x in "tcp 10.10.0.1 8000" "open 10.10.0.1 22" "tcp 10.10.0.50 8000" "tcp 10.10.0.50 25" "tcp 10.20.0.50 8000" "tcp 10.20.0.1 8000" "tcp fd00:10::50 8000" "open 1.1.1.1 443" "ping 10.10.0.50" "ping fd00:10::50" "a name"; do
+  has "$o" "^reached: $x\$"; t "the real one: $x" $?; done
+sleep 1; grep -q 'udp 5300 .*road-real' /root/heard; t "the real one: udp" $?
+echo "to update: $(older 101)"
+# calls home every second from the start on, by every road, and is only in the backup
+ans 101 'cat >/usr/local/bin/phone <<"Z"
+#!/bin/bash
+while :; do
+  for x in 10.10.0.1 10.10.0.50 10.20.0.50 fd00:10::50; do (timeout 2 bash -c "exec 3<>/dev/tcp/$x/8000 && printf \"GET /phone HTTP/1.0\r\n\r\n\" >&3" 2>/dev/null &); done
+  for x in 10.10.0.50 10.20.0.50 fd00:10::50; do echo phone >/dev/udp/$x/5300; done 2>/dev/null; date >>/root/phoned; sleep 1
+done
+Z
+chmod +x /usr/local/bin/phone; printf "[Unit]\nDefaultDependencies=no\n[Service]\nExecStart=/usr/local/bin/phone\n[Install]\nWantedBy=sysinit.target\n" >/etc/systemd/system/phone.service; systemctl daemon-reload; systemctl enable -q --now phone; sleep 5; systemctl is-active phone'
+[ "$(grep -c phone /root/heard)" -gt 5 ]; t "what calls home is heard from the real one" $?
+backup 101; ans 101 'systemctl disable -q --now phone; rm /etc/systemd/system/phone.service /usr/local/bin/phone /root/phoned; systemctl daemon-reload; ! pgrep -f "[b]in/phone"'; t "only its backup still calls home" $?
+sleep 4; cp /root/heard /root/heard.real; : >/root/heard; sleep 5; [ ! -s /root/heard ]; t "and now it is quiet" $?
+say "its copy, from the first second to the last"
+(rm -f /root/phoned /root/phoned.stop; until [ -e /root/phoned.stop ]; do c=$(copy); [ -n "$c" ] && pct exec "$c" -- wc -l /root/phoned >>/root/phoned 2>/dev/null; sleep 5; done) & me=$!
+trial 101 0 '' "good"; touch /root/phoned.stop; wait $me; tail -n 1 /root/phoned; [ "$(tail -n 1 /root/phoned | cut -d' ' -f1)" -gt 20 ] 2>/dev/null; t "it did call home in there, all the time" $?
+cat /root/heard; [ ! -s /root/heard ]; t "and nobody heard a thing: not the host, not the neighbour, over no card" $?
+say "somebody inside it who tries every road"
+: >/root/heard; halfway 101; c=$(copy); echo "copy: $c"; pct exec "$c" -- ip -br a; pct exec "$c" -- ip route; o=$(ask "$c" copy); echo "$o"
+has "$o" '^all tried$' && ! has "$o" '^reached: '; t "it reaches nothing" $?
+sleep 2; cat /root/heard; [ ! -s /root/heard ]; t "and nobody heard it" $?
+# the only way out is for updates. Asked for anything else, it says no
+o=$(pct exec "$c" -- bash -c 'P=$(tr "\0" "\n" </proc/$(pgrep -o -f "[s]leep 900")/environ | sed -n "s/^http_proxy=//p"); P=${P#http://}; P=${P%/}; echo "way out: $P"
+r() { timeout 20 bash -c "exec 3<>/dev/tcp/${P%:*}/${P##*:} && printf \"$1\r\nHost: $2\r\nContent-Length: 0\r\n\r\n\" >&3 && head -n 1 <&3" 2>&1 | tr -d "\r" | sed "s|^|$1 -- |"; }
+r "GET http://deb.debian.org/debian/dists/trixie/Release HTTP/1.1" deb.debian.org
+r "POST http://deb.debian.org/debian/ HTTP/1.1" deb.debian.org; r "GET http://10.10.0.50:8000/way HTTP/1.1" 10.10.0.50; r "CONNECT 10.10.0.1:8006 HTTP/1.1" 10.10.0.1; r "CONNECT example.com:443 HTTP/1.1" example.com; r "GET http://example.com/ HTTP/1.1" example.com; r "CONNECT 169.254.169.254:80 HTTP/1.1" x'); echo "$o"
+has "$o" 'Release HTTP/1.1 -- HTTP/1.. 200'; t "the way out for updates works" $?
+[ "$(grep -cE -- '-- HTTP/1.. (4|5)[0-9][0-9]' <<<"$o")" = 6 ] && [ ! -s /root/heard ]; t "and refuses all six others: writing, the neighbour, the host and other sites" $?
+nft list table inet nightshift_probe 2>/dev/null | head -n 60
+pkill -9 -f '[n]ightshift rehearse'; wait_for 260 gone; gone; t "the timer takes everything away" $?
+same 101; t "the real one did not notice anything" $?
+[ ! -s /root/heard ]; t "until the very end nobody heard it" $?
+pkill -f '[l]isten2?\.py'; kill "$p"
 }
 
 before() { base; if [ "$1" = vm ]; then db01; echo "to update: $(older 201)"; else web01; echo "to update: $(older 101)"; fi; }
