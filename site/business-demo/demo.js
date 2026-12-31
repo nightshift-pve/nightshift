@@ -116,7 +116,7 @@ function report(id) {
 
 function past(id) {
   const mine = state.history.filter(h => cluster(h[0]) && (!id || h[0] === id))
-  return `<div class="title"><div><h1>History</h1>${id ? `<p>${id} · <a href="#/history">Everything</a></p>` : ''}</div></div><div class="box scroll" tabindex="0" role="region" aria-label="Runs"><table><thead><tr><th>Cluster</th><th>Run</th><th>Result</th><th>Started</th></tr></thead><tbody>${mine.map(h => `<tr><td><a href="#/cluster/${h[0]}">${h[0]}</a><small>${customers[cluster(h[0]).of]}</small></td><td>${h[1]}</td><td><span class="${h[2] === 'Went well' ? 'up' : 'bad'}">${h[2]}</span><small>${h[3]}</small></td><td>${h[4]}<small>${h[5]}</small></td></tr>`).join('')}</tbody></table></div>
+  return `<div class="title"><div><h1>History</h1>${id ? `<p>${safe(id)} · <a href="#/history">Everything</a></p>` : ''}</div></div><div class="box scroll" tabindex="0" role="region" aria-label="Runs"><table><thead><tr><th>Cluster</th><th>Run</th><th>Result</th><th>Started</th></tr></thead><tbody>${mine.map(h => `<tr><td><a href="#/cluster/${h[0]}">${h[0]}</a><small>${customers[cluster(h[0]).of]}</small></td><td>${h[1]}</td><td><span class="${h[2] === 'Went well' ? 'up' : 'bad'}">${h[2]}</span><small>${h[3]}</small></td><td>${h[4]}<small>${h[5]}</small></td></tr>`).join('')}</tbody></table></div>
   ${user().role === 'admin' && !id ? `<h2>Who did what</h2><div class="box scroll" tabindex="0" role="region" aria-label="Who did what"><table><tbody>${state.deeds.map(d => `<tr><td>${d[0]}</td><td>${safe(d[1])}</td><td>${safe(d[2])}</td><td>${d[3]}</td></tr>`).join('')}</tbody></table></div>` : ''}`
 }
 
@@ -169,7 +169,7 @@ function draw() {
   put($('tabs'), pages().map(([k, name]) => `<a href="#/${k}"${k === tab ? ' aria-current="page"' : ''}>${name}</a>`).join(''))
   put($('who'), `<b aria-hidden="true">${me[0]}</b><span>${me}<small>${jobs[user().role]}</small></span>`)
   const open = pages().some(p => p[0] === tab), one = page === 'cluster' && open ? cluster(id) : null
-  put($('content'), !open || page === 'cluster' && !one ? nothing() : { '': overview, customers: () => !id ? customerList() : clusters().some(c => c.of === id) ? customer(id) : nothing(), approval: () => id ? round(id) : approvals(), reports: () => id ? report(id) : reportList(), history: () => id && !cluster(id) ? nothing() : past(id), settings }[tab]())
+  put($('content'), !open || page === 'cluster' && !one ? nothing() : new Map(Object.entries({ '': overview, customers: () => !id ? customerList() : clusters().some(c => c.of === id) ? customer(id) : nothing(), approval: () => id ? round(id) : approvals(), reports: () => id ? report(id) : reportList(), history: () => id && !cluster(id) ? nothing() : past(id), settings })).get(tab)())
   if (one) { put($('inside'), panel(one)); if (!$('panel').open) $('panel').showModal() } else if ($('panel').open) { $('panel').close(); $('panel').scrollTop = 0; drawn.delete($('inside')) }
   // the bar stands in the panel while that is open: everything outside it is out of reach then
   const home = one ? $('panel') : document.body
@@ -249,7 +249,7 @@ document.addEventListener('click', e => {
   else return
   draw()
 })
-function become(name) { me = name; if (step >= 0) { step = -1; tour() } only = find = asking = findMachine = ''; location.hash = `#/${pages()[0][0]}` }
+function become(name) { me = (state.people.find(p => p.name === name) || state.people[0]).name; if (step >= 0) { step = -1; tour() } only = find = asking = findMachine = ''; location.hash = `#/${pages()[0][0]}` }
 document.addEventListener('input', e => {
   if (e.target.id === 'find') find = e.target.value
   else if (e.target.id === 'find-machine') findMachine = e.target.value
@@ -258,7 +258,7 @@ document.addEventListener('input', e => {
 })
 document.addEventListener('change', e => {
   if (e.target.id === 'as') become(e.target.value)
-  else if (e.target.dataset.job) { const p = state.people.find(x => x.name === e.target.dataset.job); p.role = e.target.value; note(`Role changed: ${p.name}, ${jobs[p.role].toLowerCase()}`, '') } else return
+  else if (e.target.dataset.job) { const p = state.people.find(x => x.name === e.target.dataset.job); p.role = Object.keys(jobs).find(j => j === e.target.value) || p.role; note(`Role changed: ${p.name}, ${jobs[p.role].toLowerCase()}`, '') } else return
   draw()
 })
 $('panel').addEventListener('cancel', e => { e.preventDefault(); acts.close() })
