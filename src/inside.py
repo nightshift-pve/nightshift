@@ -155,7 +155,7 @@ class Inside:
         f = self.packs_file(job)
         try:        # after a restart updating sometimes continues: then the oldest old version counts
             old = json.loads(f.read_text())
-            was = {x[0]: x for x in old["done"] or []}
+            was = {} if t.win else {x[0]: x for x in old["done"] or []}         # the log of Windows always tells the whole run
         except (OSError, ValueError, KeyError, TypeError):
             old, was = {}, {}
         if ready is None and done:      # the apps, after the packages: what was ready stays, without what has been done now
@@ -175,8 +175,11 @@ class Inside:
 
     def win_packs(self, job):
         """Windows lists every update in the log, with the KB number in the title."""
-        found, done = {}, {}
+        found, done, past = {}, {}, set()
         for line in (self.dir / f"{job.d['key']}.log").read_text(errors="replace").splitlines():
+            if re.match(r"\S+ \S+ (--- herstarten|Windows is uit zichzelf nog een keer herstart)$", line):
+                past = set(done)
+                continue
             m = re.match(r"\S+ \S+ (?:\[[\d:]+\] )?(beschikbaar(?:, beveiliging)?|installeren|mislukt \([^)]*\)|niet meer nodig): (.+)", line)
             if not m:
                 continue
@@ -186,6 +189,8 @@ class Inside:
             row = [printable(name)[:160], "", ver[1] if ver else kb[0] if kb else "", m[1].endswith("beveiliging") or found.get(title, [False])[-1] or bool(re.search(r"(?i)security update|beveiligings", name))]
             if m[1].startswith("beschikbaar"):
                 found[title] = row
+                if title in past:       # ready again after a restart: Windows undid it
+                    done.pop(title, None)
             elif m[1] == "installeren":
                 done[title] = row
             else:

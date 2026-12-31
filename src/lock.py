@@ -154,6 +154,7 @@ def do_rollback(g, snap, on=False):
 
 
 def roll_back(g, snap, on, was):
+    had = g.conf.get("vmgenid", "")
     r = g.node.run([g.tool, "rollback", g.key, snap], timeout=1800)
     if r.rc != 0:
         if r.rc not in (124, 255) or not went_back(g):
@@ -163,6 +164,7 @@ def roll_back(g, snap, on, was):
             if on and now != "running":
                 g.node.run([g.tool, "start", g.key], timeout=300)
             raise Fail(f"rollback mislukt: {r.error}")
+    keep_gen(g, had)
     if (on or was == "running") and g.refresh_status() != "running":
         r = g.node.run([g.tool, "start", g.key], timeout=300)
         if r.rc != 0:

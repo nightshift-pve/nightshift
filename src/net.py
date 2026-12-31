@@ -193,7 +193,7 @@ class SafetyNet:
     def undo_if_bad(self, job, snap, res):
         g = job.t
         if res in ("failed", "unhealthy") and snap and self.cfg["auto_rollback"] and job.d.get("changed") and not job.gone:
-            if (why := going_back(g.key, g.conf.get("ostype", ""), g.conf.get("vmgenid", ""))) and g.conf.get("vmgenid", "0") == "0":
+            if why := going_back(g.key, g.conf.get("ostype", ""), g.conf.get("vmgenid", "")):       # whether another one is there and well cannot be seen from here
                 self.warn(job, f"niet vanzelf teruggedraaid. {why}")
                 return
             self.set(job, phase="terugdraaien")

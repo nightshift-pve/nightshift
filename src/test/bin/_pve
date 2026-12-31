@@ -191,6 +191,9 @@ elif me in("pct","qm"):
         if int(id) in C.get("doof",[]): die("VM quit/powerdown failed - got timeout")
         p=root+"/pending"
         if os.path.exists(p): t=re.sub(r"(?m)^agent: .*\n","",open(c).read()); open(c,"w").write(f"agent: {open(p).read()}\n"+t); os.remove(p)
+    elif a[0]=="set" and a[2]=="--vmgenid":
+        if int(id) in C.get("genvast",[]): die("400 Parameter verification failed.")
+        t=re.sub(r"(?m)^vmgenid: .*\n","",open(c).read()); open(c,"w").write("vmgenid: 99999999-2222-3333-4444-555555555555\n"+t)
     elif a[0]=="set" and me=="pct":
         t=open(c).read(); w=a[2:]; h,sep,rest=t.partition("\n["); h=h.rstrip("\n")+"\n"
         for k,v in zip(w[::2],w[1::2]):
@@ -206,7 +209,8 @@ elif me in("pct","qm"):
     elif a[0]=="shutdown": open(st(id),"w").write("stopped")
     elif a[0]=="snapshot":
         shutil.copy(root+"/state.json",f"{root}/snap-{a[2]}"); os.path.isdir(root+"/root") and shutil.copytree(root+"/root",f"{root}/snaproot-{a[2]}"); open(c,"a").write(f"\n[{a[2]}]\nostype: debian\n")
-    elif a[0]=="rollback": os.path.isdir(f"{root}/snaproot-{a[2]}") and (shutil.rmtree(root+"/root"),shutil.copytree(f"{root}/snaproot-{a[2]}",root+"/root")); shutil.copy(f"{root}/snap-{a[2]}",root+"/state.json"); open(st(id),"w").write("stopped")
+    elif a[0]=="rollback": os.path.isdir(f"{root}/snaproot-{a[2]}") and (shutil.rmtree(root+"/root"),shutil.copytree(f"{root}/snaproot-{a[2]}",root+"/root")); shutil.copy(f"{root}/snap-{a[2]}",root+"/state.json"); open(st(id),"w").write("stopped"); t=open(c).read(); int(id) in C.get("zondergen",[]) and open(c,"w").write(re.sub(r"(?m)^vmgenid: .*\n","",t))      # the configuration of then comes back: vmgenid was still off
     elif a[0]=="delsnapshot": t=open(c).read(); open(c,"w").write(t.replace(f"\n[{a[2]}]\nostype: debian\n",""))
     elif a[0]=="restore": pass
-elif me=="qmrestore": pass
+elif me=="qmrestore":
+    c=glob.glob(f"{F}/pve/nodes/*/qemu-server/{a[1]}.conf")[0]; t=open(c).read(); int(a[1]) in C.get("zondergen",[]) and open(c,"w").write(re.sub(r"(?m)^vmgenid: .*\n","",t))

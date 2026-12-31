@@ -273,17 +273,31 @@ def noted(name):
         return {}
 
 
-DOMAIN = "domein.json"         # {number: {"ost": type in Proxmox}}: domain controllers, as a check saw
+DOMAIN = "domein.json"         # {number: {"ost": type in Proxmox, "dc": 0 when it is none}}: domain controllers, as a check saw
 
 
 def going_back(key, ost, gen):
     """What to know before a domain controller goes back to a snapshot or a backup, or "". Windows sees by the vmgenid that this happened, and then asks the
-    other domain controllers for what it missed. Without it they no longer agree with each other, and nobody is told."""
-    if noted(DOMAIN).get(key, {}).get("ost") != ost:        # another type now: it may be another machine
+    other domain controllers for what it missed. Without it they no longer agree with each other, and nobody is told. Samba never sees it."""
+    seen, off, windows = noted(DOMAIN).get(key, {}), gen in ("", "0"), ost.startswith("w")
+    if seen.get("ost") != ost:        # not looked at from this host, or another type now: it may be another machine
+        return "Op deze host is nog niet gezien of dit een domeinserver is, en vmgenid staat uit in Proxmox. Is hij dat, en is er nog een, zet deze dan niet terug, want ze raken ongemerkt uit elkaar." if windows and off else ""
+    if seen.get("dc") == 0:
         return ""
-    if gen in ("", "0"):
+    if not windows:
+        return "Dit is een domeinserver met Samba, en die merkt niet dat hij is teruggezet. Is er nog een domeinserver, zet deze dan niet terug, want ze raken ongemerkt uit elkaar."
+    if off:
         return "Dit is een domeinserver, en vmgenid staat uit in Proxmox: Windows merkt dan niet dat hij is teruggezet. Is er nog een domeinserver, zet deze dan niet terug, want ze raken ongemerkt uit elkaar."
-    return "Dit is een domeinserver. Is het de enige, dan zijn nieuwe accounts en wachtwoorden van daarna weg, en kunnen computers hun band met het domein verliezen. Is er nog een, dan haalt hij die daar weer op."
+    return "Dit is een domeinserver. Is het de enige, dan zijn nieuwe accounts en wachtwoorden van daarna weg, kunnen computers hun band met het domein verliezen en moet je SYSVOL misschien zelf weer op gang brengen. Is er nog een, dan haalt hij alles daar weer op: zet ze daarom nooit tegelijk terug."
+
+
+def keep_gen(g, had):
+    """The configuration goes back too. If vmgenid was only switched on later, it is off again now, and then a domain controller would not notice a thing."""
+    if had in ("", "0") or not g.reload() or g.conf.get("vmgenid", "0") != "0" or not going_back(g.key, g.conf.get("ostype", ""), ""):
+        return
+    r = g.node.run(["qm", "set", g.key, "--vmgenid", "1"], timeout=120)        # 1: Proxmox makes a new one
+    if r.rc:
+        raise Fail(f"teruggezet, maar nog niet gestart: vmgenid is weer uit en niet aan te zetten, en zonder merkt een domeinserver niet dat hij is teruggezet: {r.error}")
 
 
 ORIGIN = "backup-van.json"      # {backup: the lines of its configuration that tell whose it is}
