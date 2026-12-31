@@ -131,12 +131,11 @@ NOTED = r"""Get-WinEvent -FilterHashtable @{LogName='Directory Service'; Id=1109
 
 
 def cumulative(log, word):
-    """(KB number, build) of the last cumulative update of Windows itself that the log names after this word. The build is in its title: (KB5143580) (26100.34034)."""
-    found = [m for m in re.finditer(rf"{word}[^:\n]*: (.*Cumulative Update.*?\((KB\d+)\).*)", log) if ".NET" not in m[1] and "Preview" not in m[1]]
-    if not found:
-        return "", ""
-    build = re.search(r"\((\d{5}\.\d+)\)", found[-1][1])
-    return found[-1][2], build[1] if build else ""
+    """(KB number, build) of the last cumulative update of Windows itself that the log names after this word. Its name says so by the build at the end, as in
+    2026-12 Security Update (KB5143580) (26100.34034). Until 2025 it was called Cumulative Update."""
+    found = [m for m in re.finditer(rf"{word}[^:\n]*: (.*\((KB\d+)\).*)", log) if ".NET" not in m[1] and "Preview" not in m[1]]
+    found = [(m[2], b[1]) for m in found if (b := re.search(r"\((\d{5}\.\d+)\)", m[1]))]
+    return found[-1] if found else ("", "")
 
 
 def sh(*a, **k):
