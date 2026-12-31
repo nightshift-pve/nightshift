@@ -1,5 +1,9 @@
 # Changes
 
+## 5.46.1
+
+- Windows stops some of its own services until the restart that finishes an update. Nightshift called that a problem and did not restart, so the update stayed half done until the next run. Now it restarts first, and then looks whether everything runs. A service that is still gone after that is reported as before
+
 ## 5.46.0
 
 Everything was looked at again, by reviewers who had not made it. Update every node.

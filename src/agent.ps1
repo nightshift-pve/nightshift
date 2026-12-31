@@ -1258,6 +1258,8 @@ function Invoke-Main([string]$Mode) {
     }
     foreach ($problem in $problems) { Add-Warning $problem }
     if ($problems.Count -or $real.Count) { Set-State 'health' 'bad' }
+    # Windows stops services of its own until the restart that finishes an update: only after that it shows whether they are really gone
+    if ($problems.Count -and -not $real.Count -and $script:Installed -and $script:ImageOk -and -not $script:SfcParts.Count -and (Test-RebootPending)) { Set-State 'afterboot' 1 }
     if ($real.Count -and -not $problems.Count -and $script:ImageOk -and -not $script:SfcParts.Count) { Set-State 'only' 1 }     # Windows itself runs fine
     if ($real.Count) { Write-Advice $real[0].Code }
     else {

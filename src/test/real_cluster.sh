@@ -100,7 +100,7 @@ n 1 'pvecm nodes; pvesm add nfs shared --server 10.9.0.1 --export '"$dir"'/share
 
 say "machines"
 up 1 'pvesm status | grep -q "shared.*active"'
-n 1 'pveam update >/dev/null; for x in debian-13-standard alpine; do pveam download shared "$(pveam available --section system | awk "/$x.*amd64/{print \$2}" | tail -n 1)" | tail -n 1; done; pveam list shared'
+n 1 'for _ in 1 2 3; do pveam update >/dev/null && break; sleep 20; done; for x in debian-13-standard alpine; do pveam download shared "$(pveam available --section system | awk "/$x.*amd64/{print \$2}" | tail -n 1)" | tail -n 1; done; pveam list shared'
 n 1 'D=$(pveam list shared | awk "/debian/{print \$1}"); A=$(pveam list shared | awk "/alpine/{print \$1}")
 ct() { pct create "$1" "$3" --hostname "$2" --memory 384 --cores 1 --rootfs shared:2 --unprivileged 1 --features nesting=1 --onboot 1 --net0 "name=eth0,bridge=vmbr0,ip=10.9.0.$1/24,gw=10.9.0.1" --nameserver 1.1.1.1 >/dev/null && echo "made $2"; }
 ct 101 web01 "$D"; ct 102 dns01 "$D"; ct 103 dns02 "$D"; ct 104 files "$A"

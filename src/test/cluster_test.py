@@ -118,6 +118,12 @@ def s_win():
     s.t("a VM that was off: on, updated and quietly off again",s.r(312)=="ok" and s.calls("qm shutdown 312 --timeout 3600")); time.sleep(1)
     s.pu("repair","301"); s.t("repair",s.r(301)=="ok" and W(301)["modes"][-1]=="repair")
     c=s.d+"/pve/nodes/pve2/qemu-server/303.conf"; x=open(c).read().replace("agent: 1\n",""); open(c,"w").write(x); time.sleep(1); s.pu("run","303"); s.t("agent off: explanation for Windows",s.r(303)=="skipped" and "virtio-win" in s.out)
+def s_afterboot():
+    w=lambda i,n,**k: s.g(i,n,"pve2","vm",ostype="win11",state={"win":dict(rounds=[["KB1"]],stil=1,**k)}); M={str(i):"mswindows" for i in(301,302,303)}; boots=lambda i: os.path.exists(f"{s.d}/guests/{i}/bootid")
+    s=Cl("nadeboot",osid=M); w(301,"stil"); w(302,"weg",badboot=1); s.pu("run","vm","--reboot","--auto-rollback","--max-failures","9")
+    s.t("a service that Windows stops until the restart: restarted, and then it is fine",s.r(301)=="ok" and boots(301) and s.j["301"]["updated"]==1 and not s.j["301"]["warnings"] and not s.j["301"]["reboot"])
+    s.t("still gone after the restart: back to the snapshot",s.r(302)=="rolledback" and boots(302))
+    s=Cl("nietboot",osid=M); w(303,"wacht"); s.pu("run","vm","--max-failures","9"); s.t("no restart allowed: it says so, and that a restart is needed",s.r(303)=="unhealthy" and not boots(303) and s.j["303"]["reboot"] and "camsvc" in str(s.j["303"]["warnings"]))
 def s_domain():
     s=Cl("domein",osid={"301":"mswindows","302":"mswindows","303":"mswindows"}); W=dict(rounds=[["KB1"]],bad=1); GEN="vmgenid: 11111111-2222-3333-4444-555555555555\n"
     s.g(301,"aad","pve1","vm",ostype="win11",extra=GEN,state={"win":dict(W,dc=1)}); s.g(302,"ben","pve2","vm",ostype="win11",state={"win":dict(W,dc=1)}); s.g(303,"file","pve2","vm",ostype="win11",state={"win":W})
@@ -689,5 +695,5 @@ def wrap(f):
     try: f()
     except Exception as e:
         import traceback; traceback.print_exc(); res.append(False)
-with ThreadPoolExecutor(10) as ex: list(ex.map(wrap,[f for f in [s_all,s_select,s_host,s_fail,s_net,s_parallel,s_extra,s_win,s_chain,s_scroll,s_layout,s_reboot,s_hang,s_pair,s_pairfirst,s_pairtell,s_options,s_command,s_quick,s_new,s_software,s_group,s_settings,s_retry,s_iso,s_domain,s_haos,s_value] if not sys.argv[1:] or f.__name__ in sys.argv[1:]]))
+with ThreadPoolExecutor(10) as ex: list(ex.map(wrap,[f for f in [s_all,s_select,s_host,s_fail,s_net,s_parallel,s_extra,s_win,s_afterboot,s_chain,s_scroll,s_layout,s_reboot,s_hang,s_pair,s_pairfirst,s_pairtell,s_options,s_command,s_quick,s_new,s_software,s_group,s_settings,s_retry,s_iso,s_domain,s_haos,s_value] if not sys.argv[1:] or f.__name__ in sys.argv[1:]]))
 print(sum(res),"passed",len(res)-sum(res),"failed"); shutil.rmtree(T,ignore_errors=True) if all(res) else print("kept:",T); sys.exit(not all(res))

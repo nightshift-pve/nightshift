@@ -16,7 +16,7 @@ import zlib
 from html.parser import HTMLParser
 
 FILES = """.well-known/security.txt about.html apple-touch-icon.png business.css business.html business-approval.jpg business-cover.jpg business-report.pdf business-screen.jpg
-business-social.jpg business-summary.jpg business.ics city.js demo.html docs.html favicon.ico index.html logo.svg model.js night.jpg night-tall.jpg page.js poster.jpg release.pub show.js social.jpg
+business-social.jpg business-summary.jpg city.js demo.html docs.html favicon.ico index.html logo.svg model.js night.jpg night-tall.jpg nightshift-business.ics page.js poster.jpg release.pub show.js social.jpg
 style.css tested.html""".split()
 DEMO = "business-demo/index.html business-demo/demo.css business-demo/demo.js business-demo/data.js".split()
 KINDS = {".html", ".css", ".js", ".jpg", ".png", ".svg", ".ico", ".pdf", ".txt", ".pub", ".ics"}
