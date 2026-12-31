@@ -185,8 +185,12 @@ def round_state(change=None):
             fcntl.flock(lock, fcntl.LOCK_EX)
         try:
             st = json.loads(ROUND_FILE.read_text())
-        except (OSError, ValueError):
+            if not isinstance(st, dict):
+                raise ValueError
+        except FileNotFoundError:
             st = {}
+        except (OSError, ValueError):       # whether somebody paused it or skipped a month is lost: then nothing goes by itself
+            st = {"paused": True, "lost": True}
         st = {"month": "", "waves": {}, "held": "", "ok": False, "okay": None, "paused": False, "since": 0, "moved": {}, "skip": [], "early": 0, "copies": "",
               "finished": "", "told": "", "last": None, "ahead": [], **st}
         if st["ok"] and st["okay"] and st["okay"]["seen"] not in (None, test_facts(st)):     # the approval was about another result, so somebody has to look again
@@ -316,6 +320,13 @@ class Round:
             while True:
                 self.__init__()
                 st, now = round_state(), time.time()
+                if self.r["on"] and st.get("lost"):
+                    round_state(lambda s: s.pop("lost", None))      # written first, so it is said once
+                    try:
+                        notify(self.cfg["notify"], None, "Wat er over de patchronde was bewaard, is niet meer te lezen. Daarom staat hij op pauze. Kijk of alles klopt en ga dan verder met: nightshift round resume", "Patchronde staat op pauze")
+                    except Exception as e:
+                        print(f"melding versturen mislukt: {e}", file=sys.stderr, flush=True)
+                    return 0
                 if not self.r["on"] or st["paused"]:
                     return 0
                 if self.r["rehearse"] and not st["copies"]:       # switched on in the file itself: only the first round with all its nights before it looks at the results
@@ -414,6 +425,11 @@ class Round:
             held, state = f"in de testgroep ging{'en' if len(bad) > 1 else ''} {join_names([j['name'] for j in bad])} mis", "bad"
         elif st and st["stop"] and not st["stop"].startswith("eindtijd"):
             held, state = f"{WAVES[w]} stopte: {st['stop']}", "bad"
+        elif w == "test" and not done and not x.get("done"):        # nobody of the test group was tried, so nothing is known: never a yes for the rest
+            if left:
+                state = None                    # no time any more: it goes first in the weekend
+            elif jobs:
+                held, state = f"de testgroep deed niet mee: {jobs[0]['msg'][:200]}", "bad"
         elif left:
             state = "late" if w != "test" else "ok"
         elif jobs and not done and not bad:

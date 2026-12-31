@@ -455,7 +455,7 @@ backup 101; ans 101 'systemctl disable -q --now phone; rm /etc/systemd/system/ph
 sleep 4; cp /root/heard /root/heard.real; : >/root/heard; sleep 5; [ ! -s /root/heard ]; t "and now it is quiet" $?
 say "its copy, from the first second to the last"
 (rm -f /root/phoned /root/phoned.stop; until [ -e /root/phoned.stop ]; do c=$(copy); [ -n "$c" ] && pct exec "$c" -- wc -l /root/phoned >>/root/phoned 2>/dev/null; sleep 5; done) & me=$!
-trial 101 0 '' "good"; touch /root/phoned.stop; wait $me; tail -n 1 /root/phoned; [ "$(tail -n 1 /root/phoned | cut -d' ' -f1)" -gt 20 ] 2>/dev/null; t "it did call home in there, all the time" $?
+trial 101 0 '' "good"; touch /root/phoned.stop; wait $me; tail -n 1 /root/phoned; [ "$(tail -n 1 /root/phoned | awk '{print $1}')" -gt 20 ] 2>/dev/null; t "it did call home in there, all the time" $?
 cat /root/heard; [ ! -s /root/heard ]; t "and nobody heard a thing: not the host, not the neighbour, over no card" $?
 say "somebody inside it who tries every road"
 : >/root/heard; halfway 101; c=$(copy); echo "copy: $c"; pct exec "$c" -- ip -br a; pct exec "$c" -- ip route; o=$(ask "$c" copy); echo "$o"
@@ -476,7 +476,7 @@ pkill -f '[l]isten2?\.py'; kill "$p"
 }
 
 before() { base; if [ "$1" = vm ]; then db01; echo "to update: $(older 201)"; else web01; echo "to update: $(older 101)"; fi; }
-cut() { # container or vm
+cut() { # container or vm: the power goes. So nothing in here can use the command of that name
   local id=101; [ "$1" = vm ] && id=201
   say "the power goes during the update of a $1"; wait_for 400 inv $id true; halfway $id; echo "copy: $(copy)"; real disks >/root/real.disks; echo "$bad" >/root/cut.bad; sync; echo b >/proc/sysrq-trigger; sleep 60
 }

@@ -680,6 +680,7 @@ was er niet|was not there
 weg|removed
 Bewaard, verwijder ze zelf als je ze niet meer nodig hebt|Kept, delete them yourself if you no longer need them
 Blijft staan: kopieën van je eigen repo's en /etc, in {}|Stays: copies of your own repos and /etc, in {}
+Blijven staan: snapshots van voor een update. Haal ze zelf weg in Proxmox, want ze blijven groeien|Stays: snapshots from before an update. Remove them yourself in Proxmox, because they keep growing
 Dit vraagt aandacht|This needs attention
 Eén ding vraagt aandacht|One thing needs attention
 en nog {} andere, zie Nightshift|and {} more, see Nightshift
@@ -757,6 +758,10 @@ Testgroep|Test group
 er is geen volgende patchronde te vinden|no next patch round found
 {} kon niet beginnen: {}|{} could not start: {}
 {} werd steeds afgebroken|{} kept being interrupted
+de testgroep deed niet mee: {}|the test group did not take part: {}
+De patchronde kon niet verder|The patch round could not go on
+Patchronde staat op pauze|Patch round is paused
+Wat er over de patchronde was bewaard, is niet meer te lezen. Daarom staat hij op pauze. Kijk of alles klopt en ga dan verder met: nightshift round resume|What was saved about the patch round can no longer be read. That is why it is paused. Check that everything is right and then go on with: nightshift round resume
 {} is met de hand gestopt|{} was stopped by hand
 de patchronde staat uit, zet hem eerst aan|the patch round is off, turn it on first
 de patchronde loopt vanaf node {}, doe het daar|the patch round runs from node {}, do it there
@@ -1464,6 +1469,7 @@ deze machine is in Proxmox beveiligd (protection), er is niets teruggezet. Zet d
 , stond uit en is alleen voor deze run aangezet|, was off and was only turned on for this run
 deze run is afgebroken en loopt niet meer. Opruimen kan met: nightshift stop --force|this run was cut off and is no longer active. Clean up with: nightshift stop --force
 afgebroken bij '{}'|cut off during '{}'
+niet zeker of alles bij is|not sure if up to date
 run is afgebroken|run was cut off
 geen antwoord op de vraag om te herstarten: {}|no answer to the request to restart: {}
 Windows is uit zichzelf nog een keer herstart|Windows restarted once more by itself

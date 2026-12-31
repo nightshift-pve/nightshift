@@ -204,7 +204,8 @@ HELP_EN = {
   2  Regular               everything without a tag
   3  Important             tag important
   4  Proxmox hosts         one by one, restart with: nightshift hosts
-  - if something fails in the test group, the rest waits until you choose
+  - if something fails in the test group, or none of it takes part, the rest
+    waits until you choose
  Options for on and set
   --week N                 1 to 4, or 5 = last weekend [default: 3]
   --after N                or: the first weekend at least N days after

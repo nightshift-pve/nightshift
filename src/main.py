@@ -119,7 +119,7 @@ def stuck(j):
 
 def blind(j):
     """The warning that says updates may be missing on a machine that went well otherwise, or None."""
-    return next((w for w in j.get("warnings") or [] if BLIND.match(w)), None) if j["result"] in ("ok", "uptodate") else None
+    return next((w for w in j.get("warnings") or [] if isinstance(w, str) and BLIND.match(w)), None) if j["result"] in ("ok", "uptodate") else None
 
 
 class Skip(Exception):
@@ -258,10 +258,11 @@ def main():
 
     def missed(e):
         """A planned schedule that could not start must not go unnoticed."""
-        if cmd in ("run", "check", "repair", "reboot", "remove") and os.environ.get("INVOCATION_ID") \
+        if cmd in ("run", "check", "repair", "reboot", "remove", "_round") and os.environ.get("INVOCATION_ID") \
                 and not os.environ.get("PVU_BY") and not sys.stdin.isatty():
             try:
-                notify(load_config()["notify"], {"run": "", "jobs": []}, f"nightshift {' '.join(argv)}\n{e}", **({"head": CUT_OFF} if isinstance(e, CutOff) else {}))
+                notify(load_config()["notify"], {"run": "", "jobs": []}, str(e) if cmd == "_round" else f"nightshift {' '.join(argv)}\n{e}",
+                       **({"head": "De patchronde kon niet verder"} if cmd == "_round" else {"head": CUT_OFF} if isinstance(e, CutOff) else {}))
             except Exception as x:
                 print(f"melding versturen mislukt: {x}", file=sys.stderr)
     try:

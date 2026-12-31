@@ -204,7 +204,8 @@ HELP = {
   2  Gewoon                alles zonder tag
   3  Belangrijk            tag important
   4  Proxmox-hosts         één voor één, herstarten met: nightshift hosts
-  - gaat er in de testgroep iets mis, dan blijft de rest staan tot jij kiest
+  - gaat er in de testgroep iets mis, of doet er niemand van mee, dan blijft de
+    rest staan tot jij kiest
  Opties bij on en set
   --week N                 1 t/m 4, of 5 = laatste weekend [standaard: 3]
   --after N                of: het eerste weekend minstens N dagen na de
