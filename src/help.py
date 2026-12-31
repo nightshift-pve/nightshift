@@ -212,7 +212,7 @@ HELP = {
   --approve on|off         pas verder na jouw akkoord [standaard: off]
   --hosts  --reboot  --snapshot  --backup  --auto-rollback  --extras  --apps
                            ook on of off
-  --ahead on|off           de dag ervoor een mail met wat er in de weg staat
+  --ahead on|off           de dag ervoor een bericht: wat er in de weg staat
                            [standaard: on]
   --mail end|waves         bericht na afloop of na elke golf [standaard: end]
   --rehearse off           niet meer in de nachten ervoor eerst proberen op een
@@ -265,7 +265,9 @@ HELP = {
   geheugen. De opslag mag met de kopie erbij tot 90% vol raken
   Een bron in je eigen netwerk zet je in rehearse_sources
  Exitcode
-  0 goed   1 ging mis   3 niet te beoordelen
+  0                        goed
+  1                        ging mis
+  3                        niet te beoordelen
 """,
     "gateway": """ Updates via de host, voor een machine zonder internet
   gateway                  welke machines dit gebruiken, en hun bronnen

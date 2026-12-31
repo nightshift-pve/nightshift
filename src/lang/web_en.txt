@@ -1006,7 +1006,7 @@ als ze weer kunnen, zolang het venster van die run open is|when they are availab
 Teruggezet wacht op jou|Restored waits for you
 de planning slaat die machine over tot je hem vrijgeeft|the schedule skips that machine until you release it
 De dag ervoor nakijken|Check the day before
-je krijgt om 9 uur een mail met wat er in de weg staat|you get an email at 9:00 with what is in the way
+je krijgt om 9 uur een bericht met wat er in de weg staat|you get a message at 9:00 with what is in the way
 {} doet weer mee|{} is included again
 {} doen weer mee|{} are included again
 teruggezet op {}, wacht tot je hem vrijgeeft|restored on {}, waiting for you to release it

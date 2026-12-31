@@ -265,7 +265,9 @@ HELP_EN = {
   memory. The storage may get up to 90% full with the copy on it
   A source in your own network goes in rehearse_sources
  Exit code
-  0 good   1 went wrong   3 cannot be judged
+  0                        good
+  1                        went wrong
+  3                        cannot be judged
 """,
     "gateway": """ Updates through the host, for a machine without internet
   gateway                  which machines use this, and their sources

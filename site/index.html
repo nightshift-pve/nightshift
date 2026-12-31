@@ -15,7 +15,7 @@
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="style.css">
-<noscript><style>#stage{background-image:var(--still)}.step,.step .card{position:static;height:auto;margin-bottom:0}#show{display:none}</style></noscript>
+<noscript><style>#stage{background-image:var(--still)}.step,.step .card{position:static;height:auto;margin-bottom:0}.step.hero{margin-top:0;padding-top:110px}#stage{position:absolute;inset:0 0 auto}.step .card{padding-bottom:7vh}#show,#hud,#rail,.hint,.mail,[data-try],#copy,.pick,a[href="#show"]{display:none}</style></noscript>
 </head>
 <body>
 <a class="jump" href="#show">Skip the night</a>
@@ -102,7 +102,7 @@
     <li class="glow"><h3>Apps</h3><p>What you installed with <a href="https://github.com/community-scripts/ProxmoxVE">community-scripts</a>, plus Pi-hole, AdGuard Home, UniFi and more. Always a snapshot or backup first. With a snapshot it goes back by itself if the app doesn’t return.</p></li>
     <li class="glow"><h3>The next version</h3><p>Debian 11 and 12, and Ubuntu 22.04. Calculated first, checked afterwards, and back to the snapshot when it goes wrong.</p></li>
     <li class="glow"><h3>Beyond the cluster</h3><p>A VPS or a Raspberry Pi joins in over SSH, with an account that can only do updates. pfSense and OPNsense are watched, and updated if you allow it.</p></li>
-    <li class="glow"><h3>Proxmox hosts</h3><p>Updated, then restarted one at a time. VMs keep running on another host, containers are usually away for less than a minute while they move.</p></li>
+    <li class="glow"><h3>Proxmox hosts</h3><p>Updated, then restarted one at a time. VMs that can move keep running on another host, containers are usually away for less than a minute while they move.</p></li>
     <li class="glow"><h3>Your other tools</h3><p>Reports by mail, Teams, Slack, Discord, Mattermost, ntfy or webhook. Status in Checkmk, numbers for Prometheus and Home Assistant. An API with a key per program.</p></li>
   </ul>
 </section>
@@ -124,7 +124,7 @@
   <div class="faq">
     <details name="faq"><summary>Can it break my cluster?</summary><p>An update can always go wrong, with or without Nightshift. That is why it can make a snapshot or backup first, checks every machine afterwards, leaves the second of a pair alone when the first one goes wrong, and stops after a few failures.</p></details>
     <details name="faq"><summary>Does it work with a single host?</summary><p>Yes. Only moving machines away is not possible then, so they are down for a moment when the host itself restarts.</p></details>
-    <details name="faq"><summary>Does it work with HA and Ceph?</summary><p>Yes. Machines under HA are restarted by HA. While a host restarts, Ceph is told not to move data around, and it has to be in order before the next host goes.</p></details>
+    <details name="faq"><summary>Does it work with HA and Ceph?</summary><p>Yes. While a host restarts, HA has it in maintenance mode and Ceph is told not to move data around. Ceph has to be in order before the next host goes.</p></details>
     <details name="faq"><summary>Does it need the internet?</summary><p>Your machines need the sources they already use, and that can be a mirror or WSUS server of your own. Nightshift itself asks two things once a day: whether there is a new version, and which flaws are being attacked. You can turn both off.</p></details>
     <details name="faq"><summary>What happens when an update fails?</summary><p>It repairs what it knows how to repair and tries again. If that doesn’t help, you see on which machine it went wrong and why, with the whole log. With a snapshot it can go back by itself, with a backup it takes one command.</p></details>
     <details name="faq"><summary>What if Nightshift itself stops halfway?</summary><p>A machine that is being updated finishes that on its own. Nothing new is started, and you see that the run was broken off. Your cluster never needs Nightshift to keep running.</p></details>

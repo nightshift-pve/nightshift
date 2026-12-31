@@ -26,7 +26,8 @@ fills in the address of that proxy; from that address, and from no other, Busine
 The proxy that is set in Proxmox (Datacenter, Options) is used like Nightshift does for its other questions. No redirects are followed.
 
 Limits: a body is at most 4 MB, an answer at most 256 KB, 30 seconds for all of it. A body over 8 KB may be packed with gzip
-(`Content-Encoding: gzip`); unpacked at most 8 MB, which is room for more than 5000 machines.
+(`Content-Encoding: gzip`); unpacked at most 8 MB, which is room for more than 5000 machines. A beat and the other short questions are at
+most 64 KB, and unpacked 128 KB.
 Business takes at most 5000 machines, 100 nodes and 20 runs in a report, unpacks one large report at a time, and answers 60 questions
 a minute of a cluster. Any answer that is not described here (400, 413, 429 when it is too often, 503 when it is busy) means: no answer, wait longer.
 
@@ -167,7 +168,9 @@ of runs that this cluster put in its own report count. The cluster answers one b
     marked as a security update.
 - `found: false`, with an empty list of machines, when the run is no longer there, for instance because another node took over. Business then
   stops asking.
-- Texts are cleaned like those in the report. The limits are those of a report: 4 MB, unpacked 8 MB, 5000 machines.
+- Texts are cleaned like those in the report. The limits are those of a report: 4 MB, unpacked 8 MB, 5000 machines. Of one run Business keeps at
+  most 40 000 security updates and counts the rest in `more`; of all runs in a month at most 500 000 machines and security updates together. Of a
+  run after that it only knows the count.
 
 Business asks about updates, upgrades, repairs and restarts, the ones it asked least first and then the newest. Without an answer it asks once
 more after ten minutes, and from then on once a day. The first answer counts and is never replaced. The cluster sends one answer at a time and

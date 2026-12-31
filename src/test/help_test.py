@@ -28,4 +28,18 @@ eis(re.search(r"@media\(max-width:1020px\)\{\.menu\{display:grid\}",open(W+"styl
 # the logo of Business goes to the top of its own page; the rest of the site is one button away
 x=open(W+"business.html",encoding="utf-8").read(); eis('class="brand" href="#top"' in x and '<a class="gh" href="./">Nightshift</a>' in x,"business.html: the logo leaves the page, or there is no way back to Nightshift")
 eis('property="og:image" content="https://nightshift-pve.app/business-social.jpg"' in x and os.path.getsize(W+"business-social.jpg")<300_000,"business.html: shared in a chat it does not show its own picture")
+# the help as a page: made again it is the page of the site, with every text in its own place and every command as it has to be typed
+page=open(W+"docs.html",encoding="utf-8").read(); made=subprocess.run([sys.executable,B+"/docs.py",B+"/../nightshift",W+"tested.html"],capture_output=True,text=True).stdout
+eis(made==page,"docs.html is not what docs.py makes of the help: python3 src/docs.py nightshift site/tested.html > site/docs.html")
+eis("the sources of its updates, and nothing can reach it</dd>" in page,"docs.html: the second line of a step became a block of code")
+eis(all(f"<dt>{n}</dt>\n<dd>{t}</dd>" in page.replace("</dt><dd>","</dt>\n<dd>") for n,t in((0,"good"),(1,"went wrong"),(3,"cannot be judged"))),"docs.html: the exit codes stand in one row")
+eis(not[x for x in re.findall(r'<p class="sub">([\w-]+)',page) if x not in cmds and x.lower() in cmds],"docs.html: a command with a capital, which does not exist")
+eis("<dt class=in>skip</dt>" in page,"docs.html: a choice of an option looks like an option of its own")
+# with the keyboard: one step to the text. And without JavaScript: nothing lies on the text, and nothing leads to an empty page
+for f in("index.html","business.html","about.html","docs.html","tested.html"):
+    x=open(W+f,encoding="utf-8").read(); to=re.search(r'<a class="jump" href="#([\w-]+)"',x); eis(to and f'id="{to[1]}"' in x,f+": no way past the menu")
+eis("<noscript><p" in open(W+"demo.html",encoding="utf-8").read(),"demo.html: empty without JavaScript"); x=re.search(r"<noscript><style>(.*?)</style>",open(W+"index.html",encoding="utf-8").read())[1]
+eis(".step.hero{margin-top:0;padding-top:" in x and re.search(r'#hud,[^}]*a\[href="#show"\]\{display:none\}',x),"index.html without JavaScript: the title is under the menu, or a button leads nowhere")
+# promises that Nightshift itself does not make: a VM on a local disk is turned off, and Rehearsal only sees what worked before
+x="".join(open(p,encoding="utf-8").read() for p in(W+"index.html",W+"business.html",B+"/../README.md")); [eis(t not in x,"promises too much: "+t) for t in("VMs keep running","everything still works","does not break at your customer","Everything you installed")]
 print(f"{len(opts)+len(cmds)+len(keys)-len(bad)} passed {len(bad)} failed"); [print("  FAIL",b) for b in bad]; sys.exit(bool(bad))
