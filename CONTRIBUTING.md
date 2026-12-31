@@ -54,4 +54,13 @@ On GitHub every change also runs on real systems: `src/test/real_linux.sh` updat
 
 ## Releasing
 
-Raise `VERSION` in `src/main.py`, add the changes to `CHANGELOG.md`, bring the site along (`python3 src/demo.py` and `src/docs.py`), merge, and push the tag `v<version>`. The workflow makes a draft. `./release.sh <version>` compares it with the source, signs it and publishes it. Making your own version that updates from your own repository? Change `RELEASES` and `SIGNERS` in `src/newer.py`.
+Raise `VERSION` in `src/main.py`, add the changes to `CHANGELOG.md`, bring the site along (`python3 src/demo.py` and `src/docs.py`), merge, and push the tag `v<version>`. The workflow makes a draft. `./release.sh <version>` looks whether all tests and checks of that commit on `main` are done and good, compares the draft with the source, signs it and publishes it. Is a test still running, or was it cancelled? Then it stops: wait, or run it again, and start it once more.
+
+Making your own version that updates from your own repository? Change `RELEASES` and `SIGNERS` in `src/newer.py`.
+
+### Another key to sign with
+
+Installed versions only believe the keys in `SIGNER_KEYS` (`src/newer.py`), one per line. The first one is also in `release.pub`, `site/release.pub` and, as a fingerprint, in `SECURITY.md`.
+
+- **Have a spare one before it is needed**: its public half on the second line, its secret half kept apart from the first. The releases stay signed with the first. An installed version looks at the newest release only, so a key that was not in it already is no use to it.
+- **The key in use got out, or is lost**: sign the next release with the spare one. Put that in front and in those three places, take the old one out, and put a new spare one behind it. Every version that knew the spare one updates by itself. An older one refuses the new release: there everybody installs once by hand, with the check in `SECURITY.md`. Say so in a security advisory.
