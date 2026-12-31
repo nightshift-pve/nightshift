@@ -6,7 +6,13 @@
 
 The list below is made by hand on purpose: a file that is not in it does not go online. The demo of Nightshift Business (business-demo/) is a play that was
 written for the site. It is made from the files here only, talks to nothing, and may be read by everybody."""
-import os, re, sys, time, urllib.error, urllib.request, zlib
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+import zlib
+import os
 from html.parser import HTMLParser
 
 FILES = """.well-known/security.txt about.html apple-touch-icon.png business.css business.html business-approval.jpg business-cover.jpg business-report.pdf business-screen.jpg
