@@ -283,7 +283,8 @@ def main(work, image, iso, year="2025", role="server"):
             shutil.copy(work + "/vars.fd", work + "/vars.before")
             power_on(GEN[0])
             until(lambda: power(DOMAIN, 300), lambda x: x == "ok", 30)
-            began, first, identity = booted(), version(), power(IDENTITY)
+            began, first, identity = booted(), version(), until(lambda: power(IDENTITY), bool, 15)      # the directory answers a little later than its services
+            t(f"it has a number of its own: {identity}", bool(identity))
         say("looking for updates")
         log, j = nightshift("check", "101", "--plain")
         t(f"it finds updates: {j['msg']}", j["result"] == "ok" and j["updated"] > 0)

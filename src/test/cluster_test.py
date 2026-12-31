@@ -42,7 +42,7 @@ class Cl:
             r=sorted(x for x in os.listdir(s.d+"/log") if x[:2]=="20"); s.st=json.load(open(f"{s.d}/log/{r[-1]}/state.json")); s.j={j["key"]:j for j in s.st["jobs"]}
         except Exception: s.st=None; s.j={}
         return s
-    def calls(s,x=""): return [l for l in open(s.d+"/calls") if x in l.split(" ",1)[-1]] if os.path.exists(s.d+"/calls") else []
+    def calls(s,x=""): return [l for l in open(s.d+"/calls") if x in re.sub(r"^\d+\.\d+(?= )","",l)] if os.path.exists(s.d+"/calls") else []
     def r(s,k): return s.j.get(str(k),{}).get("result")
     def t(s,name,cond): res.append(bool(cond)); print(("  ok   " if cond else "  FAIL ")+f"{s.n}: {name}"+("" if cond else f"\n    rc={s.rc}\n{s.out[-2500:]}\n{json.dumps(s.j)[:1500]}"),flush=True)
 def wacht(s,key,fase=None):
