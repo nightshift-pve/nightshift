@@ -8,7 +8,7 @@ Everything was looked at again, by reviewers who had not made it. Update every n
 
 - When nobody of the test group could take part, for instance because it was off, the round waits and says so. Until now the rest was updated as if the test had gone well
 - When the evening was over before the test group had its turn, it goes first the next time
-- An approval ends when the round itself changes, for instance its settings or its day
+- An approval from the central overview ends when the round itself changes, for instance its settings or its day. One that was given on the cluster stays
 - A round that cannot go on, because nothing can be written, sends a message. A damaged file of the round means paused, not started again
 
 **What you see**
@@ -36,7 +36,7 @@ Everything was looked at again, by reviewers who had not made it. Update every n
 
 - Every result says what was checked, and of when the backup was. "Not carried out" is no longer the same as "cannot be judged"
 - A port or service that did not come up in the copy, or came and went, is no longer called good
-- A copy goes at once when the storage or the memory of the host runs out
+- A copy goes within a minute or two when the storage or the memory of the host runs out
 - When a newer version arrived after the trial, that is said
 - In Proxmox the copy of a VM has a name of its own
 

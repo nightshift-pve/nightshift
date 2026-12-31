@@ -12,10 +12,10 @@ OLD = "pve-update-5.17.0"      # the last release under the old name; only neede
 SPLIT = {
     "cluster_test.py": "s_all s_select s_host s_fail s_net s_parallel s_scroll s_layout s_reboot s_options s_command s_quick s_new s_software s_group s_retry "
                        "s_settings s_haos s_value s_hang s_pair s_pairfirst s_pairtell s_extra s_win s_chain s_iso s_domain",
-    "hosts_test.py": "h_good h_wrong h_gone h_service h_ceph h_ha h_care h_carestuck h_carebad h_carekept h_careover h_gap h_plug h_snaps h_again h_careown h_rules h_choice h_plan h_down h_ready h_stores",
-    "round_test.py": "r_dates r_good r_wrong r_choose r_forecast r_busy r_mail r_through r_rest r_approve r_other_work r_need",
+    "hosts_test.py": "h_good h_wrong h_gone h_service h_ceph h_ha h_care h_carestuck h_carebad h_carekept h_careagain h_careother h_careover h_gap h_plug h_snaps h_again h_careown h_rules h_choice h_plan h_down h_ready h_stores",
+    "round_test.py": "r_dates r_good r_wrong r_choose r_forecast r_busy r_mail r_through r_rest r_approve r_other_work r_name r_older r_need",
     "follow_test.py": "f_notice f_silent f_restored f_catchup f_round f_late f_ahead",
-    "appsrun_test.py": "p_good p_twice p_back p_lost p_backup p_rest p_lend p_ways",
+    "appsrun_test.py": "p_good p_twice p_back p_lost p_backup p_rest p_lend p_ways p_domain",
     "works_test.py": "k_rules k_agent k_look k_back k_wait k_win k_rest",
     "apps_test.py": "a1 a2 a3 a4 a5 a6",
     "wider_test.py": "w_ext w_ext2 w_own w_door w_wake w_fw w_sys w_off w_plan w_later w_up w_ubuntu",
@@ -25,7 +25,7 @@ SPLIT = {
     "promises_test.py": "b_report b_at_once b_round b_wave b_end b_test b_cmk b_mail b_cli b_hold b_pair b_many",
     "many_test.py": "m_nights m_size m_past",
     "doubt_test.py": "d_users d_start d_snap d_members d_lock d_backups d_pair",
-    "core_test.py": "c_pause c_settings c_alone c_backup c_lost c_refused c_killed c_lock c_damaged c_other c_older c_untested c_cut c_half c_round c_number c_remove",
+    "core_test.py": "c_pause c_settings c_alone c_backup c_lost c_refused c_killed c_lock c_damaged c_other c_older c_untested c_cut c_half c_round c_seen c_number c_remove",
 }
 
 

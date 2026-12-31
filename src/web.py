@@ -2376,6 +2376,7 @@ class Doer:
 
     def begin(self, spec, user, inv, ends=None, order=None):
         argv, label = spec_argv(spec), spec_label(spec, inv)
+        ends = ends or (clock_after(spec["until"], time.time()) if spec.get("until") else None)       # now: when the run gets there this hour may just be over, and then it would mean tomorrow's
         try:
             load_config()       # otherwise the run reports it, with the address or password that is in it
         except BadConfig:

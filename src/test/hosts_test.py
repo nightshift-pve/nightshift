@@ -89,6 +89,14 @@ def h_carekept():
     s.t("the host is not in order after its restart: HA does not get it back, and it says so",h["st"]=="bad" and "pveproxy" in h["msg"] and m.in_care(True)=={"pve2"} and "disable pve2" not in cmd(s) and plan(s)["201"]!="pve2" and not os.path.exists(s.d+"/migr-201") and any("node-maintenance disable pve2" in x for x in h["notes"]))
     s.c.pop("dienststuk"); s.save(); rol(s,["pve2"]); s.out=str((s.h["pve2"],cmd(s))); s.t("repaired and restarted: then Nightshift ends its own maintenance",s.h["pve2"]["st"]=="done" and not m.in_care() and not s.h["pve2"]["care"])
     s=pull("onderhoudhier",dienststuk={"pve2":["pveproxy"]}); g(s,203,"vast","pve2",op="local-lvm"); rol(s,["pve2"]); s.out=str((s.h["pve2"],cmd(s))); s.t("one that can only run there has to go on again: then not",s.h["pve2"]["st"]=="bad" and st(s,203)=="running" and not los(s).in_care() and not s.h["pve2"]["care"])
+def h_careagain():
+    # not in order after its restart, and what happens to it after that
+    s=pull("onderhoudweer",dienststuk={"pve2":["pveproxy"]}); rol(s,["pve2"]); m=los(s); g(s,203,"nieuw","pve2"); s.c["migfout"]=[203]; s.save(); rol(s,["pve2"]); s.out=str((s.h["pve2"],cmd(s)))
+    s.t("once more, and it already stops before the restart: HA still does not get it back",s.h["pve2"]["st"]=="bad" and m.in_care(True)=={"pve2"} and "disable pve2" not in cmd(s) and st(s,203)=="running" and any("disable pve2" in x for x in s.h["pve2"]["notes"]))
+def h_careother():
+    # it was put right, and another host goes first
+    s=pull("onderhoudander",dienststuk={"pve2":["pveproxy"]}); rol(s,["pve2"]); s.c.pop("dienststuk"); s.save(); m=los(s); rol(s,["pve1"]); x=json.load(open(s.d+"/pve/ha/manager_status")); x.setdefault("node_request",{})["pve2"]={"maintenance":1}; json.dump(x,open(s.d+"/pve/ha/manager_status","w")); rol(s,["pve2"]); s.out=str((s.h["pve2"],cmd(s)))
+    s.t("another host first, and then this one: it is still known that the maintenance is ours",s.h["pve2"]["st"]=="done" and not m.in_care() and cmd(s)[-1]=="disable pve2")
 def h_careover():
     # taking it off failed last time: it is still ours, not somebody else's
     s=cl("onderhoudover",ha=1); os.makedirs(s.d+"/pve/ha"); open(s.d+"/pve/ha/resources.cfg","w").write("vm: 201\n\tstate started\n"); g(s,201,"web","pve1"); m=los(s); json.dump({"node_status":{"pve2":"maintenance"},"node_request":{"pve2":{"maintenance":1}}},open(s.d+"/pve/ha/manager_status","w")); json.dump({"start":1,"end":2,"by":"x","hosts":[{"name":"pve2","self":False,"st":"done","n":0,"of":0,"care":True}]},open(s.d+"/log/hosts-herstart.json","w"))

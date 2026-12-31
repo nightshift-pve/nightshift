@@ -759,6 +759,7 @@ er is geen volgende patchronde te vinden|no next patch round found
 {} kon niet beginnen: {}|{} could not start: {}
 {} werd steeds afgebroken|{} kept being interrupted
 de testgroep deed niet mee: {}|the test group did not take part: {}
+er is niemand bijgewerkt|nobody was updated
 De patchronde kon niet verder|The patch round could not go on
 Patchronde staat op pauze|Patch round is paused
 Wat er over de patchronde was bewaard, is niet meer te lezen. Daarom staat hij op pauze. Kijk of alles klopt en ga dan verder met: nightshift round resume|What was saved about the patch round can no longer be read. That is why it is paused. Check that everything is right and then go on with: nightshift round resume

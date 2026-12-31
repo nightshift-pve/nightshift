@@ -1159,10 +1159,11 @@ class Rehearsal(Worker):
         """What works before the update: what is there twice in a row, once it has settled. What starts slowly and runs on the real machine gets its time."""
         self.copy.install_agent()
         want, begin, was, ill, there = set(self.own(self.real).get("must_work", [])), time.time(), None, set(), self.real_pulse["unit"]
+        ports = {f"port={x}" for x in self.real_pulse["port"]}      # a service can run for minutes before it opens its port, and never_ran() asks for that one
         while True:
             now, slow = self.look_now(), time.time() - begin > self.works_limit(self.copy) * min(1, POLL)
             self.before, ill = ill | self.odd["failed"] | self.odd["busy"], self.odd["failed"] | self.odd["busy"]
-            if now and was and (now == was and want <= now and not (self.odd["busy"] | self.odd["wait"]) & there and time.time() - begin > 30 * min(1, POLL) or slow):
+            if now and was and (now == was and want | ports <= now and not (self.odd["busy"] | self.odd["wait"]) & there and time.time() - begin > 30 * min(1, POLL) or slow):
                 base = now & was
                 break
             if slow and now is None:

@@ -600,6 +600,14 @@ for what,k,word in(("the storage",{"free":2**35},"98% vol"),("the thin pool",{"t
 a,b=during(thin=(94,5),mem=600*1024),during(thin=("?",5)); t("getting fuller is no reason to stop, nor is a node that does not say how full it is",a["s"]==b["s"]=="good",(a,b))
 # good is never said about something that was not seen
 W=World(); W.more=lambda n,b: "" if COPY(n) else "port=8080\n"; d=go(); t("a port that is open on the real machine and never in the copy: never good, by number",d["s"]=="unknown" and "tcp:8080" in d["why"] and "echte machine" in d["why"] and W.clean(),d)
+def opens(after):
+    """A service that runs at once, and opens its port only so many looks after every start of the copy."""
+    seen={}
+    def more(n,b):
+        if COPY(n): seen[b]=seen.get(b,0)+1
+        return "" if COPY(n) and seen[b]<=after else "port=8080\n"
+    return more
+W=World(); W.more=opens(8); d=go(); t("a port that opens a while after its service started is waited for: good",d["s"]=="good" and any("tcp:8080" in x for x in d["notes"]),d)
 W=World(); W.units|=Q; W.dead=lambda n,b: Q if COPY(n) else set(); W.more=lambda n,b: "" if COPY(n) else "hand=queue.service\nport=8080\n"; d=go(); t("it may be of something that was turned on by hand: told, and no more than that",d["s"]=="good" and any("queue" in x and "tcp:8080" in x for x in d["notes"]),d)
 W=World(); W.units|=Q; W.dead=looks(lambda b,i: Q if i%2 else set()); d=go(); t("a service that comes and goes in the copy, before the update as well: never good, by name",d["s"]=="unknown" and "queue" in d["why"] and W.clean(),d)
 # what was looked at is in the result, also when it went wrong

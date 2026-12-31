@@ -121,6 +121,11 @@ def c_untested():
     s=cl("proeflaat"); s.g(101,"test1",tags="canary"); s.g(102,"web"); M=mod(s); mon=nu(s,M,hosts=False); s.pu("run","101"); d=sorted(glob.glob(s.d+"/log/20*"))[-1]; z=json.load(open(d+"/state.json")); p=json.load(open(d+"/plan.json")); p["round"]=mon+":test"; json.dump(p,open(d+"/plan.json","w"))
     z["stop"]="eindtijd 06:00 bereikt"; z["jobs"][0].update(result="skipped",msg="run gestopt: eindtijd 06:00 bereikt",updated=0); json.dump(z,open(d+"/state.json","w")); json.dump({"up":["a"]},open(s.d+"/guests/101/state.json","w")); M.round_state(lambda q:q["waves"].update(test={"state":"busy","start":time.time()-60,"since":time.time()-60,"tag":mon+":test"})); tik(s)
     r=[x["round"].split(":")[1] for x in rr(s)]; s.out+=str(r); s.t("the evening was over before anybody had a turn: the test group still goes first",r==["test","test","normal"] and UP(s,101)==[] and UP(s,102)==[])
+    s=cl("proefweg"); s.g(101,"test1",tags="canary",state={"up":["a"],"upfail":9}); s.g(102,"web"); s.g(103,"nieuw"); M=mod(s); nu(s,M,hosts=False); tik(s); a=M.round_state()["held"]
+    for i,(old,new) in {101:("tags: canary\n",""),103:("hostname: nieuw\n","hostname: nieuw\ntags: canary\n")}.items():
+        c=f"{s.d}/pve/nodes/pve1/lxc/{i}.conf"; x=open(c).read(); assert old in x, x; open(c,"w").write(x.replace(old,new))
+    for d in glob.glob(s.d+"/log/20*-*"): os.utime(d,(time.time()-3600,)*2)       # that was a while ago
+    s.pu("round","again"); tik(s); st=M.round_state(); s.out+=a+str(st); s.t("the tag went to another machine and the test runs again: nobody was in it, so the rest waits",bool(a) and UP(s,102)==["a","b"] and "deed niet mee: er is niemand bijgewerkt" in st["held"])
 def c_cut():
     """The process is killed halfway an update: what was seen before that is no longer true."""
     s=op("halverwege"); s.g(101,"a",state={"up":[]}); s.g(102,"b",state={"up":[]}); s.pu("check","all"); time.sleep(1.1); M=mod(s); json.dump({"up":["x"],"slow":3},open(s.d+"/guests/101/state.json","w")); p=go(s,"run","101","--plain")
@@ -144,6 +149,10 @@ def c_round():
     json.dump(was,open(s.d+"/log/ronde.json","w")); s.pu("round","resume"); tik(s); s.t("and goes on when somebody says so",UP(s,102)==[])
     s=cl("rondevol"); s.g(102,"web"); M=mod(s); nu(s,M,hosts=False); MSG.clear(); p=subprocess.run(["bash","-c",'ulimit -f 0; exec "$0" "$@"',sys.executable,PU,"_round"],env=dict(s.env(),PATH=os.environ["PATH"],INVOCATION_ID="1"),stdin=subprocess.DEVNULL,capture_output=True,text=True,timeout=90)
     s.out=p.stdout+p.stderr+str(MSG); s.t("nothing can be written: the round does not stay away in silence",p.returncode==1 and UP(s,102)==["a","b"] and len(MSG)==1 and "De patchronde kon niet verder" in MSG[0]); tik(s); s.t("with room again it simply goes on",UP(s,102)==[])
+def c_seen():
+    """The state of the round was lost, and somebody already let it go on from the screen, before the round itself had looked."""
+    s=cl("rondegezien"); s.g(102,"web"); M=mod(s); M.round_kick=lambda: None; nu(s,M,hosts=False); was=json.load(open(s.d+"/log/ronde.json")); open(s.d+"/log/ronde.json","w").write(""); M.round_act("resume"); M.round_state(lambda z: z.update({k:was[k] for k in("month","moved")})); MSG.clear(); tik(s); s.out+=str(MSG)
+    s.t("resumed before it was told: it simply goes on, and does not say that it is paused",UP(s,102)==[] and not any("op pauze" in x for x in MSG))
 def c_number():
     """Proxmox gives the number of a removed machine to the next one: what was known is about the old one."""
     s=op("nummer"); net=lambda x: f"net0: name=eth0,bridge=vmbr0,hwaddr=BC:24:11:00:00:{x},type=veth\n"; s.g(101,"web",state={"up":[]},extra=net("01")); s.g(102,"db",state={"up":[]}); s.pu("check","all"); M,D,F=start(s); r=rij(M,101); s.t("known",r["s"]=="ok" and rij(M,102)["s"]=="ok")

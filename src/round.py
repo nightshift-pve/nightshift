@@ -322,6 +322,8 @@ class Round:
                 st, now = round_state(), time.time()
                 if self.r["on"] and st.get("lost"):
                     round_state(lambda s: s.pop("lost", None))      # written first, so it is said once
+                    if not st["paused"]:        # somebody saw it on the screen and let it go on before this
+                        continue
                     try:
                         notify(self.cfg["notify"], None, "Wat er over de patchronde was bewaard, is niet meer te lezen. Daarom staat hij op pauze. Kijk of alles klopt en ga dan verder met: nightshift round resume", "Patchronde staat op pauze")
                     except Exception as e:
@@ -345,6 +347,12 @@ class Round:
                     continue
                 if self.lapse(st, t):
                     round_state(lambda s: self.lapse(s, t))
+                    continue
+                x = st["waves"].get("test", {})
+                if len(st["waves"]) == 1 and x.get("state") in ("none", "ok") and x.get("runs") and not x.get("done") and not x.get("bad") and not st["ok"]:
+                    # Up to 5.45 this counted as a test that went well, see judge()
+                    round_state(lambda s, x=x: (s["waves"]["test"].update(state=None if x.get("left") else "bad"),
+                                                s.update(held="" if x.get("left") else f"de testgroep deed niet mee: {x.get('why') or 'er is niemand bijgewerkt'}")))
                     continue
                 who = self.members()
                 act = self.step(st, who, now)
@@ -426,10 +434,10 @@ class Round:
         elif st and st["stop"] and not st["stop"].startswith("eindtijd"):
             held, state = f"{WAVES[w]} stopte: {st['stop']}", "bad"
         elif w == "test" and not done and not x.get("done"):        # nobody of the test group was tried, so nothing is known: never a yes for the rest
-            if left:
+            if left or not jobs and st and st["stop"]:
                 state = None                    # no time any more: it goes first in the weekend
-            elif jobs:
-                held, state = f"de testgroep deed niet mee: {jobs[0]['msg'][:200]}", "bad"
+            else:                               # no machine at all: the tag of the test group went to another one before it was tried again
+                held, state = f"de testgroep deed niet mee: {jobs[0]['msg'][:200] if jobs else 'er is niemand bijgewerkt'}", "bad"
         elif left:
             state = "late" if w != "test" else "ok"
         elif jobs and not done and not bad:
@@ -672,6 +680,7 @@ def round_act(act, date=None, by="CLI"):
     elif act == "ok":
         def change(s):
             s.update({} if same else new)
+            rd.lapse(s, t)          # otherwise it stays in the name of whoever approved the round as it was
             round_okay(s, by)
         done = f"akkoord gegeven voor {said}"
     elif act == "test":
@@ -697,6 +706,7 @@ def round_act(act, date=None, by="CLI"):
                     x.update(state=None, only=x["left"])
             s.update(held="", told="")
             if act == "go":
+                rd.lapse(s, t)
                 round_okay(s, by)
         done = f"{said}: " + ("opnieuw proberen" if act == "again" else "toch doorgaan")
     round_state(change)

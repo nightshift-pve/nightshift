@@ -138,6 +138,16 @@ def r_other_work():
     yes(); M.round_state(lambda z: z["okay"].pop("work")); M.settings_write(lambda x: {"round":{**x["round"],"hosts":False}}); a=now(); s.t("and so does one that was given to an older version",a==(True,False))
     mon=nu(s,M,approve=True); M.round_state(lambda z: z.update(copies="",okay=None,waves={"test":{"state":"ok","done":["101"],"bad":[],"left":[],"runs":["x"]}})); M.round_approve(mon,good,"piet"); M.settings_write(lambda x: {"round":{**x["round"],"snapshot":True}}); MSG.clear(); tik(s)
     U=lambda i: json.load(open(f"{s.d}/guests/{i}/state.json"))["up"]; st=M.round_state(); s.out+=str((U(102),st["ok"],MSG)); s.t("the round itself waits too, and says so",U(102)==["a","b"] and not st["ok"] and len(MSG)==1 and "akkoord" in MSG[0])
+def r_name():
+    s=cl("naam"); s.g(101,"t",tags="canary"); s.g(102,"web"); M=mod(s); M.round_kick=M.round_sync=lambda *a: None; got=[]
+    for act in("ok","go"):
+        mon=nu(s,M,voor=-86400,approve=True); M.round_state(lambda z: z.update(month=mon,copies="",okay=None,waves={"test":{"state":"ok","done":["101"],"bad":[],"left":[],"runs":["x"]}})); M.round_approve(mon,{"state":"ok","ok":1,"failed":0},"piet")
+        M.settings_write(lambda x: {"round":{**x["round"],"hosts":False}}); act=="go" and M.round_state(lambda z: z.update(held="x")); M.round_act(act,by="jan@pve"); z=M.round_state(); got.append((z["ok"],z["okay"]["by"],z["okay"]["via"]))
+    s.out=str(got); s.t("approved here after the one from a distance lapsed: in the name of who did it here",got==[(True,"jan@pve","cluster")]*2)
+def r_older():
+    s=cl("ouderegolf"); s.g(101,"t",tags="canary",status="stopped"); s.g(102,"web"); M=mod(s); nu(s,M,hosts=False); U=lambda i: json.load(open(f"{s.d}/guests/{i}/state.json"))["up"]; w={"done":[],"bad":[],"left":[],"why":"staat uit","runs":["20261229-220000"],"start":1,"end":2}
+    M.round_state(lambda z: z["waves"].update(test={**w,"state":"none"})); tik(s); st=M.round_state(); s.out+=str(st); s.t("Nightshift was updated after the evening of the test group, which did not take part: the rest waits as well",U(102)==["a","b"] and st["held"]=="de testgroep deed niet mee: staat uit")
+    s=cl("ouderelaat"); s.g(101,"t",tags="canary"); s.g(102,"web"); M=mod(s); nu(s,M,hosts=False); M.round_state(lambda z: z["waves"].update(test={**w,"state":"ok","left":["101"],"why":""})); tik(s); r=[x["round"].split(":")[1] for x in rr(s)]; s.out+=str(r); s.t("and one that had no turn then goes first",r==["test","normal"])
 def r_need():      # what the message says when not all is well after all
     ST=lambda s,k,**v:(lambda f,d:(d.update(v),json.dump(d,open(f,"w"))))(f"{s.d}/guests/{k}/state.json",json.load(open(f"{s.d}/guests/{k}/state.json"))); GOOD="niets dat je hoeft te doen"
     def pair(name,tag=""):

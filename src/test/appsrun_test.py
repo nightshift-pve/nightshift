@@ -71,6 +71,9 @@ def p_ways():
     s=C("ap-web","") ; app(s,101,"alfa",zet("s['http']={'80':'502'}")); s.pu("run","101","--extras","apps"); s.t("page dead afterwards: put back",s.r(101)=="rolledback" and V(s,101)=="1.0" and "webpagina" in s.j["101"]["msg"])
     s.pu("report"); s.t("report says it in so many words","app teruggezet" in s.out)
 zet=lambda c:"python3 - <<'P'\nimport json,os\np=os.environ['PVU_ROOT']+'/state.json'; s=json.load(open(p)); "+c+"; json.dump(s,open(p,'w'))\nP"
+def p_domain():
+    s=C("ap-domein"); app(s,101,"dc","echo 'error: kapot'; exit 1",up=["a"]); os.makedirs(s.d+"/guests/101/proc/7"); open(s.d+"/guests/101/proc/7/comm","w").write("samba\n"); s.pu("run","101","--extras","apps")
+    s.t("a domain controller does not go back because of an app either",s.r(101)=="failed" and not s.calls("pct rollback 101") and any(w.startswith("niet vanzelf teruggedraaid. Dit is een domeinserver met Samba") for w in s.j["101"]["warnings"]))
 if __name__=="__main__":
     for g in sys.argv[1:] or [k for k in dict(globals()) if k[:2]=="p_"]:
         try: globals()[g]()

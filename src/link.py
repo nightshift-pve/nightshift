@@ -784,7 +784,7 @@ class Link:
             raise Deny("deze opdracht is verlopen, of de klok van dit cluster loopt voor" if until <= now else "deze opdracht is te lang geldig, of de klok van dit cluster loopt achter")
         if self.mem["from"] and until <= self.mem["from"] + LINK_AHEAD + 60:
             raise Deny("deze node heeft het net overgenomen, probeer het over een kwartier nog een keer")
-        if self.often(self.hour, LINK_HOURLY, LINK_HOUR):
+        if do != "stop" and self.often(self.hour, LINK_HOURLY, LINK_HOUR):        # stopping is always possible
             raise Deny("er komen te veel opdrachten van het centraal overzicht, probeer het over een uur nog een keer")
         if do == "approve":
             return self.approve(t, user)

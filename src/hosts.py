@@ -625,7 +625,8 @@ class Roll:
     def back(self, h, undo=False):
         """Turns on what had to go off and brings back what was moved. Bringing back may fail: that machine is running fine."""
         self.fresh(300)
-        self.care(h, False)
+        if not h.get("kept") or h.get("tied"):      # kept: it was not in order before we began, and it has not been looked at since
+            self.care(h, False)
         away = h["moved"] if undo or self.d["terug"] else []
         if h["name"] in in_care():      # somebody else put it in maintenance: what HA keeps stays where it is
             keeps = ha_guests()
@@ -755,7 +756,7 @@ class Roll:
             if h["st"] in ("wait", "move"):
                 if h["st"] == "wait":
                     self.log(f"{h['name']} is aan de beurt")
-                    self.save(h, st="move", start=time.time(), n=0, of=0, moved=[], ha=[], off=[], notes=[], boot="", asked=0, again=False, kept=False, tied=False)
+                    self.save(h, st="move", start=time.time(), n=0, of=0, moved=[], ha=[], off=[], notes=[], boot="", asked=0, again=False, tied=False)
                 self.ready(h)
                 self.empty(h)
                 self.save(h, st="boot", n=0, of=0)
@@ -768,7 +769,7 @@ class Roll:
                 self.save(h, st="check")
             if h["st"] == "check":
                 self.check(h)
-                self.save(h, st="back")
+                self.save(h, st="back", kept=False)
             if h["st"] == "back":
                 self.back(h)
                 self.save(h, st="done", end=time.time())
@@ -778,8 +779,9 @@ class Roll:
             if h.get("moved"):
                 with contextlib.suppress(Fail, OSError):
                     self.back(h, undo=True)
-            with contextlib.suppress(Fail, OSError):
-                self.care(h, False)
+            if not h.get("kept"):
+                with contextlib.suppress(Fail, OSError):
+                    self.care(h, False)
             self.save(h, st="skip", msg=str(e), end=time.time())
             return True
         except (Fail, OSError, KeyError, StopIteration) as e:
@@ -787,7 +789,7 @@ class Roll:
             self.log(f"{h['name']}: {text}")
             was = h["st"]
             self.save(h, why=text)
-            keep = was == "check" and h.get("care") and not h.get("tied")       # it is back but not in order: HA may not put machines on it
+            keep = (was == "check" or h.get("kept")) and h.get("care") and not h.get("tied")       # it is back but not in order, or was that already: HA may not put machines on it
             if was == "move" or was == "boot" and not h["asked"]:       # the host is still on: put everything back as it was
                 try:
                     self.back(h, undo=True)
@@ -912,8 +914,8 @@ def roll_begin(names, vast="uit", terug=True, by="CLI", ceph=False):
         raise CephStops(f"{bad[0]} kan nu niet herstarten: {bad[1]}. {bad[2]}")
     LOGDIR.mkdir(parents=True, exist_ok=True, mode=0o700)
     ROLL.with_suffix(".stop").unlink(missing_ok=True)
-    ours = {h["name"] for h in old["hosts"] if h.get("care")} & in_care(True) if old else set()       # still in maintenance because of us: it comes off when this goes well
-    write_atomic(ROLL, json.dumps({"start": time.time(), "end": None, "by": by, "vast": vast, "terug": terug, "ceph": ceph, "noout": bool(old and old.get("noout")),
+    ours = {*(h["name"] for h in old["hosts"] if h.get("care")), *old.get("ours", [])} & in_care(True) if old else set()       # still in maintenance because of us: it comes off when this goes well
+    write_atomic(ROLL, json.dumps({"start": time.time(), "end": None, "by": by, "vast": vast, "terug": terug, "ceph": ceph, "noout": bool(old and old.get("noout")), "ours": sorted(ours - set(names)),
                                    "hosts": [{"name": n, "self": cl.nodes[n].local, "st": "wait", "n": 0, "of": 0, **({"care": True, "kept": True} if n in ours else {})} for n in names]}, ensure_ascii=False))
     try:
         roll_unit(True)
