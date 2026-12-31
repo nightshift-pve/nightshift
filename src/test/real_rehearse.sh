@@ -237,7 +237,7 @@ break_it 101; trial 101 1 "$BAD" "bad, and it says what"
 say "a source inside the network"
 echo "10.10.0.5 repo.example.test" >>/etc/hosts; own='echo "deb [trusted=yes] http://repo.example.test/debian trixie main" >/etc/apt/sources.list.d/own.list'; ans 101 "$own"; backup 101; ans 101 'rm /etc/apt/sources.list.d/own.list'
 trial 101 3 'cannot be judged\. .*repo\.example\.test' "only the copy has it: it is refused there, and it says why"
-ans 101 "$own"; trial 101 3 'not carried out\. .*repo\.example\.test' "the machine has it too: then no copy is made, and it says why"
+ans 101 "$own"; trial 101 3 'cannot be judged\. .*repo\.example\.test' "the machine has it too: refused just the same, because the name leads to an address inside"
 ans 101 'rm /etc/apt/sources.list.d/own.list'
 say "with the firewall of Proxmox on"; printf '[OPTIONS]\nenable: 1\npolicy_in: ACCEPT\n' >/etc/pve/firewall/cluster.fw; wait_for 20 grep -qx 1 /proc/sys/net/bridge/bridge-nf-call-iptables; t "it looks at bridges too" $?
 backup 101; trial 101 0 '' "good"; rm /etc/pve/firewall/cluster.fw
