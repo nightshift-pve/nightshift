@@ -116,7 +116,7 @@ older() { # one package that looks older than it is: there is always something t
 }
 backup() { sleep 2; inv "$1" sync; local z=(); [ "${2:-local}" = local ] && z=(--compress zstd); vzdump "$1" --storage "${2:-local}" --mode snapshot "${z[@]}" 2>&1 | grep -E 'ERROR|finished|Finished' | tail -n 2; }
 web01() { # Debian version, storage
-  pveam update >/dev/null; T=$(pveam available --section system | awk "/debian-${1:-13}-standard.*amd64/{print \$2}" | tail -n 1); pveam download local "$T" 2>&1 | tail -n 1
+  for i in 1 2 3; do pveam update >/dev/null && break; sleep 20; done; T=$(pveam available --section system | awk "/debian-${1:-13}-standard.*amd64/{print \$2}" | tail -n 1); pveam download local "$T" 2>&1 | tail -n 1
   pct create 101 "local:vztmpl/$T" --hostname web01 --memory 512 --rootfs "${2:-local}:3" --unprivileged 1 --features nesting=1 --onboot 1 --net0 name=eth0,bridge=vmbr0,ip=10.10.0.101/24,gw=10.10.0.1 --nameserver 1.1.1.1 --start 1 2>&1 | tail -n 1; sleep 6
   inv 101 'apt-get update -q >/dev/null 2>&1; DEBIAN_FRONTEND=noninteractive apt-get install -y -q nginx >/dev/null 2>&1; echo mine >/root/mine; systemctl is-active nginx'; t "a web server in a container" $?
 }
@@ -270,7 +270,7 @@ updates() { # machine: what is waiting there, from the makers themselves
 box() { # beginning of the name of its template, or that whole name when Proxmox still has it but no longer offers it, memory
   local T
   if pct status 101 >/dev/null 2>&1; then pct stop 101; pct destroy 101 --purge 1 >/dev/null; rm -f /var/lib/vz/dump/vzdump-lxc-101-*; fi
-  [ -s /root/templates ] || { pveam update >/dev/null; pveam available --section system | awk '{print $2}' >/root/templates; }
+  [ -s /root/templates ] || { for i in 1 2 3; do pveam update >/dev/null && break; sleep 20; done; pveam available --section system | awk '{print $2}' >/root/templates; }
   say "a container of $1"; T=$(grep -E "^$1-.*amd64" /root/templates | sort -V | tail -n 1)
   case $1 in *.tar.*) T=$1; wget -q -P /var/lib/vz/template/cache "http://download.proxmox.com/images/system/$T" || T= ;; *) [ -z "$T" ] || pveam download local "$T" 2>&1 | tail -n 1 ;; esac
   [ -n "$T" ]; t "Proxmox has a template" $?; [ -n "$T" ] || return 1
