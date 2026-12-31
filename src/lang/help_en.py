@@ -146,12 +146,16 @@ HELP_EN = {
                            restart; what cannot move is turned off meanwhile
   2  restart               and wait until it is back
   3  check                 services, storage, quorum and Ceph
-  4  machines back
+  4  machines back         containers with a short restart again
   - if something goes wrong it stops and the other hosts stay as they are
   - the host Nightshift runs on goes last and continues by itself
   - with HA a host is in the maintenance mode of Proxmox meanwhile. Nothing moves
-    to a host that you put in it yourself
-  - cannot move: local storage, hardware or folders of the host
+    to a host that you put in it yourself. A host that does not come back in
+    order stays in it until you take it out
+  - a VM in HA that cannot move and does not shut down: Proxmox pulls the plug
+    after an hour
+  - cannot move: local storage (in a snapshot too), hardware or folders of the
+    host
  Options
   --skip-fixed             skip a host if something cannot move
   --leave                  do not move machines back afterwards
@@ -200,7 +204,8 @@ HELP_EN = {
   2  Regular               everything without a tag
   3  Important             tag important
   4  Proxmox hosts         one by one, restart with: nightshift hosts
-  - if something fails in the test group, the rest waits until you choose
+  - if something fails in the test group, or none of it takes part, the rest
+    waits until you choose
  Options for on and set
   --week N                 1 to 4, or 5 = last weekend [default: 3]
   --after N                or: the first weekend at least N days after
@@ -253,8 +258,13 @@ HELP_EN = {
  Result
   good                     updated, and what worked still works
   went wrong               the update or something that worked, twice in a row
-  cannot be judged         everything else, with the reason
-  - in the patch round the last two wait until you choose
+  cannot be judged         it was tried, but there is too little proof
+  not carried out          nothing was tried: no backup, or no room
+  not possible             this machine cannot be tried on a copy yet
+  - good is no guarantee: only the services, ports and addresses that are named
+    were looked at, away from your network and your other machines
+  - in the patch round everything that is not good waits until you choose. What
+    is not possible on a copy simply goes along
   - good holds for 14 days, for the versions that were tried
   - data outside the backup, like a folder of the host, is not there: then
     good is not possible
@@ -265,7 +275,9 @@ HELP_EN = {
   memory. The storage may get up to 90% full with the copy on it
   A source in your own network goes in rehearse_sources
  Exit code
-  0 good   1 went wrong   3 cannot be judged
+  0                        good
+  1                        went wrong
+  3                        cannot be judged or not carried out
 """,
     "gateway": """ Updates through the host, for a machine without internet
   gateway                  which machines use this, and their sources
@@ -548,6 +560,8 @@ CHECKMK (through piggyback)
     --yes                  do not ask whether it is right
   connect --allow-updates  allow that afterwards
   connect --view-only      only view again
+  connect --hours 22:00-06:00  update from there only then [default: always]
+                           off takes that away
   connect --address ADDR   the same server at another address: 192.0.2.20 or
                            192.0.2.20:8443 [default: port 8443]
   connect --through on     fetch updates over there, for a cluster that reaches

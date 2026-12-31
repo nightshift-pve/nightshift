@@ -680,6 +680,7 @@ was er niet|was not there
 weg|removed
 Bewaard, verwijder ze zelf als je ze niet meer nodig hebt|Kept, delete them yourself if you no longer need them
 Blijft staan: kopieën van je eigen repo's en /etc, in {}|Stays: copies of your own repos and /etc, in {}
+Blijven staan: snapshots van voor een update. Haal ze zelf weg in Proxmox, want ze blijven groeien|Stays: snapshots from before an update. Remove them yourself in Proxmox, because they keep growing
 Dit vraagt aandacht|This needs attention
 Eén ding vraagt aandacht|One thing needs attention
 en nog {} andere, zie Nightshift|and {} more, see Nightshift
@@ -757,6 +758,11 @@ Testgroep|Test group
 er is geen volgende patchronde te vinden|no next patch round found
 {} kon niet beginnen: {}|{} could not start: {}
 {} werd steeds afgebroken|{} kept being interrupted
+de testgroep deed niet mee: {}|the test group did not take part: {}
+er is niemand bijgewerkt|nobody was updated
+De patchronde kon niet verder|The patch round could not go on
+Patchronde staat op pauze|Patch round is paused
+Wat er over de patchronde was bewaard, is niet meer te lezen. Daarom staat hij op pauze. Kijk of alles klopt en ga dan verder met: nightshift round resume|What was saved about the patch round can no longer be read. That is why it is paused. Check that everything is right and then go on with: nightshift round resume
 {} is met de hand gestopt|{} was stopped by hand
 de patchronde staat uit, zet hem eerst aan|the patch round is off, turn it on first
 de patchronde loopt vanaf node {}, doe het daar|the patch round runs from node {}, do it there
@@ -1080,6 +1086,7 @@ er worden geen hosts herstart|no hosts are being restarted
 Nu niet te bekijken: {}|Cannot be checked right now: {}
 guest agent regelen|set up guest agent
 in het cd-station zit een cd uit lokale opslag|the CD drive holds a CD from local storage
+een snapshot heeft nog een cd of schijf op lokale opslag|a snapshot still has a CD or disk on local storage
 een schijf staat op lokale opslag|a disk is on local storage
 een map van de host is gekoppeld|a folder of the host is attached
 er is hardware van de host gekoppeld|hardware of the host is attached
@@ -1463,6 +1470,7 @@ deze machine is in Proxmox beveiligd (protection), er is niets teruggezet. Zet d
 , stond uit en is alleen voor deze run aangezet|, was off and was only turned on for this run
 deze run is afgebroken en loopt niet meer. Opruimen kan met: nightshift stop --force|this run was cut off and is no longer active. Clean up with: nightshift stop --force
 afgebroken bij '{}'|cut off during '{}'
+niet zeker of alles bij is|not sure if up to date
 run is afgebroken|run was cut off
 geen antwoord op de vraag om te herstarten: {}|no answer to the request to restart: {}
 Windows is uit zichzelf nog een keer herstart|Windows restarted once more by itself
@@ -1820,6 +1828,7 @@ Contact:  nog niet|Contact:  not yet
 Contact:  loopt via node {}|Contact:  runs from node {}
 Let op:   {}|Note:     {}
 Van de instellingen alleen: eerst op een kopie proberen, aan of uit.|Of the settings only: trying on a copy first, on or off.
+Wacht de patchronde op akkoord, dan kan dat daar ook. Die ronde doet dan alles wat erin staat, ook de hosts.|If the patch round waits for approval, that can be given there too. That round then does everything that is in it, the hosts as well.
 Hosts, instellingen, terugzetten en uitzetten kan daar nooit.|Hosts, settings, restoring and powering off are never possible there.
 Dit cluster hieraan koppelen?|Connect this cluster to it?
 Er is niets veranderd.|Nothing was changed.
@@ -1853,6 +1862,7 @@ geweigerd: een opdracht gaf een fout ({})|refused: a task gave an error ({})
 geweigerd: opdracht {} gaf een fout ({})|refused: task {} gave an error ({})
 deze node heeft het net overgenomen, probeer het over een kwartier nog een keer|this node has just taken over, try again in fifteen minutes
 er staan al {} opdrachten van het centraal overzicht in de wachtrij|there are already {} tasks of the central overview in the queue
+er komen te veel opdrachten van het centraal overzicht, probeer het over een uur nog een keer|too many tasks are coming from the central overview, try again in an hour
 niet onthouden sinds wanneer updates wachten: {}|did not remember since when updates are waiting: {}
 geweigerd: gegevens van een run die niet bestaat of er al is|refused: details of a run that does not exist or was already sent
 geweigerd: gegevens van een run gaven een fout ({})|refused: details of a run gave an error ({})
@@ -1934,6 +1944,7 @@ wacht op jou|waits for you
 nog niet|not yet
 gaat zonder mee|goes along without
 niet te beoordelen|cannot be judged
+niet uitgevoerd|not carried out
 kan niet|not possible
 gaat zonder proef mee|goes along without a rehearsal
 wacht op jouw keuze|waits for your choice
@@ -1942,6 +1953,8 @@ wacht op jouw keuze: op een kopie ging het mis. {}|waits for your choice: it wen
 op een kopie ging het mis. {}|it went wrong on a copy. {}
 wacht op jouw keuze: de proef op een kopie is niet te beoordelen. {}|waits for your choice: the rehearsal on a copy cannot be judged. {}
 de proef op een kopie is niet te beoordelen. {}|the rehearsal on a copy cannot be judged. {}
+wacht op jouw keuze: de proef op een kopie is niet uitgevoerd. {}|waits for your choice: the rehearsal on a copy was not carried out. {}
+de proef op een kopie is niet uitgevoerd. {}|the rehearsal on a copy was not carried out. {}
 wacht op jouw keuze: niet te zien of alles wat klaarstaat op een kopie is geprobeerd|waits for your choice: no way to tell whether everything that is ready was tried on a copy
 niet te zien of alles wat klaarstaat op een kopie is geprobeerd|no way to tell whether everything that is ready was tried on a copy
 wacht op jouw keuze: er staan updates klaar die niet op een kopie zijn geprobeerd. {}|waits for your choice: updates are ready that were not tried on a copy. {}
@@ -1997,9 +2010,13 @@ kijken of het kan|seeing whether it is possible
 gesloten netwerk maken|making the closed network
 kopie terugzetten|restoring the copy
 kopie starten|starting the copy
-1 pakket bijgewerkt en herstart, alles werkt nog|1 package updated and restarted, everything still works
-{} pakketten bijgewerkt en herstart, alles werkt nog|{} packages updated and restarted, everything still works
-er was niets bij te werken, na een herstart werkt alles nog|there was nothing to update, after a restart everything still works
+1 pakket bijgewerkt en herstart, wat werkte werkt nog|1 package updated and restarted, what worked still works
+{} pakketten bijgewerkt en herstart, wat werkte werkt nog|{} packages updated and restarted, what worked still works
+er was niets bij te werken, na een herstart werkt nog wat werkte|there was nothing to update, after a restart what worked still works
+gecontroleerd op een kopie van de backup van {}: {}|checked on a copy of the backup of {}: {}
+gestopt om de andere machines: opslag {} is voor {}% vol|stopped for the other machines: storage {} is {}% full
+gestopt om de andere machines: op {} is nog maar {} MB geheugen vrij|stopped for the other machines: only {2} MB of memory is free on {1}
+geplaatst in een versie die niet op een kopie is geprobeerd: {}|installed in a version that was not tried on a copy: {}
 werkt niet meer na de update: {}|does not work any more after the update: {}
 werkt niet na de herstart: {}|does not work after the restart: {}
 nog niet aan de beurt bij het opstarten: {}|its turn to start has not come yet: {}
@@ -2244,6 +2261,12 @@ updates ophalen via het centraal overzicht: uit|fetching updates through the cen
 Zet het daar ook aan voor dit cluster. Elke bron gaat pas open als daar iemand akkoord gaf.|Switch it on there too for this cluster. A source only opens after somebody agreed to it there.
 Updates:  {}|Updates:  {}
 worden daar opgehaald|are fetched there
+vanaf het centraal overzicht mag hier alleen tussen {} en {} worden bijgewerkt|the central overview may update here only between {} and {}
+schrijf de uren zo: 22:00-06:00|write the hours like this: 22:00-06:00
+bijwerken vanaf het centraal overzicht mag nu: {}|the central overview may now update: {}
+  Uren:     {}|  Hours:    {}
+tussen {} en {}|between {} and {}
+altijd|always
 daar nog niet aangezet voor dit cluster|not switched on there yet for this cluster
 nog niet bekend of dat daar kan|not known yet whether that is possible there
 worden daar niet opgehaald|are not fetched there
@@ -2272,10 +2295,14 @@ Een machine stond nog uit|A machine was still off
 {} is er nu niet, instellingen zijn niet te bewaren|{} is not there right now, settings cannot be kept
 te lange tijdsduur '{}', hoogstens 3650d|duration '{}' is too long, at most 3650d
 de andere hosts staan in onderhoud|the other hosts are in maintenance
+HA zet hier niets neer zolang deze host niet in orde is. Is hij dat weer, doe dan: ha-manager crm-command node-maintenance disable {}|HA puts nothing here as long as this host is not in order. When it is again: ha-manager crm-command node-maintenance disable {}
 HA verhuist {} niet|HA does not move {}
 HA houdt deze host nog in onderhoud, dat kon niet uit. Doe dat zelf met: ha-manager crm-command node-maintenance disable {}|HA still has this host in maintenance, that could not be taken off. Do it yourself with: ha-manager crm-command node-maintenance disable {}
 Dit is een domeinserver, en vmgenid staat uit in Proxmox: Windows merkt dan niet dat hij is teruggezet. Is er nog een domeinserver, zet deze dan niet terug, want ze raken ongemerkt uit elkaar.|This is a domain controller, and vmgenid is off in Proxmox: Windows then does not notice that it was put back. If there is another domain controller, do not put this one back, because they drift apart without a word.
-Dit is een domeinserver. Is het de enige, dan zijn nieuwe accounts en wachtwoorden van daarna weg, en kunnen computers hun band met het domein verliezen. Is er nog een, dan haalt hij die daar weer op.|This is a domain controller. If it is the only one, new accounts and passwords from after that moment are gone, and computers can lose their bond with the domain. If there is another one, it fetches them from there again.
+Dit is een domeinserver. Is het de enige, dan zijn nieuwe accounts en wachtwoorden van daarna weg, kunnen computers hun band met het domein verliezen en moet je SYSVOL misschien zelf weer op gang brengen. Is er nog een, dan haalt hij alles daar weer op: zet ze daarom nooit tegelijk terug.|This is a domain controller. If it is the only one, new accounts and passwords from after that moment are gone, computers can lose their bond with the domain, and you may have to get SYSVOL going again yourself. If there is another one, it fetches everything from there again: so never put them back at the same time.
+Dit is een domeinserver met Samba, en die merkt niet dat hij is teruggezet. Is er nog een domeinserver, zet deze dan niet terug, want ze raken ongemerkt uit elkaar.|This is a domain controller with Samba, and that does not notice that it was put back. If there is another domain controller, do not put this one back, because they drift apart without a word.
+Op deze host is nog niet gezien of dit een domeinserver is, en vmgenid staat uit in Proxmox. Is hij dat, en is er nog een, zet deze dan niet terug, want ze raken ongemerkt uit elkaar.|On this host nobody has looked yet whether this is a domain controller, and vmgenid is off in Proxmox. If it is one, and there is another, do not put this one back, because they drift apart without a word.
+teruggezet, maar nog niet gestart: vmgenid is weer uit en niet aan te zetten, en zonder merkt een domeinserver niet dat hij is teruggezet: {}|put back, but not started yet: vmgenid is off again and cannot be switched on, and without it a domain controller does not notice that it was put back: {}
 niet vanzelf teruggedraaid. {}|not rolled back by itself. {}
 Toch terugzetten? (ja/nee) |Put it back anyway? (yes/no) 
 Er is niets teruggezet.|Nothing was put back.

@@ -1,5 +1,50 @@
 # Changes
 
+## 5.46.0
+
+Everything was looked at again, by reviewers who had not made it. Update every node.
+
+**The monthly round**
+
+- When nobody of the test group could take part, for instance because it was off, the round waits and says so. Until now the rest was updated as if the test had gone well
+- When the evening was over before the test group had its turn, it goes first the next time
+- An approval from the central overview ends when the round itself changes, for instance its settings or its day. One that was given on the cluster stays
+- A round that cannot go on, because nothing can be written, sends a message. A damaged file of the round means paused, not started again
+
+**What you see**
+
+- A machine that could not see all of its updates, because a source is gone or a key has expired, now needs attention. Until now it was green
+- A machine that was being updated when the run was broken off shows as failed, not as up to date
+- A new machine under a number that was used before is checked first
+- Removing Nightshift names the snapshots that stay behind
+
+**Windows and domain controllers**
+
+- A domain controller never goes back to a snapshot by itself any more, also not one with Samba. You can still do it by hand, after a clear warning
+- Going back also takes back an old `vmgenid` setting. Nightshift turns it on again before a domain controller starts
+- An update that Windows undid after the restart is waiting again, not installed
+- When Windows wants yet another restart, that is shown
+
+**Hosts and high availability**
+
+- A VM under HA that has to go off for a while gets an hour to shut down. Until now its power was cut after three minutes, also in the middle of Windows updates
+- A machine that Proxmox cannot move because of a snapshot, a waiting change or an unused disk is shown beforehand. Until now the restart of the hosts stopped there
+- A host that is not in order after its restart stays in maintenance, with the command to end it
+- A machine that is turned on while its host was already empty no longer goes down with that host
+
+**Trying updates on a copy**
+
+- Every result says what was checked, and of when the backup was. "Not carried out" is no longer the same as "cannot be judged"
+- A port or service that did not come up in the copy, or came and went, is no longer called good
+- A copy goes within a minute or two when the storage or the memory of the host runs out
+- When a newer version arrived after the trial, that is said
+- In Proxmox the copy of a VM has a name of its own
+
+**Central overview**
+
+- You choose between which hours it may update: `nightshift connect --hours 22:00-06:00`
+- Updating several machines from there waits for your test group as well, and at most 60 tasks an hour are carried out
+
 ## 5.45.0
 
 **High availability**

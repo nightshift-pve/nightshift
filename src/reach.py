@@ -201,10 +201,12 @@ class Reach:
         with self.os_lock:
             write_atomic(LOGDIR / "virtio-cd.json", json.dumps({k: v for k, v in lent_cds().items() if k != g.key}))
 
-    def domain(self, g, on):
-        """Remembers which Windows is a domain controller: going back is another matter there, see going_back()."""
+    def domain(self, g, on, windows=True):
+        """Remembers which machine is a domain controller: going back is another matter there, see going_back(). Of Windows also which one is not."""
+        if g.kind not in ("lxc", "vm"):
+            return
         with self.os_lock:
-            now = {"ost": g.conf.get("ostype", "")} if on else None
+            now = {"ost": g.conf.get("ostype", ""), **({} if on else {"dc": 0})} if on or windows else None
             if (old := noted(DOMAIN)).get(g.key) != now:
                 with contextlib.suppress(OSError):          # full disk: next time then
                     write_atomic(LOGDIR / DOMAIN, json.dumps({**{k: v for k, v in old.items() if k != g.key}, **({g.key: now} if now else {})}))

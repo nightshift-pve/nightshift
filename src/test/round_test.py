@@ -122,6 +122,32 @@ def r_approve():
     is_(); no(t["month"],good,"anna"); M.round_state(lambda z: z.update(held="gewoon ging mis")); M.round_act("go",by="jan@pve"); M.round_state(lambda z: z["waves"]["test"].update(bad=["104"])); st=M.round_state(); s.out=str(st); s.t("going on anyway keeps who approved, and then it counts for the whole round",st["ok"] and st["okay"]["by"]=="anna")
     is_(ok=True,okay=None); M.round_act("ok"); s.t("approved by an older version: still approved, nobody made up",M.round_state()["ok"] and M.round_state()["okay"] is None)
     M.round_state(lambda z: z.update(month="",waves={},ok=False)); s.pu("round","ok"); s.pu("round"); s.t("and the command shows who approved","Akkoord van CLI, " in s.out); s.t("on the command line, beforehand",M.round_state()["ok"] and M.round_state()["okay"]["by"]=="CLI")
+def r_other_work():
+    s=cl("anderwerk"); s.g(101,"t",tags="canary"); s.g(102,"web"); M=mod(s); M.round_kick=M.round_sync=lambda *a: None; good={"state":"ok","ok":1,"failed":0}
+    def yes(copies="",by="piet",act=None,**k):
+        mon=nu(s,M,voor=-86400,approve=True,**k); M.round_state(lambda z: z.update(month=mon,copies=copies,okay=None,waves={"test":{"state":"ok","done":["101"],"bad":[],"left":[],"runs":["x"]}}))
+        (M.round_act("ok",by="jan@pve") if act else M.round_approve(mon,good,by)); return M.round_now(M.load_config())[3]["ok"]
+    def now(): return M.round_now(M.load_config())[3]["ok"],M.link_round(M.load_config(),time.time())[0]["asks"]
+    a=yes(rehearse=True); b=now(); M.rehearsals_set(False); c=now(); s.st=None; s.j={}; s.rc=0; s.out=str((a,b,c)); s.t("approved with copies looked at, and then Business switches that off: somebody has to look again",(a,b,c)==(True,(True,False),(False,True)))
+    M.round_kick=lambda: None; M.round_approve(M.round_state()["month"],good,"anna"); d=now(); s.out=str(d); s.t("and can approve it as it is now",d==(True,False) and M.round_state()["okay"]["by"]=="anna")
+    out=[]
+    for k,v in (("hosts",False),("snapshot",True),("reboot",False),("extras",True)): yes(); M.settings_write(lambda x,k=k,v=v: {"round":{**x["round"],k:v}}); out.append(now())
+    s.out=str(out); s.t("another way of working lapses it as well",out==[(False,True)]*4)
+    yes(); M.settings_write(lambda x: {"round":{**x["round"],"mail":"waves"}}); a=now(); M.round_state(lambda z: z.update(moved={k:time.strftime("%Y-%m-%d",time.localtime(time.time()+9*86400)) for k in z["moved"]})); b=now(); s.out=str((a,b)); s.t("who gets which mail is no other work, another day is",a==(True,False) and b==(False,True))
+    yes(act=1); M.settings_write(lambda x: {"round":{**x["round"],"hosts":False}}); a=now(); s.out=str(a); s.t("approval on the cluster itself counts for the whole round, as before",a==(True,False))
+    yes(); M.round_state(lambda z: z["okay"].pop("work")); M.settings_write(lambda x: {"round":{**x["round"],"hosts":False}}); a=now(); s.t("and so does one that was given to an older version",a==(True,False))
+    mon=nu(s,M,approve=True); M.round_state(lambda z: z.update(copies="",okay=None,waves={"test":{"state":"ok","done":["101"],"bad":[],"left":[],"runs":["x"]}})); M.round_approve(mon,good,"piet"); M.settings_write(lambda x: {"round":{**x["round"],"snapshot":True}}); MSG.clear(); tik(s)
+    U=lambda i: json.load(open(f"{s.d}/guests/{i}/state.json"))["up"]; st=M.round_state(); s.out+=str((U(102),st["ok"],MSG)); s.t("the round itself waits too, and says so",U(102)==["a","b"] and not st["ok"] and len(MSG)==1 and "akkoord" in MSG[0])
+def r_name():
+    s=cl("naam"); s.g(101,"t",tags="canary"); s.g(102,"web"); M=mod(s); M.round_kick=M.round_sync=lambda *a: None; got=[]
+    for act in("ok","go"):
+        mon=nu(s,M,voor=-86400,approve=True); M.round_state(lambda z: z.update(month=mon,copies="",okay=None,waves={"test":{"state":"ok","done":["101"],"bad":[],"left":[],"runs":["x"]}})); M.round_approve(mon,{"state":"ok","ok":1,"failed":0},"piet")
+        M.settings_write(lambda x: {"round":{**x["round"],"hosts":False}}); act=="go" and M.round_state(lambda z: z.update(held="x")); M.round_act(act,by="jan@pve"); z=M.round_state(); got.append((z["ok"],z["okay"]["by"],z["okay"]["via"]))
+    s.out=str(got); s.t("approved here after the one from a distance lapsed: in the name of who did it here",got==[(True,"jan@pve","cluster")]*2)
+def r_older():
+    s=cl("ouderegolf"); s.g(101,"t",tags="canary",status="stopped"); s.g(102,"web"); M=mod(s); nu(s,M,hosts=False); U=lambda i: json.load(open(f"{s.d}/guests/{i}/state.json"))["up"]; w={"done":[],"bad":[],"left":[],"why":"staat uit","runs":["20261229-220000"],"start":1,"end":2}
+    M.round_state(lambda z: z["waves"].update(test={**w,"state":"none"})); tik(s); st=M.round_state(); s.out+=str(st); s.t("Nightshift was updated after the evening of the test group, which did not take part: the rest waits as well",U(102)==["a","b"] and st["held"]=="de testgroep deed niet mee: staat uit")
+    s=cl("ouderelaat"); s.g(101,"t",tags="canary"); s.g(102,"web"); M=mod(s); nu(s,M,hosts=False); M.round_state(lambda z: z["waves"].update(test={**w,"state":"ok","left":["101"],"why":""})); tik(s); r=[x["round"].split(":")[1] for x in rr(s)]; s.out+=str(r); s.t("and one that had no turn then goes first",r==["test","normal"])
 def r_need():      # what the message says when not all is well after all
     ST=lambda s,k,**v:(lambda f,d:(d.update(v),json.dump(d,open(f,"w"))))(f"{s.d}/guests/{k}/state.json",json.load(open(f"{s.d}/guests/{k}/state.json"))); GOOD="niets dat je hoeft te doen"
     def pair(name,tag=""):

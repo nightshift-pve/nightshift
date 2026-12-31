@@ -97,6 +97,7 @@ class GuestWork:
         if r.rc != 0 or "family" not in d:
             raise no_answer(Fail(f"kan niet zien welk systeem dit is: {r.error}"), r)
         self.recognise(g, "linux")
+        self.domain(g, d.get("dc") == "1", windows=False)
         job.old = end_of_life(d)
         if d.get("saved", "").isdigit():        # how long ago your own backup script said it was done
             job.saved = int(time.time()) - int(d["saved"])
@@ -153,6 +154,8 @@ class GuestWork:
         if self.cfg["auto_rollback"] and not snap:
             self.warn(job, "vanzelf terugdraaien kan hier niet, er is geen snapshot")
         self.undo_if_bad(job, snap, self.update(job))
+        if self.mode == "run" and job.tested is not None:       # after going back nothing was installed, and then this says nothing
+            as_tested(self, job)
         self.take_apps(job)
         self.trim(job)
 
@@ -257,13 +260,16 @@ class GuestWork:
             except Fail as e:
                 res, said = "failed", f"komt na de upgrade niet meer goed op: {e}"
         self.set(job, result=res, msg=said)
-        if res in ("failed", "unhealthy") and snap and job.d["changed"] and not job.gone:
+        domain = going_back(g.key, g.conf.get("ostype", ""), g.conf.get("vmgenid", ""))
+        if res in ("failed", "unhealthy") and snap and job.d["changed"] and not job.gone and not domain:
             why = said if res == "failed" else "; ".join(job.d["warnings"][-2:]) or said
             self.app_back(job, snap)
             self.set(job, result="rolledback", msg=f"teruggezet, alles draait weer als ervoor: {why}", updated=0, reboot=False, sys=f"{name} {old}")
             with contextlib.suppress(OSError, ValueError):
                 f = self.packs_file(job)
                 write_atomic(f, json.dumps({**json.loads(f.read_text()), "done": []}, separators=(",", ":"), ensure_ascii=False))
+        elif res in ("failed", "unhealthy") and snap and domain:
+            self.warn(job, f"niet vanzelf teruggedraaid. {domain}")
         elif res in ("failed", "unhealthy") and not snap:
             self.warn(job, f"terugzetten kan hier niet vanzelf, wel met: nightshift rollback {g.key} --from-backup")
         elif snap:
@@ -361,6 +367,7 @@ class GuestWork:
             c = self.agent_run(job, "check")
             if c.get("health") == "bad":
                 res, msg = "unhealthy", c["msg"]
+            self.set(job, reboot=c.get("reboot") == "1")        # Windows may want one more: the next run does that, here it could go on without end
             if c.get("result") == "failed":     # the restart went well, but whether Windows kept the updates is not known now
                 self.warn(job, f"na de herstart niet te zien of de updates erop staan: {c.get('msg')}")
             if c.get("result") != "ok" or not int(c.get("inst", 0)):

@@ -47,7 +47,8 @@ class Job:
         self.d = {"key": target.key, "name": target.name, "node": target.node.name, "kind": target.kind,
                   "phase": "wacht", "pct": None, "result": None, "msg": "", "net": "", "btime": None, "backup": None, "warnings": [],
                   "updated": 0, "autoremoved": 0, "removed": [], "upremoved": [], "agents": [], "docker": None,
-                  "sec": 0, "later": 0, "left": None, "down": 0, "hold": "", "reboot": False, "stalled": False, "look": False, "snapshot": None, "start": None, "end": None, "sys": ""}
+                  "sec": 0, "later": 0, "left": None, "down": 0, "hold": "", "reboot": False, "stalled": False, "look": False, "snapshot": None, "start": None, "end": None, "sys": "",
+                  "marks": sorted(conf_marks(getattr(target, "conf", None) or {}))}
 
 
 @@HAOS@@

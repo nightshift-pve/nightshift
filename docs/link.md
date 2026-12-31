@@ -26,7 +26,8 @@ fills in the address of that proxy; from that address, and from no other, Busine
 The proxy that is set in Proxmox (Datacenter, Options) is used like Nightshift does for its other questions. No redirects are followed.
 
 Limits: a body is at most 4 MB, an answer at most 256 KB, 30 seconds for all of it. A body over 8 KB may be packed with gzip
-(`Content-Encoding: gzip`); unpacked at most 8 MB, which is room for more than 5000 machines.
+(`Content-Encoding: gzip`); unpacked at most 8 MB, which is room for more than 5000 machines. A beat and the other short questions are at
+most 64 KB, and unpacked 128 KB.
 Business takes at most 5000 machines, 100 nodes and 20 runs in a report, unpacks one large report at a time, and answers 60 questions
 a minute of a cluster. Any answer that is not described here (400, 413, 429 when it is too often, 503 when it is busy) means: no answer, wait longer.
 
@@ -120,14 +121,16 @@ leaves it out is older: then it is not known.
 `approved` is about that same round: who approved it, when, and where: `via` is `cluster` (there, on the screen or the command line) or `business`
 (a task from here). `by` is `user` or `CLI` when it was somebody on the cluster itself: no accounts go over the line. Null when nobody did, or when
 it does not count any more. An approval counts for one round of one cluster. **One that came from here lapses when the result of the test group
-(`test`) changes afterwards**; then `approved` is null and `asks` is true again. One that was given on the cluster itself counts for the whole
+(`test`) changes afterwards, or when the round itself does**: when it starts, its settings, or whether it leaves alone what went wrong on a copy.
+Then `approved` is null and `asks` is true again. One that was given on the cluster itself counts for the whole
 round, also when it was given beforehand. Letting a round go on after something went wrong is an approval too, but it does not replace one that
 still counts.
 
 ### Tried on a copy first
 
 `rehearsals`: before the monthly round every machine can be updated on a copy of itself first, in the nights before. A cluster that leaves it out
-is older and cannot do this. Copies themselves are never in a report: not here, not in `machines`, not in `runs`.
+is older and cannot do this. Copies themselves are never in a report: not here, not in `machines`, not in `runs`. Only when one could not be taken away,
+`why` of its machine says so for as long as it is there: the data of that machine is in it.
 
 - `on`: whether it is switched on for the round. `from`: the first month of which the round looks at the results; empty when it is off.
 - `nights`: for the round in `round`: when each night in which copies are tried ends, in seconds, at most 30, also those that are over. Empty when that
@@ -141,8 +144,10 @@ is older and cannot do this. Copies themselves are never in a report: not here, 
     another turn, and from the moment that the round begins `unknown`; `why` names the updates. `last` still says that it went well.
   - `waits`: true when the round leaves this machine alone until somebody on the cluster chooses. That is only so for a `bad` one from the first of the nights on,
     and for an `unknown` one from the moment that the round, or its test group, begins.
-  - `last`: the last time that it was really tried, or null. `result` is `good`, `bad`, `unknown` or `never`, `updates` how many updates were placed on the
-    copy, `notes` at most 5. A machine is tried at most once a night, so Business keeps each of them by machine and `at`.
+  - `last`: how the last time went, or null. `result` is `good`, `bad`, `unknown` or `never`. `ran`: whether the update began in the copy. `unknown` with false
+    was not carried out: no backup, no room, or the copy did not start; with true there is too little proof. An older cluster leaves `ran` out. `updates`: how
+    many updates were placed on the copy. `notes`: at most 5, and one of them says which services and ports were
+    looked at, and of when the backup was. A machine is tried at most once a night, so Business keeps each of them by machine and `at`.
 
 `paused`: nothing starts by itself on this cluster. `until`: the day on which it goes on by itself, or null: until somebody ends it. `why` may be empty.
 
@@ -167,7 +172,9 @@ of runs that this cluster put in its own report count. The cluster answers one b
     marked as a security update.
 - `found: false`, with an empty list of machines, when the run is no longer there, for instance because another node took over. Business then
   stops asking.
-- Texts are cleaned like those in the report. The limits are those of a report: 4 MB, unpacked 8 MB, 5000 machines.
+- Texts are cleaned like those in the report. The limits are those of a report: 4 MB, unpacked 8 MB, 5000 machines. Of one run Business keeps at
+  most 40 000 security updates and counts the rest in `more`; of all runs in a month at most 500 000 machines and security updates together. Of a
+  run after that it only knows the count.
 
 Business asks about updates, upgrades, repairs and restarts, the ones it asked least first and then the newest. Without an answer it asks once
 more after ten minutes, and from then on once a day. The first answer counts and is never replaced. The cluster sends one answer at a time and
@@ -188,12 +195,19 @@ is in the future and at most 15 minutes away, and this `id` was not here before 
 refused as a whole. `by` is only shown and logged, at most 64 characters. Everything goes through the same door as a task of the API, with
 its checks, its queue, its rest period and "wait until I release it". Every task, also a refused one, is in the log of the cluster.
 
+`update` for several machines is a group on the cluster, like `update` for all of them: when it has a test group (tag `canary`), that one goes first and the rest waits the
+days that are set there. One machine on its own is somebody's choice and goes at once, for at most 5 of those in a day; after that they wait as well. A cluster carries out at most
+60 tasks in an hour. So whoever breaks into Business and tells every cluster to update everything, reaches only the test group where there is one, and people have days to stop the rest.
+An administrator can also say between which hours updates may come from here (`nightshift connect --hours 22:00-06:00`, always by default). Outside them the cluster refuses `update`
+with the hours in its answer, and what began inside them begins nothing new after the end. The round keeps its own times.
+Without a test group there is no such delay: all guests of that cluster are updated, with its own limit on failures.
+
 `stop` only stops an ordinary run of guests, a check or an update. Work on hosts, a restore or anything else that was started on the cluster
 goes on, and the task is refused.
 
 `approve` says that somebody approved the round of `month`; `by` is who. `test` is what that person saw. The cluster refuses it when `month` is not the
 month of its round, when that round does not ask for approval, or when `test` is not the result of now: then somebody has to look again. It starts
-nothing itself: the round goes on at its own time, with its own settings. It does not wait in the queue for tasks. An older cluster refuses the word.
+nothing itself: the round goes on at its own time, with its own settings. Those may include the hosts, so there an approval from here also lets the hosts go. It does not wait in the queue for tasks. An older cluster refuses the word.
 Business sends nothing when somebody declines: the round keeps waiting. On a cluster with `may` set to `view` approval is given on the cluster itself.
 
 `rehearse` switches trying on a copy on or off for this cluster, and nothing else: which nights, from when until when, how old a backup may be and which
@@ -210,6 +224,10 @@ What somebody who broke into Business could do with it:
 - Switch it off. Then a round goes as it goes without copies: with the test group, the snapshot and the approval of that cluster.
 - Not: choose that a machine goes along in spite of a bad result. That is only possible on the cluster itself: on its page of the round, or with
   `nightshift rehearse ID --go`.
+
+And with the other tasks, on a cluster that allows updates from there: start an update, or approve a round in any name. The cluster cannot see who
+clicked, only that it was Business. It checks that the round asks for it, the month and the result of the test group, and writes down that it came from there.
+An approval that does not depend on Business is given on the cluster itself, with `may` = `view`: then it refuses every task.
 
 `until` is written by the clock of Business, 10 minutes ahead, and judged by the clock of the cluster. So tasks are refused when the cluster is more than 5 minutes
 behind, or 10 ahead. The reason then names the clock.

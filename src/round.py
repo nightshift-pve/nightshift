@@ -185,8 +185,12 @@ def round_state(change=None):
             fcntl.flock(lock, fcntl.LOCK_EX)
         try:
             st = json.loads(ROUND_FILE.read_text())
-        except (OSError, ValueError):
+            if not isinstance(st, dict):
+                raise ValueError
+        except FileNotFoundError:
             st = {}
+        except (OSError, ValueError):       # whether somebody paused it or skipped a month is lost: then nothing goes by itself
+            st = {"paused": True, "lost": True}
         st = {"month": "", "waves": {}, "held": "", "ok": False, "okay": None, "paused": False, "since": 0, "moved": {}, "skip": [], "early": 0, "copies": "",
               "finished": "", "told": "", "last": None, "ahead": [], **st}
         if st["ok"] and st["okay"] and st["okay"]["seen"] not in (None, test_facts(st)):     # the approval was about another result, so somebody has to look again
@@ -203,11 +207,11 @@ def test_facts(st):
     return [x.get("state"), len(x.get("done", [])), len(x.get("bad", []))]
 
 
-def round_okay(s, by, via="cluster"):
-    """Somebody approves. Who did it first stays, as long as that counts. From a distance it is only about the result that was looked at;
-    here it counts for the whole round, so also when somebody here lets it go on after that."""
+def round_okay(s, by, via="cluster", work=None):
+    """Somebody approves. Who did it first stays, as long as that counts. From a distance it is only about the result that was looked at, and the
+    `work` of that moment; here it counts for the whole round, so also when somebody here lets it go on after that."""
     first = s["okay"] if s["ok"] else {"by": by, "at": int(time.time()), "via": via}
-    s.update(ok=True, okay=first and {**first, "seen": None if via == "cluster" else test_facts(s)})
+    s.update(ok=True, okay=first and {**first, "seen": None if via == "cluster" else test_facts(s), "work": work})
 
 
 class Round:
@@ -252,6 +256,17 @@ class Round:
     def asks(self, st, t, now):
         """Does someone have to approve now? As soon as the test group is done, not only in the weekend itself."""
         return self.r["approve"] and not st["ok"] and (now >= t["begin"] or now >= t["test_end"] or st["waves"].get("test", {}).get("state") in ("ok", "bad", "late"))
+
+    def work(self, t):
+        """What an approval from a distance is about, besides the test group: when it starts, how, and whether it leaves alone what went wrong on a copy."""
+        return [t["begin"], rehearsal_counts(t["month"], self.cfg), *(self.r[k] for k in ("hosts", "snapshot", "backup", "reboot", "auto_rollback", "extras", "apps"))]
+
+    def lapse(self, st, t):
+        """The round was changed after somebody at a distance approved it, so somebody has to look again. Tells whether that is so."""
+        if not st["ok"] or not st["okay"] or st["month"] != t["month"] or st["okay"].get("work") in (None, self.work(t)):
+            return False
+        st.update(ok=False, okay=None, told="")
+        return True
 
     def test(self, st, t, now):
         """How the test group went, for whoever approves from a distance: {state, ok, failed}."""
@@ -305,6 +320,15 @@ class Round:
             while True:
                 self.__init__()
                 st, now = round_state(), time.time()
+                if self.r["on"] and st.get("lost"):
+                    round_state(lambda s: s.pop("lost", None))      # written first, so it is said once
+                    if not st["paused"]:        # somebody saw it on the screen and let it go on before this
+                        continue
+                    try:
+                        notify(self.cfg["notify"], None, "Wat er over de patchronde was bewaard, is niet meer te lezen. Daarom staat hij op pauze. Kijk of alles klopt en ga dan verder met: nightshift round resume", "Patchronde staat op pauze")
+                    except Exception as e:
+                        print(f"melding versturen mislukt: {e}", file=sys.stderr, flush=True)
+                    return 0
                 if not self.r["on"] or st["paused"]:
                     return 0
                 if self.r["rehearse"] and not st["copies"]:       # switched on in the file itself: only the first round with all its nights before it looks at the results
@@ -320,6 +344,15 @@ class Round:
                     if st["month"] and st["waves"] and st["finished"] != st["month"]:
                         self.finish(st["month"])        # the node was off when the round ended
                     round_state(lambda s: s.update(month=t["month"], waves={}, held="", ok=False, okay=None, early=0, told=""))
+                    continue
+                if self.lapse(st, t):
+                    round_state(lambda s: self.lapse(s, t))
+                    continue
+                x = st["waves"].get("test", {})
+                if len(st["waves"]) == 1 and x.get("state") in ("none", "ok") and x.get("runs") and not x.get("done") and not x.get("bad") and not st["ok"]:
+                    # Up to 5.45 this counted as a test that went well, see judge()
+                    round_state(lambda s, x=x: (s["waves"]["test"].update(state=None if x.get("left") else "bad"),
+                                                s.update(held="" if x.get("left") else f"de testgroep deed niet mee: {x.get('why') or 'er is niemand bijgewerkt'}")))
                     continue
                 who = self.members()
                 act = self.step(st, who, now)
@@ -400,6 +433,11 @@ class Round:
             held, state = f"in de testgroep ging{'en' if len(bad) > 1 else ''} {join_names([j['name'] for j in bad])} mis", "bad"
         elif st and st["stop"] and not st["stop"].startswith("eindtijd"):
             held, state = f"{WAVES[w]} stopte: {st['stop']}", "bad"
+        elif w == "test" and not done and not x.get("done"):        # nobody of the test group was tried, so nothing is known: never a yes for the rest
+            if left or not jobs and st and st["stop"]:
+                state = None                    # no time any more: it goes first in the weekend
+            else:                               # no machine at all: the tag of the test group went to another one before it was tried again
+                held, state = f"de testgroep deed niet mee: {jobs[0]['msg'][:200] if jobs else 'er is niemand bijgewerkt'}", "bad"
         elif left:
             state = "late" if w != "test" else "ok"
         elif jobs and not done and not bad:
@@ -467,6 +505,7 @@ def round_now(cfg):
     """(round, state, times, state of this month, status)"""
     rd, st, now = Round(cfg), round_state(), time.time()
     t = rd.current(st, now)
+    rd.lapse(st, t)
     fresh = st if st["month"] == t["month"] else {**st, "waves": {}, "held": "", "ok": False, "okay": None}
     busy = any(x.get("state") == "busy" for x in fresh["waves"].values())
     rest = paused(cfg)
@@ -574,11 +613,12 @@ def round_approve(month, seen, by):
             raise Usage("de patchronde is van een andere maand")
         if s["month"] != month:
             s.update(month=month, waves={}, held="", ok=False, okay=None, early=0, told="")
+        rd.lapse(s, t)
         if not rd.asks(s, t, now):
             raise Usage("de patchronde vraagt nu niet om akkoord")
         if rd.test(s, t, now) != seen:
             raise Usage("de uitslag van de testgroep is intussen anders, kijk eerst opnieuw")
-        round_okay(s, by, "business")
+        round_okay(s, by, "business", rd.work(t))
     round_state(change)
     round_kick()
     return f"akkoord gegeven voor patchronde {MAANDEN[int(month[5:]) - 1]}"
@@ -640,6 +680,7 @@ def round_act(act, date=None, by="CLI"):
     elif act == "ok":
         def change(s):
             s.update({} if same else new)
+            rd.lapse(s, t)          # otherwise it stays in the name of whoever approved the round as it was
             round_okay(s, by)
         done = f"akkoord gegeven voor {said}"
     elif act == "test":
@@ -665,6 +706,7 @@ def round_act(act, date=None, by="CLI"):
                     x.update(state=None, only=x["left"])
             s.update(held="", told="")
             if act == "go":
+                rd.lapse(s, t)
                 round_okay(s, by)
         done = f"{said}: " + ("opnieuw proberen" if act == "again" else "toch doorgaan")
     round_state(change)

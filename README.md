@@ -55,11 +55,11 @@ It looks once a day whether a new version was released and tells you in the menu
 <table>
 <tr><td><b>Whole cluster</b></td><td>Finds every guest on every node by itself. Nothing to list, nothing to install in advance.</td></tr>
 <tr><td><b>Linux and BSD</b></td><td>Debian, Ubuntu, Alpine, Fedora, Red Hat, Rocky, AlmaLinux, CentOS Stream, Arch and FreeBSD, in containers and VMs. Optionally Docker, Snap and Flatpak.</td></tr>
-<tr><td><b>Apps</b></td><td>Everything you installed with <a href="https://github.com/community-scripts/ProxmoxVE">community-scripts</a>, with its own updater. Also Pi-hole, AdGuard Home, ioBroker, OctoPrint, Pterodactyl and UniFi. Always behind a snapshot or backup. With a snapshot it is put back if the app does not return.</td></tr>
+<tr><td><b>Apps</b></td><td>What you installed with <a href="https://github.com/community-scripts/ProxmoxVE">community-scripts</a>, with its own updater, when that runs without questions. Also Pi-hole, AdGuard Home, ioBroker, OctoPrint, Pterodactyl and UniFi. Always behind a snapshot or backup. With a snapshot it is put back if the app does not return.</td></tr>
 <tr><td><b>Next Debian or Ubuntu</b></td><td>Debian 11 to 12 and 12 to 13, Ubuntu Server 22.04 to 24.04, one machine at a time. Calculated first, a snapshot before, a check after, and back to the snapshot if it goes wrong.</td></tr>
 <tr><td><b>Windows</b></td><td>Straight from Microsoft or through your WSUS server. Reads the error code when an update fails and repairs step by step.</td></tr>
 <tr><td><b>Home Assistant OS</b></td><td>Core, OS and add-ons, from the same screen.</td></tr>
-<tr><td><b>Proxmox hosts</b></td><td>Updates them, and restarts them one by one after moving the guests away: VMs keep running, containers are usually away for less than a minute. Checks quorum, storage and Ceph in between. Shows beforehand what happens if a host goes down. Runs Proxmox's own checklist for the step from 8 to 9 and says what to do.</td></tr>
+<tr><td><b>Proxmox hosts</b></td><td>Updates them, and restarts them one by one after moving the guests away: VMs that can move keep running, containers are usually away for less than a minute. Checks quorum, storage and Ceph in between. Shows beforehand what happens if a host goes down. Runs Proxmox's own checklist for the step from 8 to 9 and says what to do.</td></tr>
 <tr><td><b>Firewalls</b></td><td>Checks pfSense and OPNsense. Updates them only if you allow it, and never without a snapshot or backup.</td></tr>
 <tr><td><b>Outside Proxmox</b></td><td>A VPS or a Raspberry Pi joins in over SSH, with an account that can only do updates. It waits until you confirmed a backup.</td></tr>
 <tr><td><b>Schedules</b></td><td>Every week, on the last day of the month or a few days after Microsoft's update day. One button pauses the whole cluster. Powered-off machines can be turned on for a moment and off again.</td></tr>
@@ -97,6 +97,8 @@ Nightshift is an independent project and is not affiliated with or endorsed by P
 Everything here is free, without a limit of machines, hosts or time, and at work too. It will not be made smaller. No account. It never tells anyone about your cluster unless you ask it to.
 
 Looking after several clusters or customers? [Nightshift Business](https://nightshift-pve.app/business.html) comes on 1 February 2027. There the updates are also tried on copies by itself before every patch round. Here you do that by hand: `nightshift rehearse ID`. This edition stays free.
+
+Does it save you an evening? You can [sponsor the open source version](https://github.com/sponsors/nightshift-pve), once and with any amount. It is a contribution, not a purchase, and nothing is promised for it. You need a GitHub account, and GitHub charges in US dollars.
 
 ## Licence
 

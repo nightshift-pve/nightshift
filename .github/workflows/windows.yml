@@ -1,0 +1,50 @@
+name: Windows for real
+
+# A whole Windows Server on a throwaway computer: a real cumulative update with its restarts, also on a domain controller. Takes hours, so not with every change.
+on:
+  workflow_dispatch:       # by hand, best in the week after the second Tuesday: then there is something new
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-real
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Windows Server ${{ matrix.year }}, ${{ matrix.role }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        # 2022 joins as soon as the owner has accepted the licence of that evaluation image and put its address in the variable WIN2022_IMAGE
+        year: ${{ fromJSON(vars.WIN2022_IMAGE != '' && '["2022", "2025"]' || '["2025"]') }}
+        role: [server, dc]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch Windows and the drivers
+        env:
+          YEAR: ${{ matrix.year }}
+          WIN2022_IMAGE: ${{ vars.WIN2022_IMAGE }}
+          WIN2025_IMAGE: https://go.microsoft.com/fwlink/?linkid=2293215&clcid=0x409&culture=en-us&country=us
+          VIRTIO: https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/archive-virtio/virtio-win-0.1.302-1/virtio-win-0.1.302.iso
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL    # not used here, and Windows needs the room
+          sudo apt-get update -q >/dev/null && sudo apt-get install -y -q qemu-system-x86 qemu-utils ovmf ntfs-3g parted >/dev/null
+          sudo chmod 666 /dev/kvm
+          d=/win; [ "$(df --output=avail / | tail -1)" -gt "$(df --output=avail /mnt | tail -1)" ] || d=/mnt/win
+          sudo mkdir -p "$d" && sudo chown "$USER" "$d" && echo "PLACE=$d" >>"$GITHUB_ENV" && df -h "$d"
+          [ "$(df --output=avail -k "$d" | tail -1)" -gt $((55 * 1024 * 1024)) ] || { echo "::error::less than 55 GB free, that is not enough for Windows with an update"; exit 1; }
+          name=WIN${YEAR}_IMAGE
+          curl -sSfL --retry 3 -o "$d/image" "${!name}"
+          curl -sSfL --retry 3 -o "$d/virtio.iso" "$VIRTIO"
+          ls -l "$d" && sha256sum "$d/image" "$d/virtio.iso"
+      - name: Update it, restart it and look what Windows has
+        env:
+          YEAR: ${{ matrix.year }}
+          ROLE: ${{ matrix.role }}
+        run: python3 src/build.py && python3 -B src/test/real_winvm.py "$PLACE/work" "$PLACE/image" "$PLACE/virtio.iso" "$YEAR" "$ROLE"

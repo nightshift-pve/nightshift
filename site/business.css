@@ -37,3 +37,5 @@
 .try3 p,.month p{text-wrap:pretty}.top .for,.top .lead,.top .from,.ask .lead,.pricing .lead{text-wrap:balance}
 @media(max-width:1000px){.month{row-gap:34px}}@media(max-width:900px){.top .frame img{margin-left:-7%}}
 @media(max-width:620px){.soon{display:block;width:max-content;margin:12px auto 0}.top .frame img{margin-left:-11%}.flip .frame{aspect-ratio:1.3}}
+.gains{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(20px,3vw,44px);max-width:1000px;margin:clamp(40px,4.5vw,64px) auto 0;text-align:left}.gains li{border-top:1px solid #ffffff26;padding-top:16px}.gains h2{font-size:21px;font-weight:500;letter-spacing:-.015em;line-height:1.3}.gains p{color:var(--mute);padding-top:6px;text-wrap:pretty}
+.top .gains+.frame{margin-top:clamp(40px,4.5vw,64px)}@media(max-width:760px){.gains{grid-template-columns:1fr;gap:18px}}.two .go{padding-top:28px}

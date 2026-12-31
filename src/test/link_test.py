@@ -111,7 +111,7 @@ try:
     def fresh(g): g.begin,g.span,g.lines,g.more=-1e9,60,0,0
     def turn(*tasks,may="update"):
         """What becomes of these tasks: the answers and what was started."""
-        link(may); K.conf=M.link_conf(); K.mem=M.link_memory(K.conf); K.mem["done"]=[]; started.clear(); K.gate.told={}; fresh(K.gate)
+        link(may); K.conf=M.link_conf(); K.mem=M.link_memory(K.conf); K.mem["done"]=[]; started.clear(); K.gate.told={}; fresh(K.gate); K.hour.clear()
         with contextlib.redirect_stdout(io.StringIO()): K.work(list(tasks))
         return [d["text"] for d in K.mem["done"]],[d["ok"] for d in K.mem["done"]],list(started)
     tid=lambda: "t_"+os.urandom(8).hex(); task=lambda do="update",m=("101",),**k: {"id":tid(),"do":do,"machines":list(m) if m is not None else None,"until":int(time.time())+600,"by":"anna",**k}; log=lambda: open(c.d+"/log/web.log").read()
@@ -125,6 +125,26 @@ try:
     n=log().count("\n"); z=turn("x",None,5,[],{},{"id":5},{"id":"t_1"},{"id":"../../x"}); T("without a proper number: nothing, but in the log",z==([],[],[]) and log().count("\n")>n,z)
     z=turn({**task(),"flags":["--rest"],"spec":{"act":"remove"},"op":"configset"}); T("other fields are ignored",z[2]==[("link!anna",{"act":"run","pick":["101"],"os":[]},True)],z)
     z=turn(task(by="an\nna\x1b[31m<b>|link!")); T("a name is only ever a name",z[2][0][0]=="link!anna31mblink" and "\x1b" not in log(),z); z=turn(*[task("check") for _ in range(30)]); T("at most twenty at once",len(z[2])==20 and "10 opdrachten te veel" in log())
+    # nobody over there gets past the test group of this cluster, and nobody floods it
+    K.alone.clear(); z=turn(task(m=("102","101","105"))); T("several machines by name are a group: they wait for the test group like the rest",z[2]==[("link!anna",{"act":"run","pick":["101","102"],"os":[],"group":True},True)],z)
+    z=turn(*[task() for _ in range(7)]); T("one by name goes at once, but not the whole cluster one by one",[x[1].get("group",False) for x in z[2]]==[False]*5+[True]*2,z); K.alone.clear()
+    z=turn(task("check",("101","102"))); T("looking needs no test group","group" not in z[2][0][1],z); started.clear(); e=D.answer({"op":"start","user":"link!anna","spec":{"act":"run","pick":["101","102"]}}); T("the executing part: several by name only as a group",e["code"]==403 and not started,e)
+    # the hours of this cluster
+    hm=lambda m: time.strftime("%H:%M",time.localtime(time.time()+m*60)); inside,past=f"{hm(-5)}-{hm(60)}",f"{hm(60)}-{hm(120)}"; at=lambda h,*t: (setattr(M,"link_conf",lambda: {**was_conf(),"hours":h}),turn(*t),setattr(M,"link_conf",was_conf))[1]; was_conf=M.link_conf
+    z=at(past,task(),task("check")); T("outside the hours of this cluster: no update from there, looking may",z[1]==[False,True] and [x[1]["act"] for x in z[2]]==["check"] and past[:5] in z[0][0],z)
+    z=at(inside,task(m=None),task("check")); T("inside them: with the end, after which nothing new begins",[x[1].get("until") for x in z[2]]==[inside[6:],None],z)
+    def door(h,**x): link("update",hours=h); return D.answer({"op":"start","user":"link!anna","spec":{"act":"run","pick":["101"],"os":[],**x}})["code"]
+    z=[door(past,until=past[6:]),door(inside),door(inside,until="23:59" if inside[6:]!="23:59" else "23:58"),door("",until="05:00"),door("22:00")]; started.clear(); T("the executing part holds the hours too, and hours that are not right are no link",z==[403]*5,z)
+    z=[door(inside,until=inside[6:]),door("")]; T("and inside them it goes",z==[200,200],z); started.clear()
+    link("update"); z=[err(M.link_change,{"do":"hours","hours":h},"root@pam") for h in("22:00","25:00-06:00","22:00-22:00","22-6","")]; T("hours that cannot be are refused",all(x and "22:00-06:00" in x for x in z[:4]) and z[4] is None,z)
+    M.link_change({"do":"hours","hours":"22:00 - 06:00"},"root@pam"); T("hours are kept, and shown",M.link_view()["hours"]=="22:00-06:00"); M.link_change({"do":"hours","hours":"off"},"root@pam"); T("off: always again",M.link_view()["hours"]=="")
+    z=turn(*[task("check") for _ in range(20)]); n=log().count("\n")
+    with contextlib.redirect_stdout(io.StringIO()): [K.work([task("check") for _ in range(20)]) for _ in range(9)]
+    T("sixty tasks in an hour, and the log stays readable",len(started)==60 and [x["ok"] for x in K.mem["done"]].count(True)==60 and "te veel opdrachten" in K.mem["done"][-1]["text"] and log().count("\n")-n<=40+M.LINK_LINES,(len(started),log().count("\n")-n,K.mem["done"][-1]))
+    started.clear(); K.mem["done"]=[]; M.ClusterLock.owner,own=staticmethod(lambda: {"run":"20260101-000000"}),M.ClusterLock.owner; K.work([task("stop",None)]); M.ClusterLock.owner=own; T("stopping is possible after that too","te veel opdrachten" not in K.mem["done"][0]["text"],K.mem["done"])
+    doer=M.Doer(); ends=[]; doer.launch=lambda *a,**k: (ends.append(k["ends"]),"x")[1]; doer.state=lambda n: (False,"klaar"); a=time.time()
+    for spec in({"until":hm(2)},{}): err(doer.begin,M.clean_spec({"act":"run","pick":["101"],**spec},M.inventory()[1]),"root@pam",M.inventory()[1])
+    T("the end is fixed when it is asked for: a start that takes long never makes it tomorrow's",ends[0] and a<ends[0]<=a+121 and ends[1] is None,ends)
     link("update"); no=[("start",{"spec":x}) for x in({"act":"reboot","pick":["101"]},{"act":"remove","pick":["101"]},{"act":"repair","pick":["101"]},{"act":"run","pick":["host:pve1"]},{"act":"run","os":["host"]},{"act":"run","pick":["101"],"flags":["--snapshot"]},{"act":"run","pick":["101"],"rest":True},{"act":"run","pick":["105"]},{"act":"run","pick":["999"]},"x",None)]+[("stop",{"run":"x","force":True})]+[(op,{}) for op in M.NEEDS if op not in("start","stop")]
     started.clear(); z={op+str(q)[:60]:D.answer({**q,"op":op,"user":"link!anna"})["code"] for op,q in no}; T("the executing part: nothing else, whatever is asked",all(x in(403,409,400) for x in z.values()) and not started and len(no)>30,z)
     turn(*[task("onzin") for _ in range(3)]); K.mem["seen"]=dict.fromkeys(map(str,range(1500)),{}); K.work([task("onzin")]); T("remembers the last thousand",len(K.mem["seen"])==1000)
@@ -249,7 +269,7 @@ try:
     adr={"192.0.2.20":"https://192.0.2.20:8443"," 192.0.2.20:9000 ":"https://192.0.2.20:9000","2001:db8::20":"https://[2001:db8::20]:8443","[2001:db8::20]":"https://[2001:db8::20]:8443","[2001:db8::20]:443":"https://[2001:db8::20]:443","over.example":"https://over.example:8443","https://over.example:1/":"https://over.example:1"}
     z=[(k,M.link_address(k)) for k in adr if M.link_address(k)!=adr[k]]+[x for x in("","10.1","1.2.3.4.5","300.1.1.1","http://192.0.2.20","a b","x/y","a@b","192.0.2.20:99999","192.0.2.20:0","x\r\ny",None,5) if "adres klopt niet" not in str(err(M.link_address,x))]; T("an address as people type it",not z,z)
     P2=O.open(); P6=O.open(True); W=Over("two"); W.known[con["id"]]=con["token"]; url=lambda: json.load(open(CF))["url"]; go=lambda a: err(M.link_change,{"do":"address","address":a},"root@pam"); was=open(CF).read(); st=open(c.d+"/log/koppeling.json").read()
-    O.tasks=[task("check")]; e=go(f"127.0.0.1:{P2}"); T("another address of the same server: saved, all the rest stays, and no task is carried out from that",e is None and url()==f"https://127.0.0.1:{P2}" and {**json.loads(was),"url":url(),"through":False}==json.load(open(CF)) and os.stat(CF).st_mode&0o777==0o600 and not started and open(c.d+"/log/koppeling.json").read()==st and O.got[-1][1]["done"]==[],e); O.tasks=[]
+    O.tasks=[task("check")]; e=go(f"127.0.0.1:{P2}"); T("another address of the same server: saved, all the rest stays, and no task is carried out from that",e is None and url()==f"https://127.0.0.1:{P2}" and {**json.loads(was),"url":url(),"through":False,"hours":""}==json.load(open(CF)) and os.stat(CF).st_mode&0o777==0o600 and not started and open(c.d+"/log/koppeling.json").read()==st and O.got[-1][1]["done"]==[],e); O.tasks=[]
     n=O.n(); step(L); T("from then on it calls there",O.n()==n+1 and L.conf["url"]==url() and L.mem["at"]); e=go(f"[::1]:{P6}"); T("over IPv6",e is None and url()==f"https://[::1]:{P6}",e); was=open(CF).read()
     e=go(f"127.0.0.1:{W.port}"); time.sleep(.3); T("another server: the old address stays, and the token was never sent",e and "oude adres blijft" in e and "ander" in e and not any(W.raw) and not W.got and open(CF).read()==was,(e,W.raw))
     z=[]

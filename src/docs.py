@@ -32,7 +32,7 @@ def parts(text):
 
 def body(lines):
     """Headings, tables, lists and examples, recognised by how far they are indented."""
-    out, kind = [], ""
+    out, kind, at = [], "", 0
 
     def turn(to):
         nonlocal kind
@@ -54,11 +54,12 @@ def body(lines):
             out.append(f"<li>{E(t[2:])}")
         elif kind == "ul" and deep >= 4 and not row and not re.match(r"nightshift |touch ", t):
             out[-1] += " " + E(t)
-        elif kind == "dl" and deep >= 10 and not row:
+        elif kind == "dl" and (deep >= 10 or deep == at) and not row:      # at: where the text of this row began
             out[-1] = out[-1][:-5] + " " + E(t) + "</dd>"
         elif row and not (kind == "pre" and " = " in t):
             turn("dl")
-            out.append(f"<dt>{E(re.sub(' +', ' ', row[1]))}</dt><dd>{E(re.sub(' {2,}', ': ', row[2]))}</dd>")
+            at = deep + row.start(2)
+            out.append(f"<dt{' class=in' * (deep >= 4)}>{E(re.sub(' +', ' ', row[1]))}</dt><dd>{E(re.sub(' {2,}', ': ', row[2]))}</dd>")
         elif deep >= 4 or t.startswith("nightshift "):
             turn("pre")
             out.append(E(t) + "\n")
@@ -82,13 +83,17 @@ def main(file, template):
     name = lambda x: NAMES.get(x, x.capitalize())
     slug = lambda x: name(x).lower().replace(" ", "-")
     side = "".join(f"<div><b>{E(g)}</b>" + "".join(f'<a href="#{slug(x)}">{E(name(x))}</a>' for x in L) + "</div>" for g, L in PAGE)
-    text = "".join(f'<section id="{slug(x)}"><h2>{E(name(x))}</h2>' + (f'<p class="sub">{E(have[x][0][0].upper() + have[x][0][1:])}</p>' if have[x][0] else "") + body(have[x][1]) + "</section>"
+    tasks = {r.split()[0] for r in have["COMMANDS"][1] if r.startswith("  ")}
+    sub = lambda t: E(t if re.match(r"[\w-]+", t) and re.match(r"[\w-]+", t)[0] in tasks else t[0].upper() + t[1:])       # a command stays as it has to be typed
+    text = "".join(f'<section id="{slug(x)}"><h2>{E(name(x))}</h2>' + (f'<p class="sub">{sub(have[x][0])}</p>' if have[x][0] else "") + body(have[x][1]) + "</section>"
                    for _, L in PAGE for x in L)
     head, foot = page[:page.index("<main")], page[page.index("</main>"):]
     head = re.sub(r"<title>.*?</title>", "<title>Documentation: Nightshift</title>", head)
     head = re.sub(r'(name="description" content=")[^"]*', r"\1How to install and use Nightshift: commands, options, settings, tags, patch rounds and the API.", head)
+    head = re.sub(r'(property="og:title" content=")[^"]*', r"\1Nightshift documentation", head)
+    head = re.sub(r'(property="og:description" content=")[^"]*', r"\1How to install and use Nightshift: commands, options, settings, tags, patch rounds and the API.", head)
     head = re.sub(r"nightshift-pve\.app/\w+\.html", "nightshift-pve.app/docs.html", head)
-    print(f'{head}<main class="docs">\n<nav aria-label="Topics">{side}</nav>\n<div><h1>Documentation</h1><p class="lead">The same text is in Nightshift itself: <code>nightshift help</code></p>{text}</div>\n{foot}', end="")
+    print(f'{head}<main class="docs">\n<nav aria-label="Topics">{side}</nav>\n<div id="text"><h1>Documentation</h1><p class="lead">The same text is in Nightshift itself: <code>nightshift help</code></p>{text}</div>\n{foot}', end="")
 
 
 if __name__ == "__main__":

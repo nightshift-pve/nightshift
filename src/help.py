@@ -146,12 +146,16 @@ HELP = {
                            herstart; wat niet weg kan, gaat zolang uit
   2  herstarten            en wachten tot hij terug is
   3  nakijken              diensten, opslag, quorum en Ceph
-  4  machines terug
+  4  machines terug        containers weer met een korte herstart
   - gaat er iets mis, dan stopt het en blijven de andere hosts zoals ze zijn
   - de host waar Nightshift op draait gaat als laatste en gaat zelf verder
   - met HA staat een host zolang in de onderhoudsstand van Proxmox. Er verhuist
-    niets naar een host die jij daar zelf in zette
-  - niet weg kan: lokale opslag, hardware of mappen van de host
+    niets naar een host die jij daar zelf in zette. Komt een host niet goed
+    terug, dan blijft hij erin tot jij hem eruit haalt
+  - een VM in HA die niet weg kan en niet afsluit, zet Proxmox na een uur hard
+    uit
+  - niet weg kan: lokale opslag (ook in een snapshot), hardware of mappen van
+    de host
  Opties
   --skip-fixed             host overslaan als er iets niet weg kan
   --leave                  machines daarna niet terugzetten
@@ -200,7 +204,8 @@ HELP = {
   2  Gewoon                alles zonder tag
   3  Belangrijk            tag important
   4  Proxmox-hosts         één voor één, herstarten met: nightshift hosts
-  - gaat er in de testgroep iets mis, dan blijft de rest staan tot jij kiest
+  - gaat er in de testgroep iets mis, of doet er niemand van mee, dan blijft de
+    rest staan tot jij kiest
  Opties bij on en set
   --week N                 1 t/m 4, of 5 = laatste weekend [standaard: 3]
   --after N                of: het eerste weekend minstens N dagen na de
@@ -212,7 +217,7 @@ HELP = {
   --approve on|off         pas verder na jouw akkoord [standaard: off]
   --hosts  --reboot  --snapshot  --backup  --auto-rollback  --extras  --apps
                            ook on of off
-  --ahead on|off           de dag ervoor een mail met wat er in de weg staat
+  --ahead on|off           de dag ervoor een bericht: wat er in de weg staat
                            [standaard: on]
   --mail end|waves         bericht na afloop of na elke golf [standaard: end]
   --rehearse off           niet meer in de nachten ervoor eerst proberen op een
@@ -253,8 +258,13 @@ HELP = {
  Uitslag
   goed                     bijgewerkt, en wat werkte werkt nog
   ging mis                 de update of iets wat werkte, twee keer achter elkaar
-  niet te beoordelen       al het andere, de reden staat erbij
-  - in de patchronde wachten de laatste twee tot jij kiest
+  niet te beoordelen       wel geprobeerd, maar te weinig bewijs
+  niet uitgevoerd          er is niets geprobeerd: geen backup of geen plek
+  kan niet                 deze machine kan nog niet op een kopie
+  - goed is geen garantie: alleen de services, poorten en adressen die erbij
+    staan zijn bekeken, los van je netwerk en je andere machines
+  - in de patchronde wacht alles wat niet goed is tot jij kiest. Wat niet op
+    een kopie kan gaat gewoon mee
   - goed geldt 14 dagen, voor de versies die zijn geprobeerd
   - gegevens buiten de backup, zoals een map van de host, zijn er niet bij:
     dan is goed niet mogelijk
@@ -265,7 +275,9 @@ HELP = {
   geheugen. De opslag mag met de kopie erbij tot 90% vol raken
   Een bron in je eigen netwerk zet je in rehearse_sources
  Exitcode
-  0 goed   1 ging mis   3 niet te beoordelen
+  0                        goed
+  1                        ging mis
+  3                        niet te beoordelen of niet uitgevoerd
 """,
     "gateway": """ Updates via de host, voor een machine zonder internet
   gateway                  welke machines dit gebruiken, en hun bronnen
@@ -547,6 +559,8 @@ CHECKMK (via piggyback)
     --yes                  niet vragen of het klopt
   connect --allow-updates  dat alsnog toestaan
   connect --view-only      weer alleen meekijken
+  connect --hours 22:00-06:00  alleen dan vandaar bijwerken [standaard: altijd]
+                           off haalt dat weg
   connect --address ADRES  dezelfde server op een ander adres: 192.0.2.20 of
                            192.0.2.20:8443 [standaard: poort 8443]
   connect --through on     updates daar ophalen, voor een cluster dat verder

@@ -109,7 +109,7 @@ def guest_conf(path):
     conf, snaps = parse_conf(text)
     mine = sorted((x for x in snaps if snapshot_time(x)), reverse=True)
     out = {"template": conf.get("template") == "1", "name": conf.get("hostname") or conf.get("name") or path.stem, "ost": conf.get("ostype", ""),
-           "gen": conf.get("vmgenid", ""), "onboot": conf.get("onboot") == "1", "snap": mine[0] if mine else None, "snaps": mine, "times": snap_times(text),
+           "gen": conf.get("vmgenid", ""), "marks": conf_marks(conf), "onboot": conf.get("onboot") == "1", "snap": mine[0] if mine else None, "snaps": mine, "times": snap_times(text),
            "rawtags": [t for t in re.split(r"[;, ]+", conf.get("tags", "")) if t]}
     if len(CONF_SEEN) > 20000:
         CONF_SEEN.clear()
@@ -140,7 +140,7 @@ def inventory():
             if c["template"]:
                 continue
             out.append({"key": path.stem, "id": int(path.stem), "kind": kind, "node": path.parts[-3], "name": c["name"],
-                        "os": real_os(kind, path.stem, c["ost"], seen), "ost": c["ost"], "gen": c["gen"], "onboot": c["onboot"], "snap": c["snap"],
+                        "os": real_os(kind, path.stem, c["ost"], seen), "ost": c["ost"], "gen": c["gen"], "marks": c["marks"], "onboot": c["onboot"], "snap": c["snap"],
                         "snaps": [*c["snaps"]], "times": {**c["times"]}, "rawtags": [*c["rawtags"]], "tags": [t.lower() for t in c["rawtags"]]})
     for name, text in outsiders().items():
         tags = outside(text)[3]
@@ -251,15 +251,18 @@ def look_time(st, j):
 
 def current(st, j):
     """Was it completely up to date then?"""
-    return j["result"] in ("ok", "uptodate") and not pending(j, mode_of(st, j))
+    return j["result"] in ("ok", "uptodate") and not pending(j, mode_of(st, j)) and not blind(j)
 
 
 def latest(runs):
     """Per machine what was last known: (check or update, restart needed, backup)."""
     seen = {}
     for st in runs:
+        cut = not st["done"] and st["mode"] in ("run", "upgrade") and not running(st)
         for j in st["jobs"]:
             m = seen.setdefault(j["key"], {})
+            if cut and j["start"] and not j["result"]:      # killed or no power halfway an update: how it is now is unknown, so not what was seen before that
+                j = {**j, "result": "failed", "msg": f"afgebroken bij '{j['phase']}'", "end": j["start"]}
             if j["sys"]:
                 m.setdefault("sys", j["sys"])
             if not j["result"]:
@@ -368,6 +371,7 @@ def cmd_changes(argv):
     return 0
 
 
+HALF_SEEN = "niet zeker of alles bij is"
 STALE = 30 * 86400          # not up to date for this long stands out
 
 
@@ -409,6 +413,8 @@ def standing(g, m):
     elif pending(j, st["mode"]):
         n = re.match(r"\d{1,6}", j["msg"])
         r["s"], r["u"] = "up", int(n[0]) if n else 1
+    elif why := blind(j):       # it could not see everything, so nobody knows whether it is up to date
+        r["s"], r["t"], r["why"] = "bad", HALF_SEEN, why
     else:
         r["s"], r["t"] = ("re", "herstart nodig") if r["reboot"] else ("ok", "up-to-date")
     return r
@@ -674,6 +680,8 @@ def machines(runs):
     for g in inv:
         try:
             m = seen.get(g["key"], {})
+            if "look" in m and (was := m["look"][0].get("marks")) and not same_marks(was, g.get("marks")):       # another machine that got this number: nothing is known about it
+                m = {}
             old = "look" in m and (m["look"][0]["end"] or m["look"][1]["start"]) < back.get(g["key"], 0)
             rows.append(standing(g, {k: m.get(k) for k in ("backup", "sys")} if old else m))
             if "look" in m and not old:
@@ -750,7 +758,7 @@ def services(c, r, now):
     elif old:
         out.append((3, "Updates", "-", f"laatste controle is {ago(now - r['at'])} geleden"))
     elif r["s"] == "bad":
-        out.append((1 if r["t"] == LOOK["unhealthy"][2] else 2, "Updates", "-", ": ".join(x for x in (r["t"], r["why"]) if x)))
+        out.append((1 if r["t"] in (LOOK["unhealthy"][2], HALF_SEEN) else 2, "Updates", "-", ": ".join(x for x in (r["t"], r["why"]) if x)))
     else:
         n = r["u"]
         out.append((1 if n and n >= c["warn"] else 0, "Updates", f"updates={n};{c['warn']}",
@@ -2368,6 +2376,7 @@ class Doer:
 
     def begin(self, spec, user, inv, ends=None, order=None):
         argv, label = spec_argv(spec), spec_label(spec, inv)
+        ends = ends or (clock_after(spec["until"], time.time()) if spec.get("until") else None)       # now: when the run gets there this hour may just be over, and then it would mean tomorrow's
         try:
             load_config()       # otherwise the run reports it, with the address or password that is in it
         except BadConfig:
@@ -3826,6 +3835,9 @@ def cmd_uninstall(argv):
     if Path(door_lease("host")).exists():       # a run that was killed left the way out of this node itself; it would end by itself
         HostGate(members().local).down()
     row, left = lambda name, text: print(Said(f"  {T(name):<18} {T(text)}"), flush=True), []
+    snaps = []
+    with contextlib.suppress(OSError, Fail):
+        snaps = [] if home_node() else [(g["name"], g["snaps"]) for g in inventory()[1] if g.get("snaps")]
     had = (ETC / "systemd/system/nightshift-web.service").exists()
     quietly(cmd_web, ["off"])
     if had:
@@ -3879,6 +3891,10 @@ def cmd_uninstall(argv):
     except (OSError, Fail):
         pass
     row("script", "weg" if had else "was er niet")
+    if snaps:       # nobody tidies those up any more, and they grow until the storage is full
+        print("\nBlijven staan: snapshots van voor een update. Haal ze zelf weg in Proxmox, want ze blijven groeien")
+        for name, L in snaps:
+            print(Said(f"  {name}: {', '.join(L)}"))
     if keep := left if a.purge else kept:
         print("\nBewaard, verwijder ze zelf als je ze niet meer nodig hebt")
         for f in keep:

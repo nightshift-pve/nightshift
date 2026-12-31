@@ -581,9 +581,11 @@ def cmd_rollback(argv):
                         "--unprivileged", g.conf.get("unprivileged", "0")]
             else:
                 argv = ["qmrestore", b["volid"], g.key, "--force", "1"]
+            had = g.conf.get("vmgenid", "")
             r = g.node.run(argv, timeout=12 * 3600)
             if r.rc != 0:
                 raise Fail(f"terugzetten mislukt, {g.name} staat nu uit: {r.error}")
+            keep_gen(g, had)
             g.reload()
             for card in stray_cards(g.conf) if g.kind == "vm" else ():      # made while an update went through the host: without its network the VM does not start
                 g.node.run(["qm", "set", g.key, "--delete", card], timeout=120)

@@ -12,9 +12,12 @@ LINK_AHEAD, LINK_TASKS, LINK_SEEN = 900, 20, 1000       # a task runs out within
 LINK_RUNS, LINK_ROWS, LINK_TOTAL = 5, 500, 40_000        # runs with details per answer, security updates per machine and in all
 LINK_AGAIN = 86400          # the same run not again within this time
 LINK_PLACES = 3             # of the queue, so there is always room for people
+LINK_HOURLY = 60            # tasks in an hour, nobody clicks that often: each one writes a line in the log, and a switch writes the settings
+LINK_ALONE = 5              # updates in a day of one machine by name. After that it waits for the test group like the rest, or the whole cluster could go one by one
 LINK_LINES = 5              # refusals in the log in one go, after that they are only counted
 LINK_DO = {"check": "controleren", "update": "bijwerken", "stop": "stoppen", "approve": "akkoord geven", "rehearse": "eerst op een kopie proberen"}
 LINK_FORM = {"url": r"https://[\x21-\x7e]{1,300}", "print": r"([0-9a-f]{64})?", "id": r"c_[0-9a-f]{16}", "token": r"[A-Za-z0-9_-]{43}"}
+LINK_HOURS = r"(?:[01]\d|2[0-3]):[0-5]\d-(?:[01]\d|2[0-3]):[0-5]\d"      # when an update may start from there
 LINK_MAY = {"view": "alleen meekijken", "update": "meekijken, controleren en bijwerken"}
 
 
@@ -25,8 +28,8 @@ class LinkGone(Fail):
 def link_conf():
     """The link as an administrator made it, or None."""
     d = read_json(LINK_FILE, {})
-    good = d.get("may") in LINK_MAY and all(isinstance(d.get(k), str) and re.fullmatch(form, d[k]) for k, form in LINK_FORM.items())
-    return {**d, "through": d.get("through") is True and bool(d["print"]), "by": str(d.get("by") or ""), "since": d["since"] if type(d.get("since")) is int else 0} if good else None
+    good = d.get("may") in LINK_MAY and all(isinstance(d.get(k), str) and re.fullmatch(form, d[k]) for k, form in LINK_FORM.items()) and re.fullmatch(f"({LINK_HOURS})?", str(d.get("hours") or ""))
+    return {**d, "through": d.get("through") is True and bool(d["print"]), "hours": d.get("hours") or "", "by": str(d.get("by") or ""), "since": d["since"] if type(d.get("since")) is int else 0} if good else None
 
 
 def link_memory(conf):
@@ -46,6 +49,20 @@ def link_role():
     return 2 if conf and conf["may"] == "update" else 0
 
 
+def link_when(hours):
+    return f"tussen {hours[:5]} en {hours[6:]}" if hours else "altijd"
+
+
+def link_hours(hours):
+    """Refuses outside the hours of this cluster. Returns when they end, for the run: after that nothing new begins."""
+    if not hours:
+        return None
+    (a, b), now = hours.split("-"), time.strftime("%H:%M")
+    if not (a <= now < b if a < b else now >= a or now < b):
+        raise Deny(f"vanaf het centraal overzicht mag hier alleen tussen {a} en {b} worden bijgewerkt")
+    return b
+
+
 def link_check(op, q, inv):
     """The limits of the central overview, in the executing part: checking or updating guests and stopping that, without a single choice of its own."""
     if op == "stop" and not q.get("force"):
@@ -53,13 +70,16 @@ def link_check(op, q, inv):
     if op in ("approve", "rehearsals"):
         return None
     s = q.get("spec")
-    if op != "start" or not isinstance(s, dict) or s.get("act") not in ("check", "run") or any(v for k, v in s.items() if k not in ("act", "pick", "os")):
+    if op != "start" or not isinstance(s, dict) or s.get("act") not in ("check", "run") or any(v for k, v in s.items() if k not in ("act", "pick", "os", "group", "until")) \
+            or s["act"] == "run" and len(s.get("pick") or []) > 1 and s.get("group") is not True:       # several by name would not wait for the test group
         raise Deny("dit kan niet via het centraal overzicht")
     guests = {g["key"]: g for g in inv if g["kind"] != "host"}
     if any(o not in ("linux", "windows") for o in s.get("os") or []) or any(not isinstance(k, str) or k not in guests for k in s.get("pick") or []):
         raise Deny("deze machines kunnen niet via het centraal overzicht")
     if s["act"] == "run" and any("noupdate" in guests[k]["tags"] for k in s.get("pick") or []):
         raise Deny("deze machine is hier uitgesloten van bijwerken")
+    if (s.get("until") or None) != (link_hours((link_conf() or {}).get("hours")) if s["act"] == "run" else None):
+        raise Deny("dit kan niet via het centraal overzicht")
     return None
 
 
@@ -316,6 +336,15 @@ def link_change(q, user):
                 known_everywhere({"connect.through"})       # an older node goes on fetching everything itself
             link_write(conf, {**conf, "through": q["on"]})
             return {}, f"updates ophalen via het centraal overzicht: {'aan' if q['on'] else 'uit'}"
+        if q.get("do") == "hours" and isinstance(q.get("hours"), str):
+            hours = re.sub(r"\s", "", q["hours"])
+            hours = "" if hours == "off" else hours
+            if hours and (not re.fullmatch(LINK_HOURS, hours) or hours[:5] == hours[6:]):
+                raise Usage("schrijf de uren zo: 22:00-06:00")
+            if hours and hours != conf["hours"]:
+                known_everywhere({"connect.hours"})         # an older node would carry on at any hour
+            link_write(conf, {**conf, "hours": hours})
+            return {}, f"bijwerken vanaf het centraal overzicht mag nu: {link_when(hours)}"
         if q.get("do") != "may" or type(q.get("update")) is not bool:
             raise Usage("onbekende opdracht")
         may = "update" if q["update"] else "view"
@@ -339,7 +368,7 @@ def link_view():
     m = link_memory(conf)
     sign = "gone" if m["gone"] else "quiet" if over(m["at"], LINK_QUIET) and over(conf["since"], LINK_QUIET) else ""
     home = home_node() if sign or not m["at"] else None
-    return {"on": True, "url": conf["url"], "since": conf["since"], "by": conf["by"], "may": conf["may"], "through": conf["through"], "there": None if home else m["there"], "direct": bool(conf["print"]), "node": home, "at": None if home else m["at"] or None,
+    return {"on": True, "url": conf["url"], "since": conf["since"], "by": conf["by"], "may": conf["may"], "hours": conf["hours"], "through": conf["through"], "there": None if home else m["there"], "direct": bool(conf["print"]), "node": home, "at": None if home else m["at"] or None,
             "why": "" if home else m["why"], "sign": "" if home else sign}
 
 
@@ -497,10 +526,10 @@ def link_copies(cfg, rows):
     out = []
     for x in view["rows"] if view else sorted(rehearsal_rows(here), key=lambda x: int(x["key"]) if x["key"].isdigit() else 0):
         d = seen.get(x["key"], {})
-        last = d.get("run") and {"at": int(d["at"]), "result": "never" if d.get("never") else d["s"] if d.get("s") in ("good", "bad") else "unknown", "text": cap(T(d.get("why") or ""))[:300],
+        last = d.get("run") and {"at": int(d["at"]), "result": "never" if d.get("never") else d["s"] if d.get("s") in ("good", "bad") else "unknown", "ran": not not_done(d), "text": cap(T(d.get("why") or ""))[:300],
                                  "updates": len(d.get("done") or []), "notes": [cap(T(str(n)))[:300] for n in (d.get("notes") or [])[:5]]}
         if view or last:
-            out.append({"id": x["key"], "name": here[x["key"]]["name"], "state": x["s"], "why": cap(T(x["why"]))[:300], "waits": bool(x.get("waits")), "last": last or None})
+            out.append({"id": x["key"], "name": here[x["key"]]["name"], "state": x["s"], "why": ". ".join(cap(T(y)) for y in (*left_behind(x["key"]), x["why"]) if y)[:300], "waits": bool(x.get("waits")), "last": last or None})
     return {"on": on, "from": view["from"] if view else "", "nights": view["nights"] if view else [], "busy": rehearsal_busy(), "machines": out[:5000]}
 
 
@@ -556,6 +585,17 @@ class Link:
     def __init__(self):
         self.runs, self.gate, self.conf, self.mem, self.kept = Runs(), LinkGate(), None, {}, ("", 0)
         self.due, self.tries, self.raw, self.sum, self.made, self.marks, self.names = 0, 0, b"", "", 0, None, []
+        self.hour, self.alone = [], []         # when the last tasks came, and the updates of one machine by name
+
+    @staticmethod
+    def often(times, most, span):
+        """Whether there were already this many within the span. If not, this one counts."""
+        now = time.monotonic()
+        times[:] = [t for t in times if now - t < span]
+        if len(times) >= most:
+            return True
+        times.append(now)
+        return False
 
     def loop(self):
         while True:
@@ -744,6 +784,8 @@ class Link:
             raise Deny("deze opdracht is verlopen, of de klok van dit cluster loopt voor" if until <= now else "deze opdracht is te lang geldig, of de klok van dit cluster loopt achter")
         if self.mem["from"] and until <= self.mem["from"] + LINK_AHEAD + 60:
             raise Deny("deze node heeft het net overgenomen, probeer het over een kwartier nog een keer")
+        if do != "stop" and self.often(self.hour, LINK_HOURLY, LINK_HOUR):        # stopping is always possible
+            raise Deny("er komen te veel opdrachten van het centraal overzicht, probeer het over een uur nog een keer")
         if do == "approve":
             return self.approve(t, user)
         if do == "rehearse":
@@ -758,10 +800,14 @@ class Link:
         if do == "update":
             if paused(calm_config()):
                 raise Deny("het cluster is gepauzeerd, er wordt niets bijgewerkt")
+            ends = link_hours(self.conf["hours"])
             keys = keys and [k for k in keys if "noupdate" not in guests[k]["tags"]]
             if keys == []:
                 raise Deny("deze machine is hier uitgesloten van bijwerken")
-        a = self.pass_on("start", user, queue=True, spec={"act": "check" if do == "check" else "run", "pick": sorted(set(keys or [])), "os": [] if keys else ["linux", "windows"]})
+        pick = sorted(set(keys or []))
+        more = {"until": ends} if do == "update" and ends else {}
+        more |= {"group": True} if do == "update" and pick and (len(pick) > 1 or self.often(self.alone, LINK_ALONE, LINK_AGAIN)) else {}
+        a = self.pass_on("start", user, queue=True, spec={"act": "check" if do == "check" else "run", "pick": pick, "os": [] if pick else ["linux", "windows"], **more})
         return "in de wachtrij" if a.get("queued") else "gestart"
 
     def approve(self, t, user):
@@ -811,9 +857,10 @@ def cmd_connect(argv):
     p.add_argument("--view-only", action="store_true")
     p.add_argument("--address")
     p.add_argument("--through", choices=("on", "off"))
+    p.add_argument("--hours")
     p.add_argument("--yes", action="store_true")
     a = p.parse_args(argv)
-    if sum(map(bool, (a.allow_updates, a.view_only, a.address is not None, a.through, a.code == "off"))) > 1 or a.code and (a.address is not None or a.through):
+    if sum(map(bool, (a.allow_updates, a.view_only, a.address is not None, a.through, a.hours is not None, a.code == "off"))) > 1 or a.code and (a.address is not None or a.through or a.hours is not None):
         raise Usage("zo werkt dat niet, zie: nightshift help connect")
     if a.code and a.code != "off":
         if not home_node() and not (ETC / "systemd/system/nightshift-web.socket").exists():
@@ -822,14 +869,15 @@ def cmd_connect(argv):
         print(f"  Mag:      {LINK_MAY['update' if a.allow_updates else 'view']}")
         print("  Hosts, instellingen, terugzetten en uitzetten kan daar nooit.")
         print("  Van de instellingen alleen: eerst op een kopie proberen, aan of uit." if a.allow_updates else "", end="\n" * a.allow_updates)
+        print("  Wacht de patchronde op akkoord, dan kan dat daar ook. Die ronde doet dan alles wat erin staat, ook de hosts." if a.allow_updates else "", end="\n" * a.allow_updates)
         print("  Updates daar ophalen staat uit. Dat zet je apart aan: nightshift connect --through on\n")
         if not a.yes and not link_agreed("Dit cluster hieraan koppelen?"):
             print("Er is niets veranderd.")
             return 1
         print(cap(T(link_change({"do": "on", "code": a.code, "update": a.allow_updates}, "root@pam")[1])))
         return 0
-    if a.code == "off" or a.allow_updates or a.view_only or a.address is not None or a.through:
-        got, text = link_change({"do": "off"} if a.code else {"do": "through", "on": a.through == "on"} if a.through else {"do": "address", "address": a.address} if a.address is not None else {"do": "may", "update": a.allow_updates}, "root@pam")
+    if a.code == "off" or a.allow_updates or a.view_only or a.address is not None or a.through or a.hours is not None:
+        got, text = link_change({"do": "off"} if a.code else {"do": "through", "on": a.through == "on"} if a.through else {"do": "address", "address": a.address} if a.address is not None else {"do": "hours", "hours": a.hours} if a.hours is not None else {"do": "may", "update": a.allow_updates}, "root@pam")
         print(cap(T(text)))
         if got.get("told") is False:
             print("Daar is dat niet aangekomen. Haal dit cluster daar zelf ook weg.")
@@ -843,6 +891,8 @@ def cmd_connect(argv):
     when_ = lambda t: time.strftime("%d-%m-%Y %H:%M", time.localtime(t))
     print(f"  Adres:    {v['url']}")
     print(f"  Mag:      {LINK_MAY[v['may']]}")
+    if v["may"] == "update":
+        print(f"  Uren:     {link_when(v['hours'])}")
     print(f"  Updates:  {link_through(v)}")
     print(f"  Sinds:    {when_(v['since'])}")
     print(f"  Contact:  loopt via node {v['node']}" if v["node"] else f"  Contact:  {when_(v['at'])}" if v["at"] else "  Contact:  nog niet")

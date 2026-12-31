@@ -3950,6 +3950,7 @@ case $1 in
       printf 'os=%s\npretty=%s\nappliance=%s\nfamily=%s\nver=%s\nend=%s\n' "$ID" "$PRETTY_NAME" "$app" "$fam" "${VERSION_CODENAME:-$VERSION_ID}" "$SUPPORT_END"
       m=$R/var/lib/nightshift-backup          # touched by the backup script of whoever owns the machine
       [ -e "$m" ] && t=$(stat -c %Y "$m" 2>/dev/null || stat -f %m "$m" 2>/dev/null) && echo "saved=$(($(date +%s) - t))"
+      grep -qsxE 'samba(:.*)?' "$R"/proc/[0-9]*/comm && echo dc=1         # only a domain controller runs this one, a file server has smbd
       :
     )
     ;;

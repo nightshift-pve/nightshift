@@ -113,6 +113,55 @@ def c_older():
     """A run that waited, and Nightshift was updated meanwhile: its plan does not know the new settings."""
     s=op("ouder"); s.g(101,"a"); s.pu("run","101"); M=mod(s); d=sorted(glob.glob(s.d+"/log/20*"))[-1]; p=json.load(open(d+"/plan.json")); p["cfg"].pop("fstrim"); json.dump(p,open(d+"/plan.json","w"))
     s.t("a setting that is not in the plan has its usual value",M.Worker(d).cfg.get("fstrim")==M.DEFAULTS["fstrim"])
+def c_untested():
+    """A test group of which nobody was updated says nothing, so the rest does not simply go on."""
+    s=cl("proefuit"); s.g(101,"test1",tags="canary",status="stopped"); s.g(102,"web"); M=mod(s); nu(s,M,hosts=False); MSG.clear(); tik(s); st=M.round_state(); s.out+=str(st)+str(MSG)
+    s.t("the whole test group was off: the rest waits, with one message",UP(s,102)==["a","b"] and st["waves"]["test"]["state"]=="bad" and "deed niet mee: staat uit" in st["held"] and len(MSG)==1 and "deed niet mee" in MSG[0]); s.pu("round","go"); tik(s); s.t("somebody lets it go on",UP(s,102)==[])
+    s=cl("proefdeel"); s.g(101,"test1",tags="canary"); s.g(103,"test2",tags="canary",status="stopped"); s.g(102,"web"); M=mod(s); nu(s,M,hosts=False); tik(s); s.t("one of two took part: it goes on",UP(s,102)==[] and not M.round_state()["held"])
+    s=cl("proeflaat"); s.g(101,"test1",tags="canary"); s.g(102,"web"); M=mod(s); mon=nu(s,M,hosts=False); s.pu("run","101"); d=sorted(glob.glob(s.d+"/log/20*"))[-1]; z=json.load(open(d+"/state.json")); p=json.load(open(d+"/plan.json")); p["round"]=mon+":test"; json.dump(p,open(d+"/plan.json","w"))
+    z["stop"]="eindtijd 06:00 bereikt"; z["jobs"][0].update(result="skipped",msg="run gestopt: eindtijd 06:00 bereikt",updated=0); json.dump(z,open(d+"/state.json","w")); json.dump({"up":["a"]},open(s.d+"/guests/101/state.json","w")); M.round_state(lambda q:q["waves"].update(test={"state":"busy","start":time.time()-60,"since":time.time()-60,"tag":mon+":test"})); tik(s)
+    r=[x["round"].split(":")[1] for x in rr(s)]; s.out+=str(r); s.t("the evening was over before anybody had a turn: the test group still goes first",r==["test","test","normal"] and UP(s,101)==[] and UP(s,102)==[])
+    s=cl("proefweg"); s.g(101,"test1",tags="canary",state={"up":["a"],"upfail":9}); s.g(102,"web"); s.g(103,"nieuw"); M=mod(s); nu(s,M,hosts=False); tik(s); a=M.round_state()["held"]
+    for i,(old,new) in {101:("tags: canary\n",""),103:("hostname: nieuw\n","hostname: nieuw\ntags: canary\n")}.items():
+        c=f"{s.d}/pve/nodes/pve1/lxc/{i}.conf"; x=open(c).read(); assert old in x, x; open(c,"w").write(x.replace(old,new))
+    for d in glob.glob(s.d+"/log/20*-*"): os.utime(d,(time.time()-3600,)*2)       # that was a while ago
+    s.pu("round","again"); tik(s); st=M.round_state(); s.out+=a+str(st); s.t("the tag went to another machine and the test runs again: nobody was in it, so the rest waits",bool(a) and UP(s,102)==["a","b"] and "deed niet mee: er is niemand bijgewerkt" in st["held"])
+def c_cut():
+    """The process is killed halfway an update: what was seen before that is no longer true."""
+    s=op("halverwege"); s.g(101,"a",state={"up":[]}); s.g(102,"b",state={"up":[]}); s.pu("check","all"); time.sleep(1.1); M=mod(s); json.dump({"up":["x"],"slow":3},open(s.d+"/guests/101/state.json","w")); p=go(s,"run","101","--plain")
+    for _ in range(600):
+        L=[f for f in sorted(glob.glob(s.d+"/log/20*/state.json"))[1:]]; z=json.load(open(L[-1])) if L else {"jobs":[]}
+        if any(j["phase"]=="updaten" for j in z["jobs"]): break
+        time.sleep(.05)
+    a=rij(M,101); kill(z["pid"],s.d); done(s,p); time.sleep(.3); r=rij(M,101); s.out=str((a["s"],r)); s.t("while it goes on nothing changes, after that it needs a look",a["s"]=="ok" and r["s"]=="bad" and "afgebroken bij 'updaten'" in r["why"] and rij(M,102)["s"]=="ok")
+    cmk=M.cmk_output(M.load_config(),M.Runs().all()); s.out=cmk; s.t("Checkmk hears it",'2 "Updates" - mislukt: afgebroken bij' in cmk); m=next(m for m in M.link_report(M.Runs().all(),"view")["machines"] if m["id"]=="101"); s.out=str(m); s.t("so does the central overview",m["state"]=="attention" and "afgebroken" in m["reason"])
+    shutil.rmtree(s.d+"/pve/pve-update.lock",ignore_errors=True); time.sleep(3); s.pu("check","101"); s.t("a new look clears it",rij(M,101)["s"]=="ok")
+def c_half():
+    """A source of updates that cannot be read: nothing found is not the same as nothing there."""
+    s=op("halfgezien"); s.g(101,"web",state={"up":[]}); L=s.d+"/guests/101/etc/apt/sources.list"; good="deb http://deb.debian.org/debian trixie main\n"; open(L,"w").write(good); s.pu("check","all"); M=mod(s); r=rij(M,101); was=r["cur"]; s.t("all is well: up to date",r["s"]=="ok" and was); time.sleep(1.1)
+    open(L,"w").write(good+"deb http://stuk.example/debian-security trixie-security main\n"); s.pu("check","all"); r=rij(M,101); s.out+=str(r); s.t("not called up to date, and why",r["s"]=="bad" and r["t"]==M.HALF_SEEN and r["why"].startswith("repo bestaat niet")); s.t("the day it was last completely up to date stays",r["cur"]==was)
+    cmk=M.cmk_output(M.load_config(),M.Runs().all()); s.out=cmk; s.t("Checkmk warns",'1 "Updates" - niet zeker of alles bij is: repo bestaat niet' in cmk); m=next(m for m in M.link_report(M.Runs().all(),"view")["machines"] if m["id"]=="101"); s.out=str(m); s.t("so does the central overview",m["state"]=="attention" and "repo" in m["reason"])
+def c_round():
+    """The state of the round cannot be read: whether it was paused or skipped is not known any more."""
+    for name,text in(("leeg",""),("lijst","[]")):
+        s=cl("ronde"+name); s.g(102,"web"); M=mod(s); nu(s,M,hosts=False); M.round_state(lambda z:z.update(paused=True)); was=json.load(open(s.d+"/log/ronde.json")); open(s.d+"/log/ronde.json","w").write(text); MSG.clear(); tik(s); tik(s); s.out+=str(MSG)
+        s.t(f"damaged ({name}): it stays paused, and says so once",s.rc==0 and UP(s,102)==["a","b"] and M.round_view()["state"]=="paused" and len(MSG)==1 and "op pauze" in MSG[0])
+    json.dump(was,open(s.d+"/log/ronde.json","w")); s.pu("round","resume"); tik(s); s.t("and goes on when somebody says so",UP(s,102)==[])
+    s=cl("rondevol"); s.g(102,"web"); M=mod(s); nu(s,M,hosts=False); MSG.clear(); p=subprocess.run(["bash","-c",'ulimit -f 0; exec "$0" "$@"',sys.executable,PU,"_round"],env=dict(s.env(),PATH=os.environ["PATH"],INVOCATION_ID="1"),stdin=subprocess.DEVNULL,capture_output=True,text=True,timeout=90)
+    s.out=p.stdout+p.stderr+str(MSG); s.t("nothing can be written: the round does not stay away in silence",p.returncode==1 and UP(s,102)==["a","b"] and len(MSG)==1 and "De patchronde kon niet verder" in MSG[0]); tik(s); s.t("with room again it simply goes on",UP(s,102)==[])
+def c_seen():
+    """The state of the round was lost, and somebody already let it go on from the screen, before the round itself had looked."""
+    s=cl("rondegezien"); s.g(102,"web"); M=mod(s); M.round_kick=lambda: None; nu(s,M,hosts=False); was=json.load(open(s.d+"/log/ronde.json")); open(s.d+"/log/ronde.json","w").write(""); M.round_act("resume"); M.round_state(lambda z: z.update({k:was[k] for k in("month","moved")})); MSG.clear(); tik(s); s.out+=str(MSG)
+    s.t("resumed before it was told: it simply goes on, and does not say that it is paused",UP(s,102)==[] and not any("op pauze" in x for x in MSG))
+def c_number():
+    """Proxmox gives the number of a removed machine to the next one: what was known is about the old one."""
+    s=op("nummer"); net=lambda x: f"net0: name=eth0,bridge=vmbr0,hwaddr=BC:24:11:00:00:{x},type=veth\n"; s.g(101,"web",state={"up":[]},extra=net("01")); s.g(102,"db",state={"up":[]}); s.pu("check","all"); M,D,F=start(s); r=rij(M,101); s.t("known",r["s"]=="ok" and rij(M,102)["s"]=="ok")
+    f=s.d+"/pve/nodes/pve1/lxc/101.conf"; was=open(f).read(); time.sleep(.01); open(f,"w").write(was.replace("hostname: web","hostname: web2")); s.t("another name is still the same machine",rij(M,101)["s"]=="ok")
+    open(f,"w").write(was.replace("BC:24:11:00:00:01","BC:24:11:00:00:02")); r=rij(M,101); s.out=str(r); s.t("another machine: not up to date, but not looked at yet",r["s"]=="new" and r["backup"] is None and rij(M,102)["s"]=="ok"); F.step(); s.out=str(D.log); s.t("and it is checked by itself",D.log and D.log[-1][0]==["_look","101"] and rij(M,101)["s"]=="ok")
+    d=sorted(glob.glob(s.d+"/log/20*"))[-1]; z=json.load(open(d+"/state.json")); [j.pop("marks") for j in z["jobs"]]; json.dump(z,open(d+"/state.json","w")); s.t("a run of an older version still counts",rij(M,101)["s"]=="ok")
+def c_remove():
+    """Nightshift goes: nobody tidies up its snapshots after that."""
+    s=op("weghalen"); s.g(101,"a"); s.g(102,"b"); s.pu("run","101","--snapshot"); s.pu("uninstall"); s.t("it names the snapshots that stay",s.rc==0 and re.search(r"Blijven staan: snapshots.*\n  a: pveupd-\d{8}-\d{6}\n",s.out) and "  b:" not in s.out)
 if __name__=="__main__":
     try:
         for n in sys.argv[1:] or [x for x in dir() if x.startswith("c_")]: globals()[n]()

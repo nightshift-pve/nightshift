@@ -1006,7 +1006,7 @@ als ze weer kunnen, zolang het venster van die run open is|when they are availab
 Teruggezet wacht op jou|Restored waits for you
 de planning slaat die machine over tot je hem vrijgeeft|the schedule skips that machine until you release it
 De dag ervoor nakijken|Check the day before
-je krijgt om 9 uur een mail met wat er in de weg staat|you get an email at 9:00 with what is in the way
+je krijgt om 9 uur een bericht met wat er in de weg staat|you get a message at 9:00 with what is in the way
 {} doet weer mee|{} is included again
 {} doen weer mee|{} are included again
 teruggezet op {}, wacht tot je hem vrijgeeft|restored on {}, waiting for you to release it
@@ -1314,7 +1314,7 @@ Ook bijwerken?|Also update?
 Daar is dit cluster losgekoppeld. Verbreek het hier ook.|This cluster was disconnected over there. Disconnect it here too.
 Loopt via node ${}, kijk daar.|Runs from node ${}, look there.
 Al een tijd niets gehoord.|Nothing heard for a while.
-Controleren, bijwerken, stoppen, de patchronde goedkeuren en eerst op een kopie proberen aan- of uitzetten. Nooit hosts, andere instellingen, terugzetten of uitzetten.|Checking, updating, stopping, approving the patch round and switching trying on a copy first on or off. Never hosts, other settings, restoring or powering off.
+Controleren, bijwerken, stoppen, de patchronde goedkeuren en eerst op een kopie proberen aan- of uitzetten. Nooit zelf hosts, andere instellingen, terugzetten of uitzetten. Een goedgekeurde ronde doet wel alles wat erin staat, ook de hosts.|Checking, updating, stopping, approving the patch round and switching trying on a copy first on or off. Never hosts by itself, other settings, restoring or powering off. A round that is approved does everything that is in it, the hosts as well.
 Akkoord van|Approved by
 Ook controleren, bijwerken, stoppen, de patchronde goedkeuren en eerst op een kopie proberen aan- of uitzetten.|Checking, updating, stopping, approving the patch round and switching trying on a copy first on or off too.
 Er verandert niets op dit cluster.|Nothing changes on this cluster.
@@ -1351,6 +1351,9 @@ Toestaan|Allow
 Opnieuw koppelen kan alleen met een nieuwe code.|Connecting again needs a new code.
 Daar is het niet aangekomen. Haal dit cluster daar zelf ook weg.|It did not get through. Remove this cluster over there yourself too.
 Ander adres|Another address
+Op welke uren|At which hours
+Buiten deze uren wordt bijwerken van daar geweigerd. Leeg is altijd. De patchronde houdt haar eigen tijden.|Outside these hours an update from there is refused. Empty means always. The patch round keeps its own times.
+Uren gewijzigd|Hours changed
 Voor dezelfde server. Een naam hoeft niet, een IP-adres is genoeg.|For the same server. No name is needed, an IP address is enough.
 Adres gewijzigd|Address changed
 Wijzigen|Change
@@ -1397,6 +1400,7 @@ Het cluster is hervat|The cluster is resumed
 Kies 1 tot en met 21 dagen|Choose 1 to 21 days
 Kies 1 tot en met 28 dagen|Choose 1 to 28 days
 Niet te beoordelen|Cannot be judged
+Niet uitgevoerd|Not carried out
 Nog niet geprobeerd|Not tried yet
 Kan niet op een kopie|Not possible on a copy
 Gaat zonder proef mee|Goes along untried

@@ -18,10 +18,12 @@ OWN_SIGNS = {"mariadb": re.compile(r"mariadbd?([-.@].*server.*|@.*|-\d.*)?", re.
 COPIES = ETC_PVE / "nightshift-copies"      # the journal: one line per copy, visible on every node
 COPY_FIRST, COPY_LAST, COPY_LONGEST = 990001, 999999, 4 * 3600
 COPY_FULL = 90      # a storage may not get fuller than this many percent with a copy on it
+COPY_AWAY = 95, 512     # while a copy runs: fuller than this many percent, or less memory (MB) left on the node, and the copy goes. The real machines need it
 COPY_NET = ClosedNet(None)                  # its names and addresses
 REHEARSED = LOGDIR / "rehearsed.json"       # {number: the last result}
 REHEARSAL_VALID, REHEARSAL_NIGHTS = 14 * 86400, 5
-COPY_NETS = ("name", "hwaddr", "ip", "ip6", "gw", "gw6", "type", "mtu", "virtio", "e1000", "e1000e", "vmxnet3", "rtl8139", "queues")
+# Without mtu: a card that wants more than the 1500 of the closed network is not started by Proxmox at all
+COPY_NETS = ("name", "hwaddr", "ip", "ip6", "gw", "gw6", "type", "virtio", "e1000", "e1000e", "vmxnet3", "rtl8139", "queues")
 COPY_KEEPS = {"lxc": "arch cores cpulimit features hostname memory nameserver searchdomain ostype swap unprivileged timezone".split(),
               "vm": "agent balloon bios boot cores cpu kvm machine memory name numa ostype scsihw smbios1 sockets vga vmgenid".split()}
 COPY_DISKS = {"lxc": re.compile(r"rootfs|mp\d+"), "vm": re.compile(r"(scsi|virtio|sata|ide)\d+|efidisk0|tpmstate0")}
@@ -182,9 +184,12 @@ def copy_extra(kind, k, v):
 
 
 def strip_copy(kind, text, n, mark):
-    """The configuration of a copy, written anew from what is allowed. What is not on the list is not in it."""
+    """The configuration of a copy, written anew from what is allowed. What is not on the list is not in it. The name of a VM is only for Proxmox and whoever asks it, such as
+    monitoring: there it must not look like the real one. That of a container is its hostname, and with another one it would no longer be the same machine."""
     out = [f"#nightshift-copy-{mark}"]
     for k, v in parse_conf(text)[0].items():
+        if kind == "vm" and k == "name":
+            v = "nightshift-copy-" + v.removeprefix("nightshift-copy-")
         if k in COPY_KEEPS[kind] or copy_extra(kind, k, v) or COPY_DISKS[kind].fullmatch(k) and own_volume(v, n) and "media=cdrom" not in v:
             out.append(f"{k}: {v}")
         elif re.fullmatch(r"net\d+", k):
@@ -486,6 +491,16 @@ def rehearsal_state(d, now=None):
     return d["s"] if d.get("s") in ("good", "bad") else "unknown", d.get("why", "")
 
 
+def not_done(d):
+    """Was nothing tried at all? Never yet, or it ended before the update began in the copy: no backup, no room, no answer. That is something else than not being able to judge."""
+    return not d or not d.get("run") or d.get("ran") is False
+
+
+def left_behind(key):
+    """What still stands there of copies of this machine: the data of the real one is in it, so that is told wherever its result is."""
+    return [f"kopie {n} op {x['node']} staat er nog: {x['stays']}" for n, x in copy_lines().items() if x.get("stays") and x.get("of") == key]
+
+
 def rehearsal_counts(month, cfg):
     """Does the round of this month look at the results? Not the one that was too near when somebody switched it on from a distance: nothing was tried
     for that one, so everything would stay behind."""
@@ -541,7 +556,8 @@ def rehearsal_gate(worker, job):
     d = rehearsed().get(job.t.key, {})
     state, why = rehearsal_state(d) if job.t.kind != "ext" else ("never", "kan alleen bij machines van Proxmox")
     if state in ("bad", "unknown"):
-        raise Skip(f"wacht op jouw keuze: op een kopie ging het mis. {cap(why)}" if state == "bad" else f"wacht op jouw keuze: de proef op een kopie is niet te beoordelen. {cap(why)}")
+        raise Skip(f"wacht op jouw keuze: op een kopie ging het mis. {cap(why)}" if state == "bad" else f"wacht op jouw keuze: de proef op een kopie is niet uitgevoerd. {cap(why)}" if not_done(d)
+                   else f"wacht op jouw keuze: de proef op een kopie is niet te beoordelen. {cap(why)}")
     if state == "good":
         job.tested = d.get("tested") or {}
         return
@@ -562,6 +578,13 @@ def only_tested(worker, job):
         raise Skip(f"wacht op jouw keuze: {newer_text(new)}")
     with job.lock:
         job.d["warnings"][:] = was
+
+
+def as_tested(worker, job):
+    """What was installed in the end, next to what was tried: between the last look and the update itself a newer version can have come."""
+    with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
+        if new := untested([(x[0], x[2]) for x in json.loads(worker.packs_file(job).read_text())["done"] if x[2]], job.tested):
+            worker.warn(job, f"geplaatst in een versie die niet op een kopie is geprobeerd: {', '.join(new[:5])}{' ...' if len(new) > 5 else ''}")
 
 
 def pulse_sort(lines):
@@ -630,6 +653,7 @@ class Rehearsal(Worker):
         self.calm, self.notes, self.capped, self.tested, self.updates, self.took = threading.Event(), [], "", {}, [], 0
         self.real_pulse = self.odd = pulse_sort([])
         self.seen, self.before, self.counts = set(), set(), None        # what ran in the copy at any time, what was broken before the update, how often what was restarted
+        self.ran, self.base, self.after = False, set(), set()       # did the update begin in the copy, and what was there in every look: before the update, and after it
         self.waited, self.need = 0, max(900, rehearsed().get(self.real.key, {}).get("took") or 2700 * self.pace)       # how long it probably takes
         self.eaten = None, time.time()      # (bytes that came in, when that last changed)
         self.job = Job(self.real)
@@ -687,7 +711,7 @@ class Rehearsal(Worker):
             CopyLock.release(self.real.name)
         if state == "good" and self.capped:
             state, why = "unknown", self.capped
-        d = {"at": time.time(), "s": state, "why": why, "never": never, "name": self.real.name, "notes": self.notes[:12], "tested": self.tested, "done": self.updates[:3000],
+        d = {"at": time.time(), "s": state, "why": why, "never": never, "ran": self.ran, "name": self.real.name, "notes": self.notes[:12], "tested": self.tested, "done": self.updates[:3000],
              "backup": self.line and self.line.get("backup"), "run": self.run, "took": round(time.time() - self.started - self.waited), "left": left, "by": self.by, "marks": sorted(conf_marks(self.real.conf))}
         self.log(self.job, f"resultaat: {state} {why}")
         keep_rehearsal(lambda all_: all_.update({self.real.key: d}))
@@ -754,7 +778,8 @@ class Rehearsal(Worker):
         self.set(job, phase="kopie starten")
         self.start()
         self.set(job, phase="kijken wat er werkt")
-        base = self.baseline()
+        self.base = base = self.baseline()
+        self.notes.insert(0, f"gecontroleerd op een kopie van de backup van {time.strftime('%d-%m-%Y %H:%M', time.localtime(self.backed))}: {self.some(base)}")
         self.set(job, phase="updaten")
         self.renew()
         first = self.again(base)
@@ -768,8 +793,8 @@ class Rehearsal(Worker):
         if why := self.net.flaw(self.cards()):
             raise Fail(f"het netwerk is niet zeker gesloten: {why}")
         n = len(self.updates)
-        return "good", ("1 pakket bijgewerkt en herstart, alles werkt nog" if n == 1 else f"{n} pakketten bijgewerkt en herstart, alles werkt nog" if n
-                        else "er was niets bij te werken, na een herstart werkt alles nog")
+        return "good", ("1 pakket bijgewerkt en herstart, wat werkte werkt nog" if n == 1 else f"{n} pakketten bijgewerkt en herstart, wat werkte werkt nog" if n
+                        else "er was niets bij te werken, na een herstart werkt nog wat werkte")
 
     # -- step 1 and 2: which backup, and is there room
     def choose(self):
@@ -876,6 +901,12 @@ class Rehearsal(Worker):
 
     def space(self, store, need):
         """A storage that is full stops every machine on it. The disks count at their whole size, so whatever the update writes is in there too."""
+        full = self.fullness(store, need)
+        if full > COPY_FULL:
+            raise Skip(f"opslag {store} zou met de kopie voor {full:.0f}% vol zijn, dat mag tot {COPY_FULL}%")
+
+    def fullness(self, store, need):
+        """How many percent of this storage is taken with so much more on it."""
         node = self.real.node
         self.store = info = next((s for s in node.api(f"/nodes/{node.name}/storage", "--enabled", "1") if s["storage"] == store), {})
         free, size = int(info.get("avail") or 0), int(info.get("total") or 0)
@@ -889,15 +920,28 @@ class Rehearsal(Worker):
                 full = max(full, float(lv["data_percent"]) + 100 * need / float(lv["lv_size"]), float(lv["metadata_percent"]) + 100 * need / float(lv["chunk_size"]) * 64 / room)
         except (StopIteration, LookupError, ValueError, TypeError, ZeroDivisionError):
             raise Skip(f"niet te zien hoe vol opslag {store} is") from None
-        if full > COPY_FULL:
-            raise Skip(f"opslag {store} zou met de kopie voor {full:.0f}% vol zijn, dat mag tot {COPY_FULL}%")
+        return full
+
+    def spare(self):
+        """Memory in MB that the node can still give, or None when it does not say."""
+        m = re.search(r"^MemAvailable:\s+(\d+)", self.real.node.run(["sh", "-c", "grep MemAvailable: /proc/meminfo; echo cpus=$(nproc)"]).out, re.M)
+        return int(m[1]) // 1024 if m else None
 
     def memory(self, conf):
-        name = self.real.node.name
-        m = re.search(r"^MemAvailable:\s+(\d+)", self.real.node.run(["sh", "-c", "grep MemAvailable: /proc/meminfo; echo cpus=$(nproc)"]).out, re.M)
-        want = int(re.match(r"(?:current=)?(\d+)", conf.get("memory", "512"))[1])
-        if not m or int(m[1]) // 1024 < want * 1.1 + 1024:          # and a gigabyte that stays with the host
-            raise Skip(f"te weinig vrij geheugen op {name}, nodig is {round(want * 1.1)} MB")
+        want, free = int(re.match(r"(?:current=)?(\d+)", conf.get("memory", "512"))[1]), self.spare()
+        if free is None or free < want * 1.1 + 1024:          # and a gigabyte that stays with the host
+            raise Skip(f"te weinig vrij geheugen op {self.real.node.name}, nodig is {round(want * 1.1)} MB")
+
+    def tight(self):
+        """Do the real machines need what the copy takes? "" also when nobody says: then flaw() is the one that stops it."""
+        store, name = self.line["stores"][0], self.real.node.name
+        with contextlib.suppress(Skip, Fail):
+            if (full := self.fullness(store, 0)) > COPY_AWAY[0]:
+                return f"gestopt om de andere machines: opslag {store} is voor {full:.0f}% vol"
+        with contextlib.suppress(Fail):
+            if (free := self.spare()) is not None and free < COPY_AWAY[1]:
+                return f"gestopt om de andere machines: op {name} is nog maar {free} MB geheugen vrij"
+        return ""
 
     # -- step 3 to 5: the line, the copy, and what may stay in it
     def free_number(self, node, store):
@@ -1031,15 +1075,18 @@ class Rehearsal(Worker):
         self.take_place()
 
     def guard(self, node):
-        """Every ten seconds: is it still closed, and is there still time? If not, off at once."""
+        """Every ten seconds: is it still closed, and is there still time? And every minute: is there still room for the others? If not, off at once."""
         tool, n = self.copy.tool, self.copy.key
-        while not self.calm.wait(10 * min(1, POLL)):
+        for turn in itertools.count(1):
+            if self.calm.wait(10 * min(1, POLL)):
+                return
             self.fed()
             why = self.net.flaw(self.cards())
             if why == "de node geeft geen antwoord":
                 why = self.net.flaw(self.cards())       # once may be a hiccup of the connection
             why = f"het netwerk was niet zeker meer gesloten: {why}" if why else "te langzaam: de proef duurde te lang" if time.time() > self.until \
-                else f"te langzaam: bij het downloaden kwam er {10 * self.pace} minuten niets binnen" if time.time() - self.eaten[1] > 600 * self.pace * min(1, POLL) else ""
+                else f"te langzaam: bij het downloaden kwam er {10 * self.pace} minuten niets binnen" if time.time() - self.eaten[1] > 600 * self.pace * min(1, POLL) \
+                else self.tight() if turn % 6 == 0 else ""
             if why and not self.calm.is_set():
                 self.leash.broken = why
                 self.net.cut()
@@ -1112,10 +1159,11 @@ class Rehearsal(Worker):
         """What works before the update: what is there twice in a row, once it has settled. What starts slowly and runs on the real machine gets its time."""
         self.copy.install_agent()
         want, begin, was, ill, there = set(self.own(self.real).get("must_work", [])), time.time(), None, set(), self.real_pulse["unit"]
+        ports = {f"port={x}" for x in self.real_pulse["port"]}      # a service can run for minutes before it opens its port, and never_ran() asks for that one
         while True:
             now, slow = self.look_now(), time.time() - begin > self.works_limit(self.copy) * min(1, POLL)
             self.before, ill = ill | self.odd["failed"] | self.odd["busy"], self.odd["failed"] | self.odd["busy"]
-            if now and was and (now == was and want <= now and not (self.odd["busy"] | self.odd["wait"]) & there and time.time() - begin > 30 * min(1, POLL) or slow):
+            if now and was and (now == was and want | ports <= now and not (self.odd["busy"] | self.odd["wait"]) & there and time.time() - begin > 30 * min(1, POLL) or slow):
                 base = now & was
                 break
             if slow and now is None:
@@ -1135,20 +1183,28 @@ class Rehearsal(Worker):
     def words(things):
         return ", ".join(sorted({"tcp:" + x[5:] if x.startswith("port=") else re.sub(r"\.service$", "", x.partition("=")[2]) if x.startswith(("unit=", "failed=")) else x.partition("?")[0] for x in things}))
 
+    @classmethod
+    def some(cls, things):
+        names = cls.words(things).split(", ")
+        return ", ".join(names[:12]) + (" ..." if len(names) > 12 else "")
+
     def never_ran(self):
-        """What runs on the real machine and never ran in the copy was not tried. A service that starts by itself should have run: without it nothing is certain."""
-        away = {x for x in self.real_pulse["unit"] if x not in self.seen}
-        if firm := away - self.real_pulse["hand"]:
-            text = f"draait op de echte machine, maar niet in de kopie: {self.words(f'unit={x}' for x in firm)}"
+        """What runs on the real machine and never ran steadily in the copy was not tried. A service that starts by itself should have, and a port should have been open: without
+        it nothing is certain. Whose port it is nobody knows: with something that was started by hand it may be of that."""
+        steady = self.base | self.after
+        away = {x for x in self.real_pulse["unit"] if f"unit={x}" not in steady}
+        soft, ports = away & self.real_pulse["hand"], {f"port={x}" for x in self.real_pulse["port"]} - steady
+        if firm := {f"unit={x}" for x in away - soft} | (set() if soft else ports):
+            text = f"draait op de echte machine, maar niet in de kopie: {self.words(firm)}"
             if self.capped:
                 self.notes.insert(0, text)
             self.capped = self.capped or text
-        if soft := away & self.real_pulse["hand"]:
-            self.notes.append(f"niet geprobeerd, want het start niet vanzelf: {self.words(f'unit={x}' for x in soft)}")
+        if soft:
+            self.notes.append(f"niet geprobeerd, want het start niet vanzelf: {self.words({f'unit={x}' for x in soft} | ports)}")
 
     def renew(self):
         """The update, by the same agent as for the real machine, with the gateway as its way out."""
-        job, wrong, win = self.job, "", self.copy.win
+        job, wrong, win, self.ran = self.job, "", self.copy.win, True
         if win and "way=1" not in (r := self.copy.agent("way", "set", f"{COPY_NET.gate}:{COPY_NET.port}", timeout=300)).out:
             raise Skip(f"Windows neemt de doorgang niet aan: {r.error}")
         for _ in range(2):
@@ -1202,6 +1258,7 @@ class Rehearsal(Worker):
             now = self.look_now()
             if now is not None:
                 left = base - now | {f"failed={x}" for x in self.odd["failed"] - self.before}
+                self.after = now if left or not whole else self.after & now
                 whole = None if left else whole or time.time()
                 if whole and time.time() - whole > 30 * min(1, POLL):
                     return left
@@ -1264,7 +1321,8 @@ def rehearsal_rows(keys=None):
     for k, d in rehearsed().items():
         if keys is None or k in keys:
             s, why = rehearsal_state(d)
-            out.append({"key": k, "name": d.get("name", k), "s": s, "why": why, "at": d.get("at"), "backup": d.get("backup"), "notes": [str(x) for x in d.get("notes") or []][:12], "n": len(d.get("done") or [])})
+            out.append({"key": k, "name": d.get("name", k), "s": s, "why": why, "at": d.get("at"), "backup": d.get("backup"), "notes": [*left_behind(k), *(str(x) for x in d.get("notes") or [])][:12],
+                        "n": len(d.get("done") or []), "none": s == "unknown" and not_done(d)})
     return out
 
 
@@ -1283,7 +1341,7 @@ def rehearse_go(key, name):
     keep_rehearsal(lambda d: d.update({key: {"at": 0, "s": "unknown", "why": "", "name": name, **d.get(key, {}), "go": time.time()}}))
 
 
-REHEARSAL_WORDS = {"good": ("✔", "green", "goed"), "bad": ("✘", "red", "ging mis"), "unknown": ("!", "yellow", "niet te beoordelen"),
+REHEARSAL_WORDS = {"good": ("✔", "green", "goed"), "bad": ("✘", "red", "ging mis"), "unknown": ("!", "yellow", "niet te beoordelen"), "none": ("!", "yellow", "niet uitgevoerd"),
                    "never": ("–", "dim", "kan niet"), "go": ("·", "dim", "gaat zonder proef mee")}
 
 
@@ -1304,7 +1362,10 @@ def cmd_rehearse(argv):
         print("De proef stopt en ruimt eerst op.")
         return 0
     on = colors()
-    show = lambda x: print(Said(f"  {paint(REHEARSAL_WORDS[x['s']][0], REHEARSAL_WORDS[x['s']][1], on)} {x['key']:<6} {x['name']}: {T(REHEARSAL_WORDS[x['s']][2])}" + (f". {T(cap(x['why']))}" if x["why"] else "")))
+
+    def show(x):
+        sign, colour, word = REHEARSAL_WORDS["none" if x["none"] else x["s"]]
+        print(Said(f"  {paint(sign, colour, on)} {x['key']:<6} {x['name']}: {T(word)}" + (f". {T(cap(x['why']))}" if x["why"] else "")))
     if not a.target:
         rows = rehearsal_rows()
         for x in sorted(rows, key=lambda x: int(x["key"])):
@@ -1334,7 +1395,8 @@ def cmd_rehearse(argv):
         signal.signal(s, halt)
     d = one.rehearse()
     print()
-    show({"key": one.real.key, "name": one.real.name, "s": rehearsal_state(d)[0] if not d["never"] else "unknown", "why": d["why"]})
+    s = rehearsal_state(d)[0]
+    show({"key": one.real.key, "name": one.real.name, "s": s, "why": d["why"], "none": s == "unknown" and not_done(d)})
     for x in [*d["notes"], *([d["left"]] if d["left"] else [])]:
         print(Said(f"      {T(x)}"))
     print(Said(f"\n{T('Logboek')}: {one.dir}"))
@@ -1451,10 +1513,10 @@ def rehearsal_view(rd, rows, who):
             x = seen.get(r["key"])
             if x and x["s"] == "unknown" and not late and now - x["at"] > REHEARSAL_VALID:         # of a round before; its turn comes again
                 x = None
-            x = x or {"key": r["key"], "s": "unknown" if late else "wait", "why": rehearsal_state(None)[1] if late else "", "at": None, "notes": [], "n": 0}
+            x = x or {"key": r["key"], "s": "unknown" if late else "wait", "why": rehearsal_state(None)[1] if late else "", "at": None, "notes": left_behind(r["key"]), "n": 0, "none": late}
             if x["s"] == "good" and (new := newer_than(r["key"], tried.get(r["key"], {}), runs)):       # it gets another turn, and without one the round leaves it alone
                 x = {**x, "s": "unknown" if late else "wait", "why": newer_text(new)}
             if x["s"] != "go" and (why := beforehand(r, soft)):
-                x = {**x, "s": "never", "why": why, "at": None, "notes": []}
+                x = {**x, "s": "never", "why": why, "at": None, "notes": [], "none": False}
             out.append({**x, "name": r["name"], "waits": x["s"] == "bad" and counts and now >= rehearsal_begin(t) or x["s"] == "unknown" and late})
     return {"rows": out, "from": max(t["month"], round_state()["copies"]), "later": rd.r["on"] and not counts, "nights": rehearsal_nights(rd, t) if counts else [], "busy": rehearsal_busy(), "stays": [{"id": n, "node": x["node"], "why": x["stays"]} for n, x in copy_lines().items() if x.get("stays")]}

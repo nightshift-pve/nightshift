@@ -97,11 +97,11 @@ class Apps:
             self.set(job, result=res, msg=said)
             return
         cpu, ram = max(x[3] for x in todo), max(x[4] for x in todo)
-        cure, d, touched = "", {}, False
+        cure, d, touched, stay = "", {}, False, going_back(g.key, g.conf.get("ostype", ""), g.conf.get("vmgenid", ""))        # a domain controller never goes back by itself
         try:
             for turn in (1, 2):
                 self.lend(job, cpu, ram * (2 if cure == "mem" else 1))
-                job.extra_args = [f"only={','.join(x[0] for x in todo)}", *([f"cure={cure}", f"same={int(not snap)}"] if cure else [])]
+                job.extra_args = [f"only={','.join(x[0] for x in todo)}", *([f"cure={cure}", f"same={int(not snap or bool(stay))}"] if cure else [])]
                 d = self.agent_run(job, "apps")
                 if d.get("result") != "failed" and d.get("changed") == "1" and self.works_after(job):
                     d = {**d, "result": "failed", "msg": next(w for w in reversed(job.d["warnings"]) if w.startswith("werkt niet meer")), "appwhy": "works"}       # trying again gives the same
@@ -112,7 +112,7 @@ class Apps:
                 # After the last try, or when trying again changes nothing: back to how it was
                 touched = touched or d.get("changed") == "1"
                 last = turn == 2 or cure in ("ask", "busy", "slow", "works") or bool(self.stop_reason)
-                if snap and d.get("changed") == "1":
+                if snap and not stay and d.get("changed") == "1":
                     self.app_back(job, snap)
                 if last:
                     break
@@ -136,10 +136,10 @@ class Apps:
             if cure in ("ask", "busy") or not touched:      # nothing is wrong, it just cannot happen now
                 self.warn(job, msg)
                 self.set(job, result=res, msg=said)
-            elif snap:
+            elif snap and not stay:
                 self.set(job, result="rolledback", msg=f"app teruggezet, {'pakketten zijn bijgewerkt' if count else 'alles draait weer als ervoor'}: {msg}")
             else:
-                self.warn(job, "terugzetten kan hier niet vanzelf: de backup van zojuist staat klaar")
+                self.warn(job, f"niet vanzelf teruggedraaid. {stay}" if stay else "terugzetten kan hier niet vanzelf: de backup van zojuist staat klaar")
                 self.set(job, result="failed", msg=msg)
                 job.unsure = True
             return
