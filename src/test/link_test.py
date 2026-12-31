@@ -142,8 +142,8 @@ try:
     with contextlib.redirect_stdout(io.StringIO()): [K.work([task("check") for _ in range(20)]) for _ in range(9)]
     T("sixty tasks in an hour, and the log stays readable",len(started)==60 and [x["ok"] for x in K.mem["done"]].count(True)==60 and "te veel opdrachten" in K.mem["done"][-1]["text"] and log().count("\n")-n<=40+M.LINK_LINES,(len(started),log().count("\n")-n,K.mem["done"][-1]))
     started.clear(); K.mem["done"]=[]; M.ClusterLock.owner,own=staticmethod(lambda: {"run":"20260101-000000"}),M.ClusterLock.owner; K.work([task("stop",None)]); M.ClusterLock.owner=own; T("stopping is possible after that too","te veel opdrachten" not in K.mem["done"][0]["text"],K.mem["done"])
-    E=M.Doer(); ends=[]; E.launch=lambda *a,**k: (ends.append(k["ends"]),"x")[1]; E.state=lambda n: (False,"klaar"); a=time.time()
-    for spec in({"until":hm(2)},{}): err(E.begin,M.clean_spec({"act":"run","pick":["101"],**spec},M.inventory()[1]),"root@pam",M.inventory()[1])
+    doer=M.Doer(); ends=[]; doer.launch=lambda *a,**k: (ends.append(k["ends"]),"x")[1]; doer.state=lambda n: (False,"klaar"); a=time.time()
+    for spec in({"until":hm(2)},{}): err(doer.begin,M.clean_spec({"act":"run","pick":["101"],**spec},M.inventory()[1]),"root@pam",M.inventory()[1])
     T("the end is fixed when it is asked for: a start that takes long never makes it tomorrow's",ends[0] and a<ends[0]<=a+121 and ends[1] is None,ends)
     link("update"); no=[("start",{"spec":x}) for x in({"act":"reboot","pick":["101"]},{"act":"remove","pick":["101"]},{"act":"repair","pick":["101"]},{"act":"run","pick":["host:pve1"]},{"act":"run","os":["host"]},{"act":"run","pick":["101"],"flags":["--snapshot"]},{"act":"run","pick":["101"],"rest":True},{"act":"run","pick":["105"]},{"act":"run","pick":["999"]},"x",None)]+[("stop",{"run":"x","force":True})]+[(op,{}) for op in M.NEEDS if op not in("start","stop")]
     started.clear(); z={op+str(q)[:60]:D.answer({**q,"op":op,"user":"link!anna"})["code"] for op,q in no}; T("the executing part: nothing else, whatever is asked",all(x in(403,409,400) for x in z.values()) and not started and len(no)>30,z)
