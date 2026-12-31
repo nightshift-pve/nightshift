@@ -156,10 +156,12 @@ def prepare(work, image, iso, year):
     sh("sudo", "qemu-nbd", "-c", "/dev/nbd0", disk)
     time.sleep(3)
     sh("sudo", "partprobe", "/dev/nbd0")
-    parts = json.loads(sh("lsblk", "-Jbo", "PATH,SIZE,TYPE,PARTTYPE", "/dev/nbd0", capture_output=True, text=True).stdout)["blockdevices"]
-    parts = [p for d in parts for p in [d, *d.get("children", [])] if p["type"] == "part"]
-    uefi = any((p.get("parttype") or "").lower() == "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" for p in parts)
-    sh("sudo", "ntfs-3g", max(parts, key=lambda p: int(p["size"]))["path"], m)
+    # from the disk itself: lsblk asks udev, which may not have looked yet, and then Windows is started in the wrong way and nothing ever comes
+    parts = json.loads(sh("sudo", "sfdisk", "--json", "/dev/nbd0", capture_output=True, text=True).stdout)["partitiontable"]["partitions"]
+    uefi = any(p["type"].lower() == "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" for p in parts)
+    print("starts with", "UEFI" if uefi else "BIOS", flush=True)
+    sh("sudo", "udevadm", "settle")
+    sh("sudo", "ntfs-3g", max(parts, key=lambda p: int(p["size"]))["node"], m)
     sh("sudo", "mount", "-o", "loop,ro", iso, cd)
     sh("sudo", "mkdir", "-p", m + "/prep/vioserial", m + "/Windows/Setup/Scripts", m + "/Windows/Panther")
     sh("sudo", "cp", "-r", cd + f"/vioserial/2k{year[2:]}/amd64/.", m + "/prep/vioserial/")
