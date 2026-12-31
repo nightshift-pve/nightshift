@@ -121,7 +121,8 @@ leaves it out is older: then it is not known.
 `approved` is about that same round: who approved it, when, and where: `via` is `cluster` (there, on the screen or the command line) or `business`
 (a task from here). `by` is `user` or `CLI` when it was somebody on the cluster itself: no accounts go over the line. Null when nobody did, or when
 it does not count any more. An approval counts for one round of one cluster. **One that came from here lapses when the result of the test group
-(`test`) changes afterwards**; then `approved` is null and `asks` is true again. One that was given on the cluster itself counts for the whole
+(`test`) changes afterwards, or when the round itself does**: when it starts, its settings, or whether it leaves alone what went wrong on a copy.
+Then `approved` is null and `asks` is true again. One that was given on the cluster itself counts for the whole
 round, also when it was given beforehand. Letting a round go on after something went wrong is an approval too, but it does not replace one that
 still counts.
 
@@ -223,6 +224,10 @@ What somebody who broke into Business could do with it:
 - Switch it off. Then a round goes as it goes without copies: with the test group, the snapshot and the approval of that cluster.
 - Not: choose that a machine goes along in spite of a bad result. That is only possible on the cluster itself: on its page of the round, or with
   `nightshift rehearse ID --go`.
+
+And with the other tasks, on a cluster that allows updates from there: start an update, or approve a round in any name. The cluster cannot see who
+clicked, only that it was Business. It checks that the round asks for it, the month and the result of the test group, and writes down that it came from there.
+An approval that does not depend on Business is given on the cluster itself, with `may` = `view`: then it refuses every task.
 
 `until` is written by the clock of Business, 10 minutes ahead, and judged by the clock of the cluster. So tasks are refused when the cluster is more than 5 minutes
 behind, or 10 ahead. The reason then names the clock.

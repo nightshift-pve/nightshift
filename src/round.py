@@ -203,11 +203,11 @@ def test_facts(st):
     return [x.get("state"), len(x.get("done", [])), len(x.get("bad", []))]
 
 
-def round_okay(s, by, via="cluster"):
-    """Somebody approves. Who did it first stays, as long as that counts. From a distance it is only about the result that was looked at;
-    here it counts for the whole round, so also when somebody here lets it go on after that."""
+def round_okay(s, by, via="cluster", work=None):
+    """Somebody approves. Who did it first stays, as long as that counts. From a distance it is only about the result that was looked at, and the
+    `work` of that moment; here it counts for the whole round, so also when somebody here lets it go on after that."""
     first = s["okay"] if s["ok"] else {"by": by, "at": int(time.time()), "via": via}
-    s.update(ok=True, okay=first and {**first, "seen": None if via == "cluster" else test_facts(s)})
+    s.update(ok=True, okay=first and {**first, "seen": None if via == "cluster" else test_facts(s), "work": work})
 
 
 class Round:
@@ -252,6 +252,17 @@ class Round:
     def asks(self, st, t, now):
         """Does someone have to approve now? As soon as the test group is done, not only in the weekend itself."""
         return self.r["approve"] and not st["ok"] and (now >= t["begin"] or now >= t["test_end"] or st["waves"].get("test", {}).get("state") in ("ok", "bad", "late"))
+
+    def work(self, t):
+        """What an approval from a distance is about, besides the test group: when it starts, how, and whether it leaves alone what went wrong on a copy."""
+        return [t["begin"], rehearsal_counts(t["month"], self.cfg), *(self.r[k] for k in ("hosts", "snapshot", "backup", "reboot", "auto_rollback", "extras", "apps"))]
+
+    def lapse(self, st, t):
+        """The round was changed after somebody at a distance approved it, so somebody has to look again. Tells whether that is so."""
+        if not st["ok"] or not st["okay"] or st["month"] != t["month"] or st["okay"].get("work") in (None, self.work(t)):
+            return False
+        st.update(ok=False, okay=None, told="")
+        return True
 
     def test(self, st, t, now):
         """How the test group went, for whoever approves from a distance: {state, ok, failed}."""
@@ -320,6 +331,9 @@ class Round:
                     if st["month"] and st["waves"] and st["finished"] != st["month"]:
                         self.finish(st["month"])        # the node was off when the round ended
                     round_state(lambda s: s.update(month=t["month"], waves={}, held="", ok=False, okay=None, early=0, told=""))
+                    continue
+                if self.lapse(st, t):
+                    round_state(lambda s: self.lapse(s, t))
                     continue
                 who = self.members()
                 act = self.step(st, who, now)
@@ -467,6 +481,7 @@ def round_now(cfg):
     """(round, state, times, state of this month, status)"""
     rd, st, now = Round(cfg), round_state(), time.time()
     t = rd.current(st, now)
+    rd.lapse(st, t)
     fresh = st if st["month"] == t["month"] else {**st, "waves": {}, "held": "", "ok": False, "okay": None}
     busy = any(x.get("state") == "busy" for x in fresh["waves"].values())
     rest = paused(cfg)
@@ -574,11 +589,12 @@ def round_approve(month, seen, by):
             raise Usage("de patchronde is van een andere maand")
         if s["month"] != month:
             s.update(month=month, waves={}, held="", ok=False, okay=None, early=0, told="")
+        rd.lapse(s, t)
         if not rd.asks(s, t, now):
             raise Usage("de patchronde vraagt nu niet om akkoord")
         if rd.test(s, t, now) != seen:
             raise Usage("de uitslag van de testgroep is intussen anders, kijk eerst opnieuw")
-        round_okay(s, by, "business")
+        round_okay(s, by, "business", rd.work(t))
     round_state(change)
     round_kick()
     return f"akkoord gegeven voor patchronde {MAANDEN[int(month[5:]) - 1]}"

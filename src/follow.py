@@ -294,6 +294,7 @@ def ahead_mail(kind):
     count_up, hosts = sum(r["u"] for r in rows), sum(r["reboot"] for r in rows)
     lost = sum(a["n"] for a in hard)
     head = "Alles staat klaar voor morgen" if not hard else f"{count(lost, 'machine vraagt', 'machines vragen')} nog aandacht voor morgen"
+    rd.lapse(st, t)
     stuck_ = cap(st["held"]) if st["held"] else "akkoord" if kind == "main" and rd.asks(st, t, now) else ""
     lead = f"{'De testgroep begint' if kind == 'test' else 'De patchronde begint'} {day_name(begin)} om {hhmm(begin)}." + (f" Naar verwachting klaar om {hhmm(ends)}." if n and ends else "")
     if stuck_:           # whatever else is ready: without someone choosing nothing starts tomorrow
