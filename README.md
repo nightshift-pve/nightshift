@@ -98,6 +98,8 @@ Everything here is free, without a limit of machines, hosts or time, and at work
 
 Looking after several clusters or customers? [Nightshift Business](https://nightshift-pve.app/business.html) comes on 1 February 2027. There the updates are also tried on copies by itself before every patch round. Here you do that by hand: `nightshift rehearse ID`. This edition stays free.
 
+Does it save you an evening? You can [sponsor the open source version](https://github.com/sponsors/nightshift-pve), once and with any amount. It is a contribution, not a purchase, and nothing is promised for it. You need a GitHub account, and GitHub charges in US dollars.
+
 ## Licence
 
 [GNU AGPL 3.0 or later](LICENSE). Use it anywhere, at work too. If you offer a modified version to others, also as an online service, share your changes under the same licence.
