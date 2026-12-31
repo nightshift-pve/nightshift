@@ -32,7 +32,7 @@ eis('property="og:image" content="https://nightshift-pve.app/business-social.jpg
 page=open(W+"docs.html",encoding="utf-8").read(); made=subprocess.run([sys.executable,B+"/docs.py",B+"/../nightshift",W+"tested.html"],capture_output=True,text=True).stdout
 eis(made==page,"docs.html is not what docs.py makes of the help: python3 src/docs.py nightshift site/tested.html > site/docs.html")
 eis("the sources of its updates, and nothing can reach it</dd>" in page,"docs.html: the second line of a step became a block of code")
-eis(all(f"<dt>{n}</dt>\n<dd>{t}</dd>" in page.replace("</dt><dd>","</dt>\n<dd>") for n,t in((0,"good"),(1,"went wrong"),(3,"cannot be judged"))),"docs.html: the exit codes stand in one row")
+eis(all(f"<dt>{n}</dt>\n<dd>{t}</dd>" in page.replace("</dt><dd>","</dt>\n<dd>") for n,t in((0,"good"),(1,"went wrong"),(3,"cannot be judged or not carried out"))),"docs.html: the exit codes stand in one row")
 eis(not[x for x in re.findall(r'<p class="sub">([\w-]+)',page) if x not in cmds and x.lower() in cmds],"docs.html: a command with a capital, which does not exist")
 eis("<dt class=in>skip</dt>" in page,"docs.html: a choice of an option looks like an option of its own")
 # with the keyboard: one step to the text. And without JavaScript: nothing lies on the text, and nothing leads to an empty page

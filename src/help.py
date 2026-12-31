@@ -146,12 +146,16 @@ HELP = {
                            herstart; wat niet weg kan, gaat zolang uit
   2  herstarten            en wachten tot hij terug is
   3  nakijken              diensten, opslag, quorum en Ceph
-  4  machines terug
+  4  machines terug        containers weer met een korte herstart
   - gaat er iets mis, dan stopt het en blijven de andere hosts zoals ze zijn
   - de host waar Nightshift op draait gaat als laatste en gaat zelf verder
   - met HA staat een host zolang in de onderhoudsstand van Proxmox. Er verhuist
-    niets naar een host die jij daar zelf in zette
-  - niet weg kan: lokale opslag, hardware of mappen van de host
+    niets naar een host die jij daar zelf in zette. Komt een host niet goed
+    terug, dan blijft hij erin tot jij hem eruit haalt
+  - een VM in HA die niet weg kan en niet afsluit, zet Proxmox na een uur hard
+    uit
+  - niet weg kan: lokale opslag (ook in een snapshot), hardware of mappen van
+    de host
  Opties
   --skip-fixed             host overslaan als er iets niet weg kan
   --leave                  machines daarna niet terugzetten
@@ -272,7 +276,7 @@ HELP = {
  Exitcode
   0                        goed
   1                        ging mis
-  3                        niet te beoordelen, of niet uitgevoerd
+  3                        niet te beoordelen of niet uitgevoerd
 """,
     "gateway": """ Updates via de host, voor een machine zonder internet
   gateway                  welke machines dit gebruiken, en hun bronnen

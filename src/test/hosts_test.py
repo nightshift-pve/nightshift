@@ -83,6 +83,37 @@ def h_carestuck():
 def h_carebad():
     s=pull("onderhoudfout",wegblijven={"pve2":9999}); rol(s,["pve2"]); s.out=str(s.h["pve2"]); s.t("the host does not come back: HA is told, ends it when it is back, and nobody has to do that",s.h["pve2"]["st"]=="bad" and cmd(s)[-1]=="disable pve2" and not s.h["pve2"]["care"] and los(s).in_care()=={"pve2"} and not los(s).in_care(True) and "in onderhoud" not in s.out)
     s=pull("onderhoudweg",migfout=[202]); v=plan(s); rol(s,["pve2"]); s.t("another machine cannot move: nothing changed",s.h["pve2"]["st"]=="bad" and plan(s)==v and not s.b and not s.h["pve2"].get("care"))
+def h_carekept():
+    # it came back, but it is not in order: HA may not put its machines on it again
+    s=pull("onderhoudblijft",dienststuk={"pve2":["pveproxy"]}); rol(s,["pve2","pve3"]); m=los(s); h=s.h["pve2"]; s.out=str((h,cmd(s),plan(s)))
+    s.t("the host is not in order after its restart: HA does not get it back, and it says so",h["st"]=="bad" and "pveproxy" in h["msg"] and m.in_care(True)=={"pve2"} and "disable pve2" not in cmd(s) and plan(s)["201"]!="pve2" and not os.path.exists(s.d+"/migr-201") and any("node-maintenance disable pve2" in x for x in h["notes"]))
+    s.c.pop("dienststuk"); s.save(); rol(s,["pve2"]); s.out=str((s.h["pve2"],cmd(s))); s.t("repaired and restarted: then Nightshift ends its own maintenance",s.h["pve2"]["st"]=="done" and not m.in_care() and not s.h["pve2"]["care"])
+    s=pull("onderhoudhier",dienststuk={"pve2":["pveproxy"]}); g(s,203,"vast","pve2",op="local-lvm"); rol(s,["pve2"]); s.out=str((s.h["pve2"],cmd(s))); s.t("one that can only run there has to go on again: then not",s.h["pve2"]["st"]=="bad" and st(s,203)=="running" and not los(s).in_care() and not s.h["pve2"]["care"])
+def h_careover():
+    # taking it off failed last time: it is still ours, not somebody else's
+    s=cl("onderhoudover",ha=1); os.makedirs(s.d+"/pve/ha"); open(s.d+"/pve/ha/resources.cfg","w").write("vm: 201\n\tstate started\n"); g(s,201,"web","pve1"); m=los(s); json.dump({"node_status":{"pve2":"maintenance"},"node_request":{"pve2":{"maintenance":1}}},open(s.d+"/pve/ha/manager_status","w")); json.dump({"start":1,"end":2,"by":"x","hosts":[{"name":"pve2","self":False,"st":"done","n":0,"of":0,"care":True}]},open(s.d+"/log/hosts-herstart.json","w"))
+    rol(s,["pve2"]); s.out=str((s.h["pve2"],cmd(s))); s.t("could not be taken off last time: now it is",s.h["pve2"]["st"]=="done" and not m.in_care())
+def h_gap():
+    # the real test measures how long a machine was away; one that never answered was not measured
+    line=next(x for x in open(H+"/real_cluster.sh") if x.startswith("gap() {")); s=cl("gat"); d=s.d; got={}
+    for n,at in {"good":[100,101,103,104,105],"never":[],"once":[100],"gone":[100,101,102],"late":[104,105]}.items(): open(f"{d}/seen{n}","w").write("".join(f"{x}.0\n" for x in at)); got[n]=int(subprocess.run(["bash","-c",f"from=100; to=130; [ $1 = good ] && to=106\n{line}\ngap $1","x",n],cwd=d,capture_output=True,text=True).stdout or -1)
+    s.st=None; s.j={}; s.rc=0; s.out=str(got); s.t("the real test sees a machine that did not answer, or not any more",got["good"]==2 and all(got[n]>=25 for n in("never","once","gone","late")))
+def h_plug():
+    # a VM in HA that cannot move: Proxmox pulls the plug when the time is up, and Windows may be installing its updates while it goes off
+    s=pull("stekker",traaguit={"203":900}); g(s,203,"vast","pve2",op="local-lvm"); rol(s,["pve2"]); s.out=str([x for x in s.calls("203/status")]); s.t("in HA and slow to go off: it gets the time",s.h["pve2"]["st"]=="done" and not os.path.exists(s.d+"/stroomeraf") and st(s,203)=="running")
+def h_snaps():
+    # Proxmox refuses to move a VM of which only a snapshot still has something local
+    s=cl("snapcd"); g(s,201,"web","pve2"); g(s,202,"cd","pve2"); g(s,204,"mem","pve2"); g(s,102,"oud","pve2","lxc"); C=lambda id,sub="qemu-server": f"{s.d}/pve/nodes/pve2/{sub}/{id}.conf"
+    open(C(202),"a").write("\n[voor]\nide2: local:iso/debian.iso,media=cdrom,size=600M\nscsi0: snel:vm-202-disk-0,size=8G\nsnaptime: 1\n"); open(C(204),"a").write("\n[voor]\nide2: none,media=cdrom\nide3: local-lvm:vm-204-cloudinit,media=cdrom\nscsi0: snel:vm-204-disk-0,size=8G\nvmstate: local-lvm:vm-204-state-voor\nsnaptime: 1\n")
+    v=plan(s); m=los(s); x=next(x for x in m.host_plans(m.Cluster(m.load_config())) if x["name"]=="pve2"); rol(s,["pve2"]); s.out=str((x,s.h))
+    s.t("a cd that only a snapshot has: said beforehand, and off for a while",[(y["id"],y["why"]) for y in x["stays"]]==[("202",m.LOCAL_SNAP)] and s.h["pve2"]["st"]=="done" and plan(s)==v and st(s,202)=="running" and not s.calls("migrate 202"))
+def h_again():
+    # emptied, and then it waits for Ceph: meanwhile somebody turns a machine on
+    s=cl("weeraan"); g(s,201,"web","pve2"); g(s,202,"laat","pve2",status="stopped"); m=los(s); os.makedirs(s.d+"/etc/systemd/system"); m.roll_begin(["pve2"]); real=m.Roll.ready
+    def ready(r,h):
+        real(r,h)
+        if h["st"]=="boot": open(f"{s.d}/status/202","w").write("running")
+    m.Roll.ready=ready; m.Roll().run(); b=open(s.d+"/reboots").read(); s.st=None; s.j={}; s.rc=0; s.out=b+str(m.read_roll()); s.t("turned on while it waited: moved away as well, not taken down with the host","aan= " in b and st(s,202)=="running" and plan(s)["202"]=="pve2" and m.read_roll()["hosts"][0]["st"]=="done")
 def h_careown():
     # somebody else has a host in maintenance: nothing goes there, and it stays on
     s=pull("onderhoudeigen"); m=los(s); json.dump({"node_status":{"pve1":"maintenance"}},open(s.d+"/pve/ha/manager_status","w")); rol(s,["pve2"]); went=[x for x in s.calls("migrate") if "migrate 202 pve1" in x]
@@ -118,8 +149,9 @@ def h_choice():
     inv=[{"kind":"host","name":"pve2"}]; D=m.Doer(); s.t("only fixed choices",all("ongeldig" in deny(lambda q=q: D.do_hostgo(q,"x",inv)) for q in({"hosts":[],"vast":"uit","terug":True},{"hosts":["pve3"],"vast":"uit","terug":True},{"hosts":["pve2"],"vast":"hard","terug":True},{"hosts":["pve2"],"vast":"uit","terug":1})) and all(m.role_for(o,{})==3 for o in("hostplan","hostgo","hoststop")))
 def h_plan():
     s=cl("plan",nets={"pve1":["vmbr0"],"pve2":["vmbr0","vmbr9"],"pve3":["vmbr0"]},cpus={"pve1":"EPYC","pve2":"Xeon","pve3":"EPYC"},cpun={"pve1":4,"pve2":16,"pve3":32},mem={"pve1":[32,20],"pve2":[64,8],"pve3":[32,24]}); m=los(s)
-    G=[(201,"vm","",None),(202,"vm","hostpci0: 01:00\n",m.HOST_DEV),(203,"vm","usb0: spice\n",None),(204,"vm","usb0: host=1-1\n",m.HOST_DEV),(205,"vm","net0: virtio=AA,bridge=vmbr9\n",m.NO_NET),(206,"vm","cpu: host\n",m.NO_CPU),(207,"vm","ide2: local:iso/x.iso,media=cdrom\n",m.LOCAL_CD),(208,"vm","ide2: none,media=cdrom\n",None),(209,"vm","scsi1: /dev/sdb,size=1T\n",m.HOST_DEV),(210,"vm","scsi1: half:vm-1,size=1G\n",None),(211,"vm","virtiofs0: x\n",m.HOST_DIR),(212,"vm","scsi1: oud:1/x.qcow2\n",None),(213,"vm","cores: 8\n",None),
+    G=[(201,"vm","",None),(202,"vm","hostpci0: 01:00\n",m.HOST_DEV),(203,"vm","usb0: spice\n",None),(204,"vm","usb0: host=1-1\n",m.HOST_DEV),(205,"vm","net0: virtio=AA,bridge=vmbr9\n",m.NO_NET),(206,"vm","cpu: host\n",m.NO_CPU),(207,"vm","ide2: local:iso/x.iso,media=cdrom\n",m.LOCAL_CD),(208,"vm","ide2: none,media=cdrom\n",None),(209,"vm","scsi1: /dev/sdb,size=1T\n",m.HOST_DEV),(210,"vm","scsi1: half:vm-1,size=1G\n",None),(211,"vm","virtiofs0: x\n",m.HOST_DIR),(212,"vm","scsi1: oud:1/x.qcow2\n",None),(213,"vm","cores: 8\n",None),(214,"vm","ivshmem: size=32\n",m.HOST_DEV),(215,"vm","unused0: zelf:vm-215-disk-1\n",m.LOCAL_DISK),(216,"vm","unused0: local-lvm:vm-216-disk-1\n",None),
        (301,"lxc","mp0: /srv,mp=/srv\n",m.HOST_DIR),(302,"lxc","mp0: /srv,mp=/srv,shared=1\n",None),(303,"lxc","lxc.mount.entry: /dev/net/tun dev/net/tun none bind\nlxc.cgroup2.devices.allow: c 10:200 rwm\n",None),(304,"lxc","lxc.mount.entry: /dev/dri dev/dri none bind\nlxc.mount.entry: /dev/net/tun dev/net/tun none\n",m.HOST_DIR),(305,"lxc","dev0: /dev/ttyUSB0\n",m.HOST_DEV)]
+    open(s.d+"/pve/storage.cfg","a").write("\nzfspool: zelf\n\tpool zelf\n\tnodes pve2\n")
     for i,k,x,_ in G: g(s,i,f"m{i}","pve2",k,extra=x)
     C=m.Cluster(m.load_config()); R=m.Room(C); T1={x.key:R.targets(x,"pve2") for x in C.guests}; s.st=None; s.j={}; s.rc=0; s.out=str({k:v for k,v in T1.items()})
     s.t("what can move and why not",all((T1[str(i)][1] or None)==w for i,_,_,w in G)); s.t("only to hosts with that storage and enough cores",T1["210"][0]=={"pve1"} and T1["213"][0]=={"pve3"} and T1["201"][0]=={"pve1","pve3"})

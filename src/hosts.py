@@ -6,6 +6,7 @@ ROLL_UNIT = "nightshift-hosts.service"
 SHARED = {"pbs", "nfs", "cifs", "cephfs", "rbd", "iscsi", "iscsidirect", "glusterfs", "zfs"}
 CORE = ("pve-cluster", "pvedaemon", "pveproxy", "pvestatd")
 LOCAL_CD = "in het cd-station zit een cd uit lokale opslag"
+LOCAL_SNAP = "een snapshot heeft nog een cd of schijf op lokale opslag"
 LOCAL_DISK, HOST_DIR, HOST_DEV = "een schijf staat op lokale opslag", "een map van de host is gekoppeld", "er is hardware van de host gekoppeld"
 NO_ROOM, NO_NET, NO_CPU = "past niet in het geheugen van de andere hosts", "het netwerk bestaat niet op een andere host", "de processor is op elke host anders"
 NO_HA, HA_ONLY, NO_VOTES = "er is geen HA voor ingesteld", "HA mag dit alleen op deze host starten", "zonder quorum start HA niets"
@@ -45,18 +46,18 @@ def storage_map():
     return {k: tuple(v) for k, v in out.items()}
 
 
-def guest_lines(g):
-    """The lines of the config itself, without snapshots; with containers a line may occur more than once."""
+def guest_lines(g, older=False):
+    """The lines of the config itself, with containers a line may occur more than once. older: those of its snapshots and of changes that still wait."""
     sub = "lxc" if g.kind == "lxc" else "qemu-server"
     try:
         text = (ETC_PVE / "nodes" / g.node.name / sub / f"{g.id}.conf").read_text(errors="replace")
     except OSError:
         return []
-    out = []
+    out, main = [], True
     for line in text.splitlines():
         if line.startswith("["):
-            break
-        if ":" in line and not line.startswith("#"):
+            main = False
+        elif main is not older and ":" in line and not line.startswith("#"):
             k, v = line.split(":", 1)
             out.append((k.strip(), v.strip()))
     return out
@@ -118,19 +119,19 @@ class Room:
             first, *rest = v.split(",")
             opts = dict(x.split("=", 1) for x in rest if "=" in x)
             if re.fullmatch(disks, k) or k.startswith("unused"):
-                if k.startswith("unused") or first in ("none", "cdrom"):
+                if first in ("none", "cdrom") or cold and k.startswith("unused"):
                     continue
                 if first.startswith("/"):
                     if opts.get("shared") == "1":
                         continue
                     return set(), HOST_DEV if first.startswith("/dev/") else HOST_DIR
                 shared, nodes = self.stores.get(first.split(":", 1)[0], (False, None))
-                if not shared:
+                if not shared and not k.startswith("unused"):       # a disk that is not in use Proxmox copies, if the other host has that storage too
                     return set(), LOCAL_CD if opts.get("media") == "cdrom" and "cloudinit" not in v else LOCAL_DISK
                 go &= nodes or go
                 if not go:
                     return set(), LOCAL_DISK
-            elif re.fullmatch(r"hostpci\d+", k) or re.fullmatch(r"usb\d+", k) and "spice" not in v or re.fullmatch(r"(serial|parallel)\d+", k) and "/dev/" in v \
+            elif re.fullmatch(r"hostpci\d+|ivshmem", k) or re.fullmatch(r"usb\d+", k) and "spice" not in v or re.fullmatch(r"(serial|parallel)\d+", k) and "/dev/" in v \
                     or re.fullmatch(r"dev\d+", k) and "/dev/net/tun" not in v:
                 return set(), HOST_DEV
             elif re.fullmatch(r"virtiofs\d+", k) or k == "lxc.mount.entry" and "dev/net/tun" not in v:
@@ -141,6 +142,10 @@ class Room:
                     return set(), NO_NET
             elif k == "cpu" and g.kind == "vm":
                 cpu = re.match(r"(cputype=)?(host|max)(,|$)", v) is not None
+        for k, v in guest_lines(g, True) if not cold else ():       # Proxmox refuses to move it because of these too
+            store = re.match(r"([^/:,]+):", v)
+            if re.fullmatch(disks, k) and store and "cloudinit" not in v and not self.stores.get(store[1], (False, None))[0]:
+                return set(), LOCAL_SNAP
         if g.kind == "vm":
             if cpu and not cold:
                 go = {n for n in go if self.cpu[n] == self.cpu.get(home)}
@@ -365,6 +370,11 @@ def has_ha():
         return False
 
 
+def in_ha(key):
+    """Is this machine in HA, also when HA was just told to turn it off?"""
+    return any(x["_name"] == key and x.get("state") != "ignored" for x in pve_sections(ETC_PVE / "ha/resources.cfg"))
+
+
 def busy_lock(g):
     """A hibernated VM keeps its lock until someone wakes it up: nothing is running there."""
     return g.conf.get("lock", "suspended") != "suspended"
@@ -513,7 +523,7 @@ class Roll:
                 return False
             self.save(h, care=True)             # first: after a power cut it still has to come off
             r = ask("enable")
-            if r.rc not in (0, 124, 255):       # an older Proxmox does not have it
+            if r.rc not in (0, 124):            # an older Proxmox does not have it, and a newer one says no while HA is switched off
                 self.save(h, care=False)
                 return False
         elif h.get("care"):
@@ -537,11 +547,14 @@ class Roll:
         want = "running" if on else "stopped"
         kind = "lxc" if g.kind == "lxc" else "qemu"
         path = f"/nodes/{g.node.name}/{kind}/{g.key}/status/" + ("start" if on else "shutdown")
-        tries, end = 0, time.monotonic() + quick(420)
+        # What is in HA gets its plug pulled when the time is up, and Windows finishes updates while shutting down
+        wait = 3600 if not on and g.kind == "vm" and in_ha(key) else 180
+        tries, limit = 0, quick(wait + 240)
+        end = time.monotonic() + limit
         while g.status != want:
-            if tries < 3 and time.monotonic() > end - quick(420) + tries * quick(120):
+            if tries < 3 and time.monotonic() > end - limit + tries * quick(120):
                 tries += 1
-                self.cl.local.run(["pvesh", "create", path, *([] if on else ["--timeout", "180"])], timeout=300)
+                self.cl.local.run(["pvesh", "create", path, *([] if on else ["--timeout", str(wait)])], timeout=300)
                 if not on and tries == 1:
                     tries = 3           # asking nicely once is enough
             if time.monotonic() > end:
@@ -585,6 +598,8 @@ class Roll:
             held, stuck = [x for x in move if x[0].key in keep], any(g.key in room.ha for g, _ in stay)
             if not stuck:
                 self.leave(h, held)
+            else:
+                self.save(h, tied=True)     # they can only go on again here, and not while this host is in maintenance
             order = lambda x: (int(m[1]) if (m := re.search(r"order=(\d+)", x[0].conf.get("startup", ""))) else 10 ** 9, x[0].id)
             late = [g.key for g, _ in sorted(stay, key=order)]
             self.save(h, off=[k for k in late if k not in h["off"]] + h["off"])
@@ -740,14 +755,15 @@ class Roll:
             if h["st"] in ("wait", "move"):
                 if h["st"] == "wait":
                     self.log(f"{h['name']} is aan de beurt")
-                    self.save(h, st="move", start=time.time(), n=0, of=0, moved=[], ha=[], off=[], notes=[], boot="", asked=0, again=False)
+                    self.save(h, st="move", start=time.time(), n=0, of=0, moved=[], ha=[], off=[], notes=[], boot="", asked=0, again=False, kept=False, tied=False)
                 self.ready(h)
                 self.empty(h)
                 self.save(h, st="boot", n=0, of=0)
             if h["st"] == "boot":
                 self.fresh(900)
-                if not h["boot"]:       # emptying can take hours: look again just before the restart
+                if not h["asked"]:      # emptying and waiting can take hours: look again just before the restart, also whether something was turned on here
                     self.ready(h)
+                    self.empty(h)
                 self.reboot(h)
                 self.save(h, st="check")
             if h["st"] == "check":
@@ -771,6 +787,7 @@ class Roll:
             self.log(f"{h['name']}: {text}")
             was = h["st"]
             self.save(h, why=text)
+            keep = was == "check" and h.get("care") and not h.get("tied")       # it is back but not in order: HA may not put machines on it
             if was == "move" or was == "boot" and not h["asked"]:       # the host is still on: put everything back as it was
                 try:
                     self.back(h, undo=True)
@@ -780,11 +797,15 @@ class Roll:
                     self.late(h["slow"])
             elif was in ("boot", "check") and h.get("off") and self.boot_id(self.cl.nodes[h["name"]]):      # it is back, so do not leave anything off needlessly
                 try:
-                    self.back({**h, "moved": []})
+                    self.back({**h, "moved": [], "care": h.get("care") and not keep})
                 except (Fail, OSError, KeyError) as x:
                     self.note(h, str(x))
-            with contextlib.suppress(Fail, OSError):
-                self.care(h, False)
+            if keep:
+                self.save(h, kept=True)
+                self.note(h, f"HA zet hier niets neer zolang deze host niet in orde is. Is hij dat weer, doe dan: ha-manager crm-command node-maintenance disable {h['name']}")
+            else:
+                with contextlib.suppress(Fail, OSError):
+                    self.care(h, False)
             if h.get("off") and "start niet meer" not in text:
                 text += f". Nog uit: {join_names([self.name_of(k) for k in h['off']])}"
             if gone := [k for k, _ in h.get("moved") or []]:
@@ -819,6 +840,8 @@ class Roll:
             except (Fail, AttributeError):
                 pass
             for h in self.d["hosts"]:
+                if h.get("kept"):
+                    continue
                 if h.get("care"):
                     with contextlib.suppress(Fail, OSError, AttributeError):
                         self.care(h, False)
@@ -889,8 +912,9 @@ def roll_begin(names, vast="uit", terug=True, by="CLI", ceph=False):
         raise CephStops(f"{bad[0]} kan nu niet herstarten: {bad[1]}. {bad[2]}")
     LOGDIR.mkdir(parents=True, exist_ok=True, mode=0o700)
     ROLL.with_suffix(".stop").unlink(missing_ok=True)
+    ours = {h["name"] for h in old["hosts"] if h.get("care")} & in_care(True) if old else set()       # still in maintenance because of us: it comes off when this goes well
     write_atomic(ROLL, json.dumps({"start": time.time(), "end": None, "by": by, "vast": vast, "terug": terug, "ceph": ceph, "noout": bool(old and old.get("noout")),
-                                   "hosts": [{"name": n, "self": cl.nodes[n].local, "st": "wait", "n": 0, "of": 0} for n in names]}, ensure_ascii=False))
+                                   "hosts": [{"name": n, "self": cl.nodes[n].local, "st": "wait", "n": 0, "of": 0, **({"care": True, "kept": True} if n in ours else {})} for n in names]}, ensure_ascii=False))
     try:
         roll_unit(True)
     except (OSError, subprocess.CalledProcessError) as e:
@@ -931,7 +955,7 @@ def cmd_roll(argv):
     done = [h["name"] for h in d["hosts"] if h["st"] == "done"]
     if bad:
         with contextlib.suppress(Exception):
-            notify(load_config()["notify"], {"run": "", "jobs": []}, f"{bad['name']}: {bad['msg']}", "Hosts herstarten is gestopt")
+            notify(load_config()["notify"], {"run": "", "jobs": []}, "\n".join(f"{bad['name']}: {t}" for t in [bad["msg"], *bad.get("notes", [])]), "Hosts herstarten is gestopt")
     elif told := [f"{h['name']}: {x}" for h in d["hosts"] for x in h.get("notes", [])]:
         with contextlib.suppress(Exception):
             notify(load_config()["notify"], {"run": "", "jobs": []}, "\n".join(told[:20]), "Hosts zijn herstart, kijk nog even mee")

@@ -448,7 +448,7 @@ done
 Z
 chmod +x /usr/local/bin/phone; printf "[Unit]\nDefaultDependencies=no\n[Service]\nExecStart=/usr/local/bin/phone\n[Install]\nWantedBy=sysinit.target\n" >/etc/systemd/system/phone.service; systemctl daemon-reload; systemctl enable -q --now phone; sleep 5; systemctl is-active phone'
 [ "$(grep -c phone /root/heard)" -gt 5 ]; t "what calls home is heard from the real one" $?
-backup 101; ans 101 'systemctl disable -q --now phone; rm /etc/systemd/system/phone.service /usr/local/bin/phone /root/phoned; systemctl daemon-reload; ! pgrep -f "[b]in/phone"'; t "only its backup still calls home" $?
+backup 101; ans 101 'systemctl disable -q --now phone; rm /etc/systemd/system/phone.service /usr/local/bin/phone /root/phoned; systemctl daemon-reload; ! systemctl is-active -q phone'; t "only its backup still calls home" $?
 sleep 4; cp /root/heard /root/heard.real; : >/root/heard; sleep 5; [ ! -s /root/heard ]; t "and now it is quiet" $?
 say "its copy, from the first second to the last"
 (rm -f /root/phoned /root/phoned.stop; until [ -e /root/phoned.stop ]; do c=$(copy); [ -n "$c" ] && pct exec "$c" -- wc -l /root/phoned >>/root/phoned 2>/dev/null; sleep 5; done) & me=$!

@@ -36,7 +36,7 @@ def care():
     try: return [n for n,x in json.load(open(MS))["node_status"].items() if x=="maintenance"]
     except OSError: return []
 if me=="ha-manager":       # "naarhuis": {"201": "pve2"}: machines that HA wants on that host, and puts back there unless it is in maintenance
-    if C.get("oudeha"): die("ERROR: unknown command 'ha-manager crm-command node-maintenance'",25)
+    if C.get("oudeha"): die("ERROR: unknown command 'ha-manager crm-command node-maintenance'")       # the real one ends with exit(-1), so 255
     assert a[:2]==["crm-command","node-maintenance"]; now=set(care()); (now.add if a[2]=="enable" else now.discard)(a[3])
     if a[2]=="disable" and a[3]!=node and os.path.exists(F+"/hosts/"+a[3]+"/weg") and int(open(F+"/hosts/"+a[3]+"/weg").read())>0: now.add(a[3])       # as the real one: a host that is off stays in it
     json.dump({"node_status":{n:"maintenance" if n in now else "online" for n in C["nodes"]},"node_request":{a[3]:{"maintenance":1} if a[2]=="enable" else {}}},open(MS,"w"))
@@ -127,6 +127,8 @@ if me=="pvesh":
     elif a[0]=="create" and "/status/" in p:
         id,w=p.split("/")[4],p.split("/")[6]
         if w=="start" and int(id) in C.get("nostart",[]) or w=="start" and os.path.exists(f"{F}/nostart{id}"): die("start failed: org.freedesktop.systemd1.UnitExists")
+        ha=os.path.exists(F+"/pve/ha/resources.cfg") and re.search(rf"^vm: {id}$",open(F+"/pve/ha/resources.cfg").read(),re.M)
+        if w=="shutdown" and ha and C.get("traaguit",{}).get(id,0)>int(a[a.index("--timeout")+1]): open(F+"/stroomeraf","a").write(id+"\n")      # HA stops with forceStop: after that time it pulls the plug
         if not (w=="shutdown" and int(id) in C.get("doof",[])): open(st(id),"w").write("running" if w=="start" else "stopped")
         print("UPID:x")
     elif p.endswith("/version") and C.get("versie"): print(json.dumps({"version":C["versie"] if isinstance(C["versie"],str) else C["versie"][p.split("/")[2]],"release":"9.1","repoid":"x"}))
@@ -175,6 +177,7 @@ elif me in("pct","qm"):
     if a[0]=="migrate":
         assert a[3]==("--online" if me=="qm" else "--restart") and a[2]!=node and os.path.isdir(f"{F}/pve/nodes/{a[2]}")
         if int(id) in C.get("migfout",[]): die("ERROR: migration aborted: storage kapot")
+        if me=="qm" and re.search(r"(?ms)^\[.*^\w+: local:iso/",open(c).read()): die("ERROR: Problem found while scanning volumes - can't migrate VM - check log")       # also what only a snapshot has
         if "ha" in C: open(mg,"w").write(a[2] if C.get("naarhuis",{}).get(id) in [None,a[2],*care()] else C["naarhuis"][id])
         else: shutil.move(c,f"{F}/pve/nodes/{a[2]}/{sub}/{id}.conf")
     elif a[0]=="status": print("status: "+open(st(id)).read())

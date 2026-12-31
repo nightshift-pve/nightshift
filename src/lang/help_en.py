@@ -146,12 +146,16 @@ HELP_EN = {
                            restart; what cannot move is turned off meanwhile
   2  restart               and wait until it is back
   3  check                 services, storage, quorum and Ceph
-  4  machines back
+  4  machines back         containers with a short restart again
   - if something goes wrong it stops and the other hosts stay as they are
   - the host Nightshift runs on goes last and continues by itself
   - with HA a host is in the maintenance mode of Proxmox meanwhile. Nothing moves
-    to a host that you put in it yourself
-  - cannot move: local storage, hardware or folders of the host
+    to a host that you put in it yourself. A host that does not come back in
+    order stays in it until you take it out
+  - a VM in HA that cannot move and does not shut down: Proxmox pulls the plug
+    after an hour
+  - cannot move: local storage (in a snapshot too), hardware or folders of the
+    host
  Options
   --skip-fixed             skip a host if something cannot move
   --leave                  do not move machines back afterwards
@@ -272,7 +276,7 @@ HELP_EN = {
  Exit code
   0                        good
   1                        went wrong
-  3                        cannot be judged, or not carried out
+  3                        cannot be judged or not carried out
 """,
     "gateway": """ Updates through the host, for a machine without internet
   gateway                  which machines use this, and their sources

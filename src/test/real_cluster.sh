@@ -163,6 +163,15 @@ vm 3 disk3.qcow2 3700; up 3 'pvecm status | grep -q "Quorate: *Yes" && touch /et
 boots >boot.old; hosts pve3; boots >boot.new; where | tee where.new
 [ "$(sed -n 3p boot.old)" != "$(sed -n 3p boot.new)" ] && ! has "$o" 'failed' && [ "$(grep -o running where.new | wc -l)" = 5 ]; t "pve3 is on again: restarting it works, and every machine runs" $?
 o2=$(care); echo "in maintenance now: $o2"; [ -z "$o2" ]; t "and no host is in maintenance any more" $?
+
+say "a host that an administrator has in maintenance"
+n 1 'ha-manager crm-command node-maintenance enable pve3'; up 1 'grep -q "\"pve3\": *\"maintenance\"" /etc/pve/ha/manager_status'
+boots >boot.old; (while sleep 1; do where 2>/dev/null; done >where.seen) & w=$!
+hosts pve2; kill $w; boots >boot.new; where | tee where.new; o2=$(care); echo "in maintenance now: $o2"
+# pve1 may have no room for them, then they are off for a while: that is fine, as long as they do not go to pve3
+[ "$(sed -n 2p boot.old)" != "$(sed -n 2p boot.new)" ] && [ -s where.seen ] && ! grep -q "'pve3'" where.seen && [ "$(grep -o running where.new | wc -l)" = 5 ]; t "pve2 restarts, nothing moves to pve3, and every machine runs" $?
+[ "$o2" = pve3 ]; t "pve3 stays in maintenance, and pve2 does not" $?
+hosts pve3; boots >boot.old; o2=$(care); echo "in maintenance now: $o2"; [ "$(sed -n 3p boot.old)" != "$(sed -n 3p boot.new)" ] && [ "$o2" = pve3 ]; t "also when pve3 itself is restarted" $?
 finish
 fi
 
@@ -261,15 +270,16 @@ for i in 1 2 3; do n "$i" 'cat /proc/sys/kernel/random/boot_id'; done >boot.old
 n 2 'pct set 104 --onboot 0; pct shutdown 104'          # what is off has to stay off; with onboot Proxmox itself would start it again
 for _ in $(seq 20); do where | grep -q "104, 'pve2', 'stopped'" && break; sleep 3; done
 where | tee where.old; N hosts
-watching=(); for a in 101 102 103 201; do (while :; do ping -c 1 -W 1 "10.9.0.$a" >/dev/null 2>&1 && date +%s.%N; sleep .5; done >"seen$a") & watching+=($!); done
+from=$(date +%s); watching=(); for a in 101 102 103 201; do (while :; do ping -c 1 -W 1 "10.9.0.$a" >/dev/null 2>&1 && date +%s.%N; sleep .5; done >"seen$a") & watching+=($!); done
 N hosts restart pve1 pve2 pve3
 for _ in $(seq 150); do sleep 6; o=$(N hosts); has "$o" '^HOSTS' && break; done      # no answer, or a connection that is closed: pve1 is restarting itself
-sleep 10; kill "${watching[@]}" 2>/dev/null; echo "$o"; n 1 'cat /var/log/nightshift/hosts.json 2>/dev/null || ls /var/log/nightshift' | head -c 1500; echo
+sleep 60; to=$(date +%s); kill "${watching[@]}" 2>/dev/null; echo "$o"; n 1 'cat /var/log/nightshift/hosts.json 2>/dev/null || ls /var/log/nightshift' | head -c 1500; echo
 for i in 1 2 3; do n "$i" 'cat /proc/sys/kernel/random/boot_id'; done >boot.new
 [ "$(sort boot.old boot.new | uniq | wc -l)" = 6 ]; t "every host really restarted" $?
 where | tee where.new; cmp -s where.old where.new && [ "$(grep -o running where.new | wc -l)" = 4 ]; t "every machine is home again, and what was off is still off" $?
 n 2 'dmesg | grep -i mmp | tail -n 3'
-gap() { awk 'NR>1 && $1-p>m {m=$1-p} {p=$1} END {printf "%d\n", m+.5}' "seen$1"; }
+# the longest time without an answer, also before the first and after the last one: a machine that never answered was away all the time
+gap() { awk -v p="$from" -v to="$to" '$1-p>m {m=$1-p} {p=$1} END {if (to-p>m) m=to-p; printf "%d\n", m+.5}' "seen$1"; }
 for a in 101 102 103 201; do echo "10.9.0.$a: away for at most $(gap $a) s"; done
 [ "$(gap 201)" -lt 15 ]; t "the VM stayed on while it moved" $?
 [ "$(gap 102)" -gt 0 ] && [ "$(gap 102)" -lt 90 ]; t "a container was only away for a moment" $?

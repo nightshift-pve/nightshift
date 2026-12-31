@@ -33,6 +33,25 @@ Then start the run again.
 
 The other hosts stay as they are. `nightshift hosts` shows where it stopped. Repair the host on its console, and move the machines back in Proxmox.
 
+A host that did come back but is not in order stays in the maintenance mode of HA, so HA puts nothing on it. Once it is well, restart it again with `nightshift hosts restart NODE`, or end the maintenance yourself:
+
+```bash
+ha-manager crm-command node-maintenance disable NODE
+```
+
+## The node with Nightshift is lost while hosts are being restarted
+
+When that node starts again, Nightshift goes on where it was and tidies up. If it never comes back, look on another node at what is still switched on for the restart:
+
+```bash
+ha-manager status                       # a host in maintenance mode that you did not put there
+ha-manager crm-command node-maintenance disable NODE
+ceph osd unset noout                    # only with Ceph, and only if you did not set noout yourself
+nightshift stop --force                 # frees the lock of the lost node
+```
+
+Machines that could not move and were turned off for the restart are still off: turn them on in Proxmox.
+
 ## The web interface does not open
 
 ```bash
