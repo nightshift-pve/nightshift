@@ -111,7 +111,7 @@ try:
     def fresh(g): g.begin,g.span,g.lines,g.more=-1e9,60,0,0
     def turn(*tasks,may="update"):
         """What becomes of these tasks: the answers and what was started."""
-        link(may); K.conf=M.link_conf(); K.mem=M.link_memory(K.conf); K.mem["done"]=[]; started.clear(); K.gate.told={}; fresh(K.gate)
+        link(may); K.conf=M.link_conf(); K.mem=M.link_memory(K.conf); K.mem["done"]=[]; started.clear(); K.gate.told={}; fresh(K.gate); K.hour.clear()
         with contextlib.redirect_stdout(io.StringIO()): K.work(list(tasks))
         return [d["text"] for d in K.mem["done"]],[d["ok"] for d in K.mem["done"]],list(started)
     tid=lambda: "t_"+os.urandom(8).hex(); task=lambda do="update",m=("101",),**k: {"id":tid(),"do":do,"machines":list(m) if m is not None else None,"until":int(time.time())+600,"by":"anna",**k}; log=lambda: open(c.d+"/log/web.log").read()
@@ -125,6 +125,13 @@ try:
     n=log().count("\n"); z=turn("x",None,5,[],{},{"id":5},{"id":"t_1"},{"id":"../../x"}); T("without a proper number: nothing, but in the log",z==([],[],[]) and log().count("\n")>n,z)
     z=turn({**task(),"flags":["--rest"],"spec":{"act":"remove"},"op":"configset"}); T("other fields are ignored",z[2]==[("link!anna",{"act":"run","pick":["101"],"os":[]},True)],z)
     z=turn(task(by="an\nna\x1b[31m<b>|link!")); T("a name is only ever a name",z[2][0][0]=="link!anna31mblink" and "\x1b" not in log(),z); z=turn(*[task("check") for _ in range(30)]); T("at most twenty at once",len(z[2])==20 and "10 opdrachten te veel" in log())
+    # nobody over there gets past the test group of this cluster, and nobody floods it
+    K.alone.clear(); z=turn(task(m=("102","101","105"))); T("several machines by name are a group: they wait for the test group like the rest",z[2]==[("link!anna",{"act":"run","pick":["101","102"],"os":[],"group":True},True)],z)
+    z=turn(*[task() for _ in range(7)]); T("one by name goes at once, but not the whole cluster one by one",[x[1].get("group",False) for x in z[2]]==[False]*5+[True]*2,z); K.alone.clear()
+    z=turn(task("check",("101","102"))); T("looking needs no test group","group" not in z[2][0][1],z); started.clear(); e=D.answer({"op":"start","user":"link!anna","spec":{"act":"run","pick":["101","102"]}}); T("the executing part: several by name only as a group",e["code"]==403 and not started,e)
+    z=turn(*[task("check") for _ in range(20)]); n=log().count("\n")
+    with contextlib.redirect_stdout(io.StringIO()): [K.work([task("check") for _ in range(20)]) for _ in range(9)]
+    T("sixty tasks in an hour, and the log stays readable",len(started)==60 and [x["ok"] for x in K.mem["done"]].count(True)==60 and "te veel opdrachten" in K.mem["done"][-1]["text"] and log().count("\n")-n<=40+M.LINK_LINES,(len(started),log().count("\n")-n,K.mem["done"][-1]))
     link("update"); no=[("start",{"spec":x}) for x in({"act":"reboot","pick":["101"]},{"act":"remove","pick":["101"]},{"act":"repair","pick":["101"]},{"act":"run","pick":["host:pve1"]},{"act":"run","os":["host"]},{"act":"run","pick":["101"],"flags":["--snapshot"]},{"act":"run","pick":["101"],"rest":True},{"act":"run","pick":["105"]},{"act":"run","pick":["999"]},"x",None)]+[("stop",{"run":"x","force":True})]+[(op,{}) for op in M.NEEDS if op not in("start","stop")]
     started.clear(); z={op+str(q)[:60]:D.answer({**q,"op":op,"user":"link!anna"})["code"] for op,q in no}; T("the executing part: nothing else, whatever is asked",all(x in(403,409,400) for x in z.values()) and not started and len(no)>30,z)
     turn(*[task("onzin") for _ in range(3)]); K.mem["seen"]=dict.fromkeys(map(str,range(1500)),{}); K.work([task("onzin")]); T("remembers the last thousand",len(K.mem["seen"])==1000)

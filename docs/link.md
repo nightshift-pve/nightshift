@@ -191,12 +191,17 @@ is in the future and at most 15 minutes away, and this `id` was not here before 
 refused as a whole. `by` is only shown and logged, at most 64 characters. Everything goes through the same door as a task of the API, with
 its checks, its queue, its rest period and "wait until I release it". Every task, also a refused one, is in the log of the cluster.
 
+`update` for several machines is a group on the cluster, like `update` for all of them: when it has a test group (tag `canary`), that one goes first and the rest waits the
+days that are set there. One machine on its own is somebody's choice and goes at once, for at most 5 of those in a day; after that they wait as well. A cluster carries out at most
+60 tasks in an hour. So whoever breaks into Business and tells every cluster to update everything, reaches only the test group where there is one, and people have days to stop the rest.
+Without a test group there is no such delay: all guests of that cluster are updated, with its own limit on failures.
+
 `stop` only stops an ordinary run of guests, a check or an update. Work on hosts, a restore or anything else that was started on the cluster
 goes on, and the task is refused.
 
 `approve` says that somebody approved the round of `month`; `by` is who. `test` is what that person saw. The cluster refuses it when `month` is not the
 month of its round, when that round does not ask for approval, or when `test` is not the result of now: then somebody has to look again. It starts
-nothing itself: the round goes on at its own time, with its own settings. It does not wait in the queue for tasks. An older cluster refuses the word.
+nothing itself: the round goes on at its own time, with its own settings. Those may include the hosts, so there an approval from here also lets the hosts go. It does not wait in the queue for tasks. An older cluster refuses the word.
 Business sends nothing when somebody declines: the round keeps waiting. On a cluster with `may` set to `view` approval is given on the cluster itself.
 
 `rehearse` switches trying on a copy on or off for this cluster, and nothing else: which nights, from when until when, how old a backup may be and which

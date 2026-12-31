@@ -592,6 +592,7 @@ def s_group():
     s=Cl("testgroep"); s.g(101,"proef",tags="canary"); s.g(102,"b"); s.g(103,"c"); F=s.d+"/log/testgroep.json"; open(s.d+"/pve/nightshift.toml","w").write("test_days = 3\n"); W=lambda: json.load(open(F))["linux"]; up=lambda i: json.load(open(f"{s.d}/guests/{i}/state.json"))["up"]
     def terug(d,**k): x=json.load(open(F)); x["linux"]["start"]-=d*86400; x["linux"].update(k); json.dump(x,open(F,"w"))
     s.pu("run","102","103","--not","102"); s.t("named by hand: never waits",s.r(103)=="ok"); time.sleep(1)
+    os.environ.update(PVU_GROUP="1",PVU_BY="link!anna"); s.pu("run","102","103"); [os.environ.pop(k) for k in("PVU_GROUP","PVU_BY")]; s.t("a list from the central overview is a group: waits",s.r(102)=="skipped" and "wacht op de testgroep" in s.j["102"]["msg"] and up(102)==["a","b"]); time.sleep(1)
     s.pu("run","lxc"); s.t("test group first, the rest waits",s.r(101)=="ok" and s.r(102)=="skipped" and "wacht op de testgroep tot" in s.j["102"]["msg"] and up(102)==["a","b"] and s.rc==0); time.sleep(1)
     s.pu("run","lxc","--security-only"); s.t("security does not wait",s.r(102)!="skipped"); time.sleep(1); terug(1); s.pu("run","lxc"); s.t("after a day still",s.r(102)=="skipped"); time.sleep(1)
     terug(2); s.pu("run","lxc"); s.t("after three days the rest comes along",s.r(102)=="ok" and up(102)==[] and W().get("open")); time.sleep(1); b=W()["start"]; s.pu("run","lxc"); s.t("the same day it can be done again",s.r(102)=="uptodate" and W()["start"]==b); time.sleep(1)

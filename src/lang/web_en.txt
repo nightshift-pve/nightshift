@@ -1314,7 +1314,7 @@ Ook bijwerken?|Also update?
 Daar is dit cluster losgekoppeld. Verbreek het hier ook.|This cluster was disconnected over there. Disconnect it here too.
 Loopt via node ${}, kijk daar.|Runs from node ${}, look there.
 Al een tijd niets gehoord.|Nothing heard for a while.
-Controleren, bijwerken, stoppen, de patchronde goedkeuren en eerst op een kopie proberen aan- of uitzetten. Nooit hosts, andere instellingen, terugzetten of uitzetten.|Checking, updating, stopping, approving the patch round and switching trying on a copy first on or off. Never hosts, other settings, restoring or powering off.
+Controleren, bijwerken, stoppen, de patchronde goedkeuren en eerst op een kopie proberen aan- of uitzetten. Nooit zelf hosts, andere instellingen, terugzetten of uitzetten. Een goedgekeurde ronde doet wel alles wat erin staat, ook de hosts.|Checking, updating, stopping, approving the patch round and switching trying on a copy first on or off. Never hosts by itself, other settings, restoring or powering off. A round that is approved does everything that is in it, the hosts as well.
 Akkoord van|Approved by
 Ook controleren, bijwerken, stoppen, de patchronde goedkeuren en eerst op een kopie proberen aan- of uitzetten.|Checking, updating, stopping, approving the patch round and switching trying on a copy first on or off too.
 Er verandert niets op dit cluster.|Nothing changes on this cluster.

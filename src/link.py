@@ -12,6 +12,8 @@ LINK_AHEAD, LINK_TASKS, LINK_SEEN = 900, 20, 1000       # a task runs out within
 LINK_RUNS, LINK_ROWS, LINK_TOTAL = 5, 500, 40_000        # runs with details per answer, security updates per machine and in all
 LINK_AGAIN = 86400          # the same run not again within this time
 LINK_PLACES = 3             # of the queue, so there is always room for people
+LINK_HOURLY = 60            # tasks in an hour, nobody clicks that often: each one writes a line in the log, and a switch writes the settings
+LINK_ALONE = 5              # updates in a day of one machine by name. After that it waits for the test group like the rest, or the whole cluster could go one by one
 LINK_LINES = 5              # refusals in the log in one go, after that they are only counted
 LINK_DO = {"check": "controleren", "update": "bijwerken", "stop": "stoppen", "approve": "akkoord geven", "rehearse": "eerst op een kopie proberen"}
 LINK_FORM = {"url": r"https://[\x21-\x7e]{1,300}", "print": r"([0-9a-f]{64})?", "id": r"c_[0-9a-f]{16}", "token": r"[A-Za-z0-9_-]{43}"}
@@ -53,7 +55,8 @@ def link_check(op, q, inv):
     if op in ("approve", "rehearsals"):
         return None
     s = q.get("spec")
-    if op != "start" or not isinstance(s, dict) or s.get("act") not in ("check", "run") or any(v for k, v in s.items() if k not in ("act", "pick", "os")):
+    if op != "start" or not isinstance(s, dict) or s.get("act") not in ("check", "run") or any(v for k, v in s.items() if k not in ("act", "pick", "os", "group")) \
+            or s["act"] == "run" and len(s.get("pick") or []) > 1 and s.get("group") is not True:       # several by name would not wait for the test group
         raise Deny("dit kan niet via het centraal overzicht")
     guests = {g["key"]: g for g in inv if g["kind"] != "host"}
     if any(o not in ("linux", "windows") for o in s.get("os") or []) or any(not isinstance(k, str) or k not in guests for k in s.get("pick") or []):
@@ -556,6 +559,17 @@ class Link:
     def __init__(self):
         self.runs, self.gate, self.conf, self.mem, self.kept = Runs(), LinkGate(), None, {}, ("", 0)
         self.due, self.tries, self.raw, self.sum, self.made, self.marks, self.names = 0, 0, b"", "", 0, None, []
+        self.hour, self.alone = [], []         # when the last tasks came, and the updates of one machine by name
+
+    @staticmethod
+    def often(times, most, span):
+        """Whether there were already this many within the span. If not, this one counts."""
+        now = time.monotonic()
+        times[:] = [t for t in times if now - t < span]
+        if len(times) >= most:
+            return True
+        times.append(now)
+        return False
 
     def loop(self):
         while True:
@@ -744,6 +758,8 @@ class Link:
             raise Deny("deze opdracht is verlopen, of de klok van dit cluster loopt voor" if until <= now else "deze opdracht is te lang geldig, of de klok van dit cluster loopt achter")
         if self.mem["from"] and until <= self.mem["from"] + LINK_AHEAD + 60:
             raise Deny("deze node heeft het net overgenomen, probeer het over een kwartier nog een keer")
+        if self.often(self.hour, LINK_HOURLY, LINK_HOUR):
+            raise Deny("er komen te veel opdrachten van het centraal overzicht, probeer het over een uur nog een keer")
         if do == "approve":
             return self.approve(t, user)
         if do == "rehearse":
@@ -761,7 +777,9 @@ class Link:
             keys = keys and [k for k in keys if "noupdate" not in guests[k]["tags"]]
             if keys == []:
                 raise Deny("deze machine is hier uitgesloten van bijwerken")
-        a = self.pass_on("start", user, queue=True, spec={"act": "check" if do == "check" else "run", "pick": sorted(set(keys or [])), "os": [] if keys else ["linux", "windows"]})
+        pick = sorted(set(keys or []))
+        group = {"group": True} if do == "update" and pick and (len(pick) > 1 or self.often(self.alone, LINK_ALONE, LINK_AGAIN)) else {}
+        a = self.pass_on("start", user, queue=True, spec={"act": "check" if do == "check" else "run", "pick": pick, "os": [] if pick else ["linux", "windows"], **group})
         return "in de wachtrij" if a.get("queued") else "gestart"
 
     def approve(self, t, user):
@@ -822,6 +840,7 @@ def cmd_connect(argv):
         print(f"  Mag:      {LINK_MAY['update' if a.allow_updates else 'view']}")
         print("  Hosts, instellingen, terugzetten en uitzetten kan daar nooit.")
         print("  Van de instellingen alleen: eerst op een kopie proberen, aan of uit." if a.allow_updates else "", end="\n" * a.allow_updates)
+        print("  Wacht de patchronde op akkoord, dan kan dat daar ook. Die ronde doet dan alles wat erin staat, ook de hosts." if a.allow_updates else "", end="\n" * a.allow_updates)
         print("  Updates daar ophalen staat uit. Dat zet je apart aan: nightshift connect --through on\n")
         if not a.yes and not link_agreed("Dit cluster hieraan koppelen?"):
             print("Er is niets veranderd.")
