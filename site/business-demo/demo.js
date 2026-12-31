@@ -169,7 +169,9 @@ function draw() {
   put($('tabs'), pages().map(([k, name]) => `<a href="#/${k}"${k === tab ? ' aria-current="page"' : ''}>${name}</a>`).join(''))
   put($('who'), `<b aria-hidden="true">${me[0]}</b><span>${me}<small>${jobs[user().role]}</small></span>`)
   const open = pages().some(p => p[0] === tab), one = page === 'cluster' && open ? cluster(id) : null
-  put($('content'), !open || page === 'cluster' && !one ? nothing() : new Map(Object.entries({ '': overview, customers: () => !id ? customerList() : clusters().some(c => c.of === id) ? customer(id) : nothing(), approval: () => id ? round(id) : approvals(), reports: () => id ? report(id) : reportList(), history: () => id && !cluster(id) ? nothing() : past(id), settings })).get(tab)())
+  const shows = new Map(Object.entries({ '': overview, customers: () => !id ? customerList() : clusters().some(c => c.of === id) ? customer(id) : nothing(), approval: () => id ? round(id) : approvals(), reports: () => id ? report(id) : reportList(), history: () => id && !cluster(id) ? nothing() : past(id), settings }))
+  const show = shows.has(tab) && open && (page !== 'cluster' || one) ? shows.get(tab) : nothing
+  put($('content'), typeof show === 'function' ? show() : nothing())
   if (one) { put($('inside'), panel(one)); if (!$('panel').open) $('panel').showModal() } else if ($('panel').open) { $('panel').close(); $('panel').scrollTop = 0; drawn.delete($('inside')) }
   // the bar stands in the panel while that is open: everything outside it is out of reach then
   const home = one ? $('panel') : document.body
