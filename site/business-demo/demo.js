@@ -82,7 +82,7 @@ function approvals() {
   <h2>Decided before</h2><div class="box scroll" tabindex="0" role="region" aria-label="Decided before"><table><thead><tr><th>Round</th><th>Decision</th><th>When</th></tr></thead><tbody>${state.before.filter(b => cluster(b[0])).map(b => `<tr><td><strong>${b[0]}</strong><small>${b[1]}</small></td><td>${safe(b[2])}</td><td>${b[3]}</td></tr>`).join('')}</tbody></table></div>`
 }
 
-const outcome = { failed: ['bad', 'Went wrong on a copy, waits'], unsure: ['boot', 'Could not be judged on a copy, waits'] }
+const outcome = { failed: ['bad', 'Went wrong on a copy, waits'], unsure: ['boot', 'Could not be judged on a copy, waits'], none: ['boot', 'Not carried out on a copy, waits'] }
 function copies(c, short) {
   const cannot = c.machines.filter(m => m.os.startsWith('Windows')).length, good = c.machines.length - state.tried.length - cannot
   return `${state.tried.map(([name, how, why]) => `<details class="${outcome[how][0]}" id="copy-${name}"><summary><b class="dot ${outcome[how][0]}"></b><strong>${name}</strong><span>${outcome[how][1]}</span></summary><p>${why}</p><p>${checked}</p></details>`).join('')}
@@ -161,6 +161,7 @@ function put(at, html) {
   for (const i of at.querySelectorAll('.strip i')) i.style.flexGrow = i.dataset.size
   const again = had && (had.id ? $(had.id) : null)
   if (again) { again.focus({ preventScroll: true }); if (caret !== undefined && again.matches('input')) again.setSelectionRange(caret, caret) } else if (had && at.id === 'inside') $('close')?.focus()
+  else if (had && at.id === 'content') at.focus({ preventScroll: true })              // what had the keyboard is gone, such as the button that was just pressed
 }
 const place = () => location.hash.replace(/^#\/?/, '').split('/').filter(Boolean)
 function draw() {
@@ -219,7 +220,7 @@ const walk = [
   ['#/', 'rows', 'Every customer on one screen', 'The cluster that needs you stands on top. Here that is north-prod: a mail server did not start after an update, and was put back by itself.'],
   ['#/cluster/fox-dc1', 'now', 'Look at one cluster', 'Two servers have a leak that is being attacked at this moment. You could update them from here. The cluster decides whether that is allowed.'],
   ['#/approval/north-prod', 'copies', 'First on a copy', 'Before the monthly round, each machine is updated on a closed-off copy. On the copy of proxy01, nginx did not start any more. So the real proxy01 is left alone.'],
-  ['#/approval/north-prod', 'decide', 'Somebody says yes', 'The test group went well. Now a second person looks and approves the rest, with a ticket number.'],
+  ['#/approval/north-prod', 'decide', 'Somebody says yes', 'The test group went well. Now somebody with another account looks and approves the rest, with a ticket number.'],
   ['#/reports/northgate', 'content', 'Work your customer can see', 'On the first of the month there is a report: what was done, how fast, what went wrong and what is still open.'],
   ['#/settings', 'people', 'Everybody their own part', 'Kim sees two customers. Pat only approves rounds. Pick one of them below under “Look as”, and see what they see.'],
 ]

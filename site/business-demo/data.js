@@ -56,7 +56,7 @@ function machines(c) {
 const tried = [
   ['proxy01', 'failed', 'nginx does not start any more after the update. It says: unknown directive in line 12 of its settings.'],
   ['git01', 'unsure', 'The copy did not answer within ten minutes, so nothing can be said about it.'],
-  ['build03', 'unsure', 'The machine is off, so there is nothing to compare with.'],
+  ['build03', 'none', 'The machine is off, so there is nothing to compare with.'],
 ]
 const checked = 'Looked at on the copy: does it start, are the same services running, do the same ports answer, and are the updates really in.'
 
