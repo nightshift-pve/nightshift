@@ -122,7 +122,7 @@ if ($bad.Count) { $bad } else { 'ok' }"""
 PROMOTE = r"""$forward = @(Get-DnsClientServerAddress -AddressFamily IPv4 | ForEach-Object { $_.ServerAddresses } | Select-Object -Unique)
 [void](Install-WindowsFeature AD-Domain-Services -IncludeManagementTools)
 $secret = ConvertTo-SecureString '%s' -AsPlainText -Force
-(Install-ADDSForest -DomainName lab.test -DomainNetbiosName LAB -InstallDns -SafeModeAdministratorPassword $secret -NoRebootOnCompletion -Force -WarningAction SilentlyContinue).Status
+(Install-ADDSForest -DomainName lab.test -DomainNetbiosName LAB -InstallDns -SafeModeAdministratorPassword $secret -NoRebootOnCompletion -Force -WarningAction SilentlyContinue 2>&1 | Out-String).Trim()
 Set-Content C:\prep\forward.txt $forward"""
 # Without a forwarder the new DNS server may not find Microsoft
 FORWARD = r"""Set-DnsServerForwarder -IPAddress @(Get-Content C:\prep\forward.txt); (Resolve-DnsName www.microsoft.com -Type A -ErrorAction SilentlyContinue | Select-Object -First 1).Name"""
@@ -264,9 +264,18 @@ def main(work, image, iso, year="2025", role="server"):
         if role == "dc":
             say("becoming a domain controller")
             print(power(PROMOTE % (secrets.token_urlsafe(18) + "aA1!"), 2400), flush=True)
-            inside("shutdown.exe", "/r", "/t", "5")
-            until(booted, lambda x: x and x != began, 30)
-            t(f"it is a domain controller, and a healthy one: {(now := until(lambda: power(DOMAIN, 300), lambda x: x == 'ok', 30))}", now == "ok")
+            for _ in range(3):      # one restart is not always enough before the directory runs
+                was = booted()
+                inside("shutdown.exe", "/r", "/f", "/t", "5")
+                again = until(booted, lambda x: x and x != was, 20)
+                now = until(lambda: power(DOMAIN, 300), lambda x: x == "ok", 15)
+                print(f"restarted {was} -> {again}, role {power('(Get-CimInstance Win32_ComputerSystem).DomainRole')}", flush=True)
+                if now == "ok":
+                    break
+            t(f"it is a domain controller, and a healthy one: {now}", now == "ok")
+            if now != "ok":
+                look("dc")
+                return 1        # what comes after this would prove nothing
             t("it can find Microsoft", bool(power(FORWARD, 120)))
             say("a snapshot")       # off, so nothing is half written; the number is already in its directory
             switch_off()
@@ -318,7 +327,7 @@ def main(work, image, iso, year="2025", role="server"):
             sh("qemu-img", "snapshot", "-a", "before", disk)
             shutil.copy(work + "/vars.before", work + "/vars.fd")
             power_on(GEN[1])
-            now = until(lambda: power(IDENTITY), bool, 30)
+            now = until(lambda: power(IDENTITY), lambda x: x and x != identity, 30)
             t(f"it noticed that it went back: {identity} -> {now}", bool(identity and now) and now != identity)
             t("and is as it was then", power("@(Get-ADUser -Filter 'Name -eq \"later\"').Count") == "0")
             # Only to know, so no check: the only domain controller has nobody to fetch SYSVOL from
