@@ -206,7 +206,7 @@ class GuestWork:
                 if later and not bad:
                     res = "ok"
                     with job.lock:
-                        job.d["warnings"] = [w for w in job.d["warnings"] if not w.startswith(("service draait niet meer", "poort luistert niet meer"))]
+                        job.d["warnings"] = [w for w in job.d["warnings"] if not re.match(r"(service|poort) \S+ niet meer: ", w)]
                 return bad or res, d.get("msg", ""), True
             res = res if only or later else self.works_after(job) or "ok"
             return res, f"{d['msg']}, {job.d['hold']}" if d.get("msg") else job.d["hold"], False
