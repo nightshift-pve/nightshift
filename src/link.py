@@ -526,10 +526,10 @@ def link_copies(cfg, rows):
     out = []
     for x in view["rows"] if view else sorted(rehearsal_rows(here), key=lambda x: int(x["key"]) if x["key"].isdigit() else 0):
         d = seen.get(x["key"], {})
-        last = d.get("run") and {"at": int(d["at"]), "result": "never" if d.get("never") else d["s"] if d.get("s") in ("good", "bad") else "unknown", "text": cap(T(d.get("why") or ""))[:300],
+        last = d.get("run") and {"at": int(d["at"]), "result": "never" if d.get("never") else d["s"] if d.get("s") in ("good", "bad") else "unknown", "ran": not not_done(d), "text": cap(T(d.get("why") or ""))[:300],
                                  "updates": len(d.get("done") or []), "notes": [cap(T(str(n)))[:300] for n in (d.get("notes") or [])[:5]]}
         if view or last:
-            out.append({"id": x["key"], "name": here[x["key"]]["name"], "state": x["s"], "why": cap(T(x["why"]))[:300], "waits": bool(x.get("waits")), "last": last or None})
+            out.append({"id": x["key"], "name": here[x["key"]]["name"], "state": x["s"], "why": ". ".join(cap(T(y)) for y in (*left_behind(x["key"]), x["why"]) if y)[:300], "waits": bool(x.get("waits")), "last": last or None})
     return {"on": on, "from": view["from"] if view else "", "nights": view["nights"] if view else [], "busy": rehearsal_busy(), "machines": out[:5000]}
 
 

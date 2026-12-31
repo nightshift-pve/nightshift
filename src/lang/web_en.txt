@@ -1400,6 +1400,7 @@ Het cluster is hervat|The cluster is resumed
 Kies 1 tot en met 21 dagen|Choose 1 to 21 days
 Kies 1 tot en met 28 dagen|Choose 1 to 28 days
 Niet te beoordelen|Cannot be judged
+Niet uitgevoerd|Not carried out
 Nog niet geprobeerd|Not tried yet
 Kan niet op een kopie|Not possible on a copy
 Gaat zonder proef mee|Goes along untried

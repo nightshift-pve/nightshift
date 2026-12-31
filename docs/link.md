@@ -128,7 +128,8 @@ still counts.
 ### Tried on a copy first
 
 `rehearsals`: before the monthly round every machine can be updated on a copy of itself first, in the nights before. A cluster that leaves it out
-is older and cannot do this. Copies themselves are never in a report: not here, not in `machines`, not in `runs`.
+is older and cannot do this. Copies themselves are never in a report: not here, not in `machines`, not in `runs`. Only when one could not be taken away,
+`why` of its machine says so for as long as it is there: the data of that machine is in it.
 
 - `on`: whether it is switched on for the round. `from`: the first month of which the round looks at the results; empty when it is off.
 - `nights`: for the round in `round`: when each night in which copies are tried ends, in seconds, at most 30, also those that are over. Empty when that
@@ -142,8 +143,10 @@ is older and cannot do this. Copies themselves are never in a report: not here, 
     another turn, and from the moment that the round begins `unknown`; `why` names the updates. `last` still says that it went well.
   - `waits`: true when the round leaves this machine alone until somebody on the cluster chooses. That is only so for a `bad` one from the first of the nights on,
     and for an `unknown` one from the moment that the round, or its test group, begins.
-  - `last`: the last time that it was really tried, or null. `result` is `good`, `bad`, `unknown` or `never`, `updates` how many updates were placed on the
-    copy, `notes` at most 5. A machine is tried at most once a night, so Business keeps each of them by machine and `at`.
+  - `last`: how the last time went, or null. `result` is `good`, `bad`, `unknown` or `never`. `ran`: whether the update began in the copy. `unknown` with false
+    was not carried out: no backup, no room, or the copy did not start; with true there is too little proof. An older cluster leaves `ran` out. `updates`: how
+    many updates were placed on the copy. `notes`: at most 5, and one of them says which services and ports were
+    looked at, and of when the backup was. A machine is tried at most once a night, so Business keeps each of them by machine and `at`.
 
 `paused`: nothing starts by itself on this cluster. `until`: the day on which it goes on by itself, or null: until somebody ends it. `why` may be empty.
 

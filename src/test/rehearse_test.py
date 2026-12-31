@@ -589,6 +589,38 @@ before("guest agent off","guest agent",who="201",never=True,do=lambda: W.conf("n
 before("disks on two storages","meer dan één opslag",never=True,do=lambda: W.conf("node-01",101,CONF1+"mp0: other:vm-101-disk-5,mp=/x,backup=1,size=1G\n","lxc"))
 W=World(); W.conf("node-01",101,CONF1+"mp1: /srv/media,mp=/media\n","lxc"); d=go(); t("a folder of the host is not in the copy: never good",d["s"]=="unknown" and "niet in de backup: mp1" in d["why"] and W.did("start update"),d)
 
+# ---------- while the copy is there, and what its result says
+SLOW=lambda n: (time.sleep(1.5),("ok","1"))[1]
+def during(**k):
+    """These things change on the node while the copy is being updated."""
+    global W
+    W=World(); W.answer=SLOW; W.hook=lambda c: [setattr(W,a,b) for a,b in k.items()] if c=="UPDATE" else None; return go()
+for what,k,word in(("the storage",{"free":2**35},"98% vol"),("the thin pool",{"thin":(97,5)},"97% vol"),("where the pool keeps everything",{"thin":(40,96)},"96% vol"),("the memory",{"mem":300*1024},"300 MB geheugen")):
+    d=during(**k); t(f"{what} runs out while the copy is there: the copy goes, for the real machines",d["s"]=="unknown" and "andere machines" in d["why"] and word in d["why"] and W.did("nsprobe down") and W.clean() and only_looked() is True,d)
+a,b=during(thin=(94,5),mem=600*1024),during(thin=("?",5)); t("getting fuller is no reason to stop, nor is a node that does not say how full it is",a["s"]==b["s"]=="good",(a,b))
+# good is never said about something that was not seen
+W=World(); W.more=lambda n,b: "" if COPY(n) else "port=8080\n"; d=go(); t("a port that is open on the real machine and never in the copy: never good, by number",d["s"]=="unknown" and "tcp:8080" in d["why"] and "echte machine" in d["why"] and W.clean(),d)
+W=World(); W.units|=Q; W.dead=lambda n,b: Q if COPY(n) else set(); W.more=lambda n,b: "" if COPY(n) else "hand=queue.service\nport=8080\n"; d=go(); t("it may be of something that was turned on by hand: told, and no more than that",d["s"]=="good" and any("queue" in x and "tcp:8080" in x for x in d["notes"]),d)
+W=World(); W.units|=Q; W.dead=looks(lambda b,i: Q if i%2 else set()); d=go(); t("a service that comes and goes in the copy, before the update as well: never good, by name",d["s"]=="unknown" and "queue" in d["why"] and W.clean(),d)
+# what was looked at is in the result, also when it went wrong
+SEEN=lambda d: [x for x in d["notes"] if x.startswith("gecontroleerd op een kopie van de backup van ")]
+W=World(); a=go(); W=World(); W.dead=DEAD(2); b=go(); t("which services and ports were looked at, and of when the backup was",all(len(SEEN(d))==1 and "nginx, ssh, tcp:80" in SEEN(d)[0] and time.strftime("%d-%m-%Y",time.localtime(W.backups[1]["ctime"])) in SEEN(d)[0] for d in(a,b)) and (a["s"],b["s"])==("good","bad"),(a,b))
+W=World(); W.units|={f"s{i:02}.service" for i in range(40)}; a=SEEN(go())[0]; t("and never an endless list",a.endswith(" ...") and a.count(",")==11,a)
+# five answers: good, went wrong, too little proof, not possible, and nothing was tried
+def told(**k):
+    global W
+    W=World(); [setattr(W,a,b) if a!="do" else b() for a,b in k.items()]
+    for s in(signal.SIGTERM,signal.SIGHUP): signal.signal(s,signal.SIG_DFL)
+    with quiet() as o: M.cmd_rehearse(["101"])
+    with quiet() as again: M.cmd_rehearse([])
+    x=M.rehearsal_rows(["101"])[0]; words=("goed","ging mis","niet te beoordelen","kan niet","niet uitgevoerd"); return [w for w in words if f"web01: {w}" in o.getvalue()],[w for w in words if f"web01: {w}" in again.getvalue()],x["none"]
+a=[told(),told(dead=DEAD(2)),told(dead=DEAD(2,2)),told(os="fedora",family="rpm",ver="44"),told(do=lambda: W.backups.clear()),told(free=4*2**30),told(do=lambda: W.on.discard(101))]; one=lambda w,none=False: ([w],[w],none)
+t("five answers, each with its own word",a==[one("goed"),one("ging mis"),one("niet te beoordelen"),one("kan niet")]+[one("niet uitgevoerd",True)]*3,a)
+t("one of before this version, of which that is not known, is not called untried",[M.not_done(x) for x in({"run":"x"},{"run":"x","ran":True},{"run":"x","ran":False},{},None,{"at":0,"go":1})]==[False,False,True,True,True,True])
+# to Proxmox, and to whoever asks it, the copy of a VM is not a second one with the same name
+a=M.strip_copy("vm",VM,n,mark); t("a VM: another name in Proxmox, and a container keeps its hostname","\nname: nightshift-copy-db01\n" in a and "nightshift-copy-nightshift" not in M.strip_copy("vm",a,n,mark) and "\nhostname: web01\n" in M.strip_copy("lxc",CT,n,mark),a)
+t("a card for large packets: the closed network has the ordinary size, and Proxmox refuses to start one that wants more",not any("mtu" in M.copy_net(x) for x in("virtio=BC:24:11:AA:BB:01,bridge=vmbr0,mtu=9000","name=eth0,bridge=vmbr0,hwaddr=BC:24:11:AA:BB:01,mtu=9000,type=veth")))
+
 # ---------- it stops halfway, at every step
 STEPS=("type bridge","HALFWAY","RESTORED","start 990001","set 990001 --net0","start update","systemctl reboot","agent.sh pulse")
 for step in STEPS:
@@ -627,6 +659,8 @@ for who,more in(("201","ide2: local:iso/some.iso,media=cdrom\nhostpci0: 0000:01:
 W=World(); W.conf("node-01",990001,"arch: amd64\n","lxc"); (P/"nightshift-copies").mkdir(); M.write_line({"id":990001,"mark":"ab"*16,"at":int(time.time())-100,"of":"101","name":"web01","kind":"lxc","node":"node-01","there":[],"claim":"","mine":None,"disks":1,"stores":["local-lvm"],"backup":1}); tick()
 with quiet() as o: M.cmd_rehearse([])
 t("and the command line says so","990001 op node-01 staat er nog" in o.getvalue(),o.getvalue())
+M.keep_rehearsal(lambda d: d.update({"101":{"at":time.time(),"s":"good","why":"x","run":"x","ran":True,"notes":["y"]}})); there=lambda: (M.rehearsal_rows(["101"])[0]["notes"],M.link_copies(cfg(),[{"key":"101","name":"web01"}])["machines"][0]["why"]); a=there(); M.write_line({**M.copy_lines()[990001],"stays":""}); b=there()
+t("the screen and the central overview say it too, for as long as it is there",a[0][0].startswith("kopie 990001 op node-01 staat er nog: ") and a[1].startswith("Kopie 990001 op node-01 staat er nog: ") and b==(["y"],"X"),(a,b))
 
 # ---------- everything we could think of to make it take away a real machine
 LINE=lambda **k: {"id":n,"mark":mark,"at":int(time.time())-100,"of":"101","name":"web01","kind":"lxc","node":"node-01","there":[101,201],"claim":"","mine":None,"disks":2,"stores":["local-lvm"],"backup":1,**k}
@@ -728,6 +762,7 @@ def gate(**k):
     except M.Skip as e: return str(e)
 t("the round: good goes on, with the versions that were tried",gate()==({"curl":"8.1"},[]))
 t("the round: bad, unknown and not tried wait for a choice",all(gate(**k).startswith("wacht op jouw keuze: ") and M.stuck({"result":"skipped","msg":gate(**k)}) for k in({"s":"bad"},{"s":"unknown"},{"none":1})))
+t("the round: it says whether nothing was tried, or there is too little proof",[("niet uitgevoerd" in x,"niet te beoordelen" in x) for x in(gate(none=1),gate(s="unknown",run="x",ran=False),gate(s="unknown",run="x",ran=True))]==[(True,False)]*2+[(False,True)])
 t("the round: never possible goes along, and is told",gate(s="unknown",never=True,why="kan nog niet bij dit systeem")==(None,["niet op een kopie geprobeerd: kan nog niet bij dit systeem"]))
 t("the round: somebody chose to go without",gate(s="bad",go=now)==(None,["niet op een kopie geprobeerd, dat heeft iemand zo gekozen"]))
 # a number is given out again: then nothing of the old machine counts for the new one
@@ -737,15 +772,16 @@ M.rehearse_go("101","web01"); s=[M.rehearsal_state(M.rehearsed()["101"])[0]]; f.
 f.write_text(CONF1.replace("hostname: web01","hostname: web09")); M.keep_rehearsal(lambda d: d.update({"101":{"at":now,"s":"good","why":""}})); t("another name is the same machine","101" in M.rehearsed())
 f.write_text(CONF1+"net1: name=eth1,hwaddr=02:4E:53:00:00:01,bridge=nsdoor1\n"); t("the temporary card is no mark",M.marks_now(["101"])=={"101":{"bc:24:11:aa:bb:cc"}})
 # a backup before the update takes hours: is what is ready then still what was tried?
-def late(after):
+def late(after,got=None):
     W=World(); (M.LOGDIR/"r").mkdir(parents=True,exist_ok=True); w=object.__new__(M.Worker); w.cfg=cfg(backup_first=True,reboot="if-needed",auto_rollback=False); w.mode="run"; w.plan={"round":1}; w.cluster=M.Cluster(w.cfg); w.dir=M.LOGDIR/"r"; w.os_lock=threading.Lock(); w.dirty=threading.Event(); w.stop_reason=None
     j=M.Job(next(g for g in w.cluster.guests if g.id==101)); j.tested={"curl":"8.1"}; j.works={}; ready=["8.1"]; did=[]
-    def agent_run(job,mode): did.append(mode); p=w.packs_file(job); p.parent.mkdir(exist_ok=True); p.write_text(json.dumps({"ready":[["curl","8.0",ready[0],False]],"done":[]})); job.d["warnings"].append("from the look"); return {"result":"ok","inst":"1","updated":"1","msg":"1"}
+    def agent_run(job,mode): did.append(mode); p=w.packs_file(job); p.parent.mkdir(exist_ok=True); p.write_text(json.dumps({"ready":[["curl","8.0",ready[0],False]],"done":[["curl","8.0",got,False]] if got and mode=="update" else []})); job.d["warnings"].append("from the look"); return {"result":"ok","inst":"1","updated":"1","msg":"1"}
     def safety(job,dry=False): did.append("backup"); ready[0]=after; w.warn(job,"about the backup")
     w.agent_run=agent_run; w.safety=safety; w.take_apps=w.trim=lambda j: None; w.may_reboot=lambda j: False
     try: w.guest_running(j); return did,j.d["warnings"],""
     except M.Skip as e: return did,j.d["warnings"],str(e)
 a,b=late("8.1"),late("8.2"); t("after the backup it is looked at once more, and what was not tried is not installed",a[0][-1]=="update" and a[0][-3:-1]==["backup","check"] and not a[2] and b[0][-2:]==["backup","check"] and "8.2" not in b[0] and "curl" in b[2],(a,b))
+a,b=late("8.1","8.1"),late("8.1","8.2"); t("a newer version that came between that look and the update itself is told, by name",not any("geplaatst" in x for x in a[1]) and "geplaatst in een versie die niet op een kopie is geprobeerd: curl" in b[1] and a[0][-1]==b[0][-1]=="update",(a,b)); a=late("8.1")
 t("what was said about the backup stays","about the backup" in a[1] and a[1].count("from the look")<=1,a[1])
 R={**M.ROUND,"rehearse_from":"23:00","rehearse_until":"05:00"}; at=lambda h,m=0: time.mktime((2026,3,10,h,m,0,0,0,-1))
 t("the nights: over midnight too",M.rehearsal_window(R,at(23,30)) and M.rehearsal_window(R,at(4,59)) and not M.rehearsal_window(R,at(5)) and not M.rehearsal_window(R,at(22,59)) and M.rehearsal_window(M.ROUND,at(1)) and not M.rehearsal_window(M.ROUND,at(6)))
@@ -807,7 +843,7 @@ def cli(*a):
 W=World(); rc,o=cli("web01"); t("by hand: good is 0, with the steps",rc==0 and "goed" in o and "updaten" in o and "Logboek" in o,(rc,o))
 W=World(); W.answer=lambda n: ("failed","upgrade mislukt: x"); rc,o=cli("201"); t("by hand: bad is 1",rc==1 and "ging mis" in o,(rc,o))
 rc,o=cli("201","--go"); t("go without: only for what waits",rc==0 and M.rehearsal_state(M.rehearsed()["201"])[0]=="go" and cli("201","--go")[0]==2,(rc,o))
-W=World(); W.os="alpine"; rc,o=cli("101"); t("by hand: cannot be judged is 3",rc==3 and "niet te beoordelen" in o,(rc,o))
+W=World(); W.os="alpine"; rc,o=cli("101"); t("by hand: not possible is 3",rc==3 and "kan niet" in o,(rc,o)); W=World(); W.dead=DEAD(2,2); rc,o=cli("101"); t("by hand: cannot be judged is 3",rc==3 and "niet te beoordelen" in o,(rc,o))
 t("by hand: used wrongly",all(cli(*a)[0]==2 for a in(("--go",),("--stop",),("--stop","101"),("all",),("999",),("host:node-01",))))
 W=World(); rc,o=cli(); t("nothing tried yet",rc==0 and "nog niets" in o and not (P/"nightshift-copies").exists(),o)
 def nights(took=60,tags={},have={},soon=True,start=-600,since="",**r):

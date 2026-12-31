@@ -253,8 +253,13 @@ HELP_EN = {
  Result
   good                     updated, and what worked still works
   went wrong               the update or something that worked, twice in a row
-  cannot be judged         everything else, with the reason
-  - in the patch round the last two wait until you choose
+  cannot be judged         it was tried, but there is too little proof
+  not carried out          nothing was tried: no backup, or no room
+  not possible             this machine cannot be tried on a copy yet
+  - good is no guarantee: only the services, ports and addresses that are named
+    were looked at, away from your network and your other machines
+  - in the patch round everything that is not good waits until you choose. What
+    is not possible on a copy simply goes along
   - good holds for 14 days, for the versions that were tried
   - data outside the backup, like a folder of the host, is not there: then
     good is not possible
@@ -267,7 +272,7 @@ HELP_EN = {
  Exit code
   0                        good
   1                        went wrong
-  3                        cannot be judged
+  3                        cannot be judged, or not carried out
 """,
     "gateway": """ Updates through the host, for a machine without internet
   gateway                  which machines use this, and their sources

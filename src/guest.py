@@ -154,6 +154,8 @@ class GuestWork:
         if self.cfg["auto_rollback"] and not snap:
             self.warn(job, "vanzelf terugdraaien kan hier niet, er is geen snapshot")
         self.undo_if_bad(job, snap, self.update(job))
+        if self.mode == "run" and job.tested is not None:       # after going back nothing was installed, and then this says nothing
+            as_tested(self, job)
         self.take_apps(job)
         self.trim(job)
 

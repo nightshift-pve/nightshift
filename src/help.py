@@ -253,8 +253,13 @@ HELP = {
  Uitslag
   goed                     bijgewerkt, en wat werkte werkt nog
   ging mis                 de update of iets wat werkte, twee keer achter elkaar
-  niet te beoordelen       al het andere, de reden staat erbij
-  - in de patchronde wachten de laatste twee tot jij kiest
+  niet te beoordelen       wel geprobeerd, maar te weinig bewijs
+  niet uitgevoerd          er is niets geprobeerd: geen backup of geen plek
+  kan niet                 deze machine kan nog niet op een kopie
+  - goed is geen garantie: alleen de services, poorten en adressen die erbij
+    staan zijn bekeken, los van je netwerk en je andere machines
+  - in de patchronde wacht alles wat niet goed is tot jij kiest. Wat niet op
+    een kopie kan gaat gewoon mee
   - goed geldt 14 dagen, voor de versies die zijn geprobeerd
   - gegevens buiten de backup, zoals een map van de host, zijn er niet bij:
     dan is goed niet mogelijk
@@ -267,7 +272,7 @@ HELP = {
  Exitcode
   0                        goed
   1                        ging mis
-  3                        niet te beoordelen
+  3                        niet te beoordelen, of niet uitgevoerd
 """,
     "gateway": """ Updates via de host, voor een machine zonder internet
   gateway                  welke machines dit gebruiken, en hun bronnen

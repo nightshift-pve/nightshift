@@ -472,7 +472,7 @@ t("scripts: an update is only good when it was one, and otherwise the rest says 
 def tried(code,text,want,must,seen):
     """A whole rehearsal of the script, with what was ever in the configuration of the copy."""
     return re.findall(r"(?m)^(ok|FAIL|void) ",lab("real_rehearse.sh",f'room() {{ :; }}; answers() {{ :; }}; watch_copy() {{ true & watcher=$!; }}; printf %s "$SEEN" >{L}/root/seen; N() {{ echo "$TEXT"; return {code}; }}; trial 201 {want} "$MUST" x',SEEN=seen,TEXT=text,MUST=must))
-COPY=json.dumps("#nightshift-copy-"+"a"*32+"\nnet0: virtio=x,bridge=nsprobe,link_down=1\nonboot: 0\n")+"\n"; WELL="✔ 201    db01: good. 1 package updated and restarted, everything still works"; NOT="! 201    db01: cannot be judged. The copy gives no answer: x"
+COPY=json.dumps("#nightshift-copy-"+"a"*32+"\nnet0: virtio=x,bridge=nsprobe,link_down=1\nonboot: 0\n")+"\n"; WELL="✔ 201    db01: good. 1 package updated and restarted, what worked still works"; NOT="! 201    db01: cannot be judged. The copy gives no answer: x"
 got=[tried(0,WELL,0,"",COPY),tried(0,WELL,0,"",""),tried(3,NOT,0,"",COPY),tried(0,"good. 0 packages updated",0,"",COPY),tried(3,NOT,3,"no answer",""),tried(3,NOT,3,"usable backup","")]
 t("scripts: a rehearsal is only good with a copy and an update",got==[["ok"]*4,["FAIL","ok","ok","ok"],["ok","FAIL","ok","void"],["ok","FAIL","ok","void"],["void","ok","void","void"],["void","FAIL","void","void"]],got)
 O="real_through.sh"; far=open(f"{HERE}/{O}").read(); far=far[far.index("\nBIG="):far.index("\nnode() {")]          # those of the cluster that has no internet at all come on top of the same ones

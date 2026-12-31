@@ -188,7 +188,7 @@ done = json.load(open("/var/log/nightshift/rehearsed.json"))[sys.argv[1]]["done"
 print(len(done), "updated in the copy:", ", ".join(f"{x[0]} {x[1]} > {x[2]}" for x in done[:12]), "..." if len(done) > 12 else "")
 X
 }
-trial() { # machine, wanted exit code (0 good, 1 bad, 3 cannot be judged), what it must say, name of this test
+trial() { # machine, wanted exit code (0 good, 1 bad, 3 anything else), what it must say, name of this test
   room; real >/root/real.old; watch_copy; o=$(N rehearse "$1"); local r=$?; echo "$o"
   first_moment "$2"; local m=$?; [ $m != 2 ] || { void=1; m=0; }; t "marked, off and closed from the very first moment" $m
   if [ "$r" != "$2" ]; then for f in $(find /var/log/nightshift -name '*.log' -newer /root/real.old | tail -n 4); do echo "--- $f"; tail -n 60 "$f"; done; journalctl -n 30 --no-pager; fi
@@ -197,7 +197,7 @@ trial() { # machine, wanted exit code (0 good, 1 bad, 3 cannot be judged), what 
   gone; t "nothing is left of the copy" $?
   [ $ok = 0 ] || void=1; same "$1"; t "the real one did not notice anything" $?; void=
 }
-GOOD=': good\. [1-9][0-9]* packages? updated and restarted, everything still works'; BAD=': went wrong\. .*nginx'
+GOOD=': good\. [1-9][0-9]* packages? updated and restarted, what worked still works'; BAD=': went wrong\. .*nginx'
 break_it() { ans "$1" 'echo "DPkg::Post-Invoke {\"systemctl disable nginx || true\";};" >/etc/apt/apt.conf.d/99break'; backup "$1"; ans "$1" 'rm /etc/apt/apt.conf.d/99break'; t "only its backup has what breaks it" $?; }
 # The same for every system: whatever installs its packages runs /root/break afterwards. Only the backup has that
 broken() { # machine, what goes wrong
@@ -234,11 +234,11 @@ break_it 101; trial 101 1 "$BAD" "bad, and it says what"
 say "a source inside the network"
 echo "10.10.0.5 repo.example.test" >>/etc/hosts; own='echo "deb [trusted=yes] http://repo.example.test/debian trixie main" >/etc/apt/sources.list.d/own.list'; ans 101 "$own"; backup 101; ans 101 'rm /etc/apt/sources.list.d/own.list'
 trial 101 3 'cannot be judged\. .*repo\.example\.test' "only the copy has it: it is refused there, and it says why"
-ans 101 "$own"; trial 101 3 'cannot be judged\. .*repo\.example\.test' "the machine has it too: then no copy is made, and it says why"
+ans 101 "$own"; trial 101 3 'not carried out\. .*repo\.example\.test' "the machine has it too: then no copy is made, and it says why"
 ans 101 'rm /etc/apt/sources.list.d/own.list'
 say "with the firewall of Proxmox on"; printf '[OPTIONS]\nenable: 1\npolicy_in: ACCEPT\n' >/etc/pve/firewall/cluster.fw; wait_for 20 grep -qx 1 /proc/sys/net/bridge/bridge-nf-call-iptables; t "it looks at bridges too" $?
 backup 101; trial 101 0 '' "good"; rm /etc/pve/firewall/cluster.fw
-say "an old backup"; for f in /var/lib/vz/dump/vzdump-lxc-101-*; do mv "$f" /root/; done; trial 101 3 'cannot be judged\. No usable backup' "without a fresh backup it cannot be judged"
+say "an old backup"; for f in /var/lib/vz/dump/vzdump-lxc-101-*; do mv "$f" /root/; done; trial 101 3 'not carried out\. No usable backup' "without a fresh backup it is not carried out"
 say "the program is killed halfway the update"
 halfway 101; c=$(copy); echo "copy: $c"; o=$(nightshift list 2>&1); echo "$o"; [ -n "$c" ] && [ "$(copy)" = "$c" ] && has "$o" web01 && ! has "$o" "$c"; t "the copy is there, and in no overview" $?
 pkill -9 -f '[n]ightshift rehearse'; sleep 2; [ -n "$(copy)" ] && ! pgrep -f '[n]ightshift rehearse' >/dev/null; t "the program is gone, the copy is still there" $?

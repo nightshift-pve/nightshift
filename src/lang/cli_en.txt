@@ -1936,6 +1936,7 @@ wacht op jou|waits for you
 nog niet|not yet
 gaat zonder mee|goes along without
 niet te beoordelen|cannot be judged
+niet uitgevoerd|not carried out
 kan niet|not possible
 gaat zonder proef mee|goes along without a rehearsal
 wacht op jouw keuze|waits for your choice
@@ -1944,6 +1945,8 @@ wacht op jouw keuze: op een kopie ging het mis. {}|waits for your choice: it wen
 op een kopie ging het mis. {}|it went wrong on a copy. {}
 wacht op jouw keuze: de proef op een kopie is niet te beoordelen. {}|waits for your choice: the rehearsal on a copy cannot be judged. {}
 de proef op een kopie is niet te beoordelen. {}|the rehearsal on a copy cannot be judged. {}
+wacht op jouw keuze: de proef op een kopie is niet uitgevoerd. {}|waits for your choice: the rehearsal on a copy was not carried out. {}
+de proef op een kopie is niet uitgevoerd. {}|the rehearsal on a copy was not carried out. {}
 wacht op jouw keuze: niet te zien of alles wat klaarstaat op een kopie is geprobeerd|waits for your choice: no way to tell whether everything that is ready was tried on a copy
 niet te zien of alles wat klaarstaat op een kopie is geprobeerd|no way to tell whether everything that is ready was tried on a copy
 wacht op jouw keuze: er staan updates klaar die niet op een kopie zijn geprobeerd. {}|waits for your choice: updates are ready that were not tried on a copy. {}
@@ -1999,9 +2002,13 @@ kijken of het kan|seeing whether it is possible
 gesloten netwerk maken|making the closed network
 kopie terugzetten|restoring the copy
 kopie starten|starting the copy
-1 pakket bijgewerkt en herstart, alles werkt nog|1 package updated and restarted, everything still works
-{} pakketten bijgewerkt en herstart, alles werkt nog|{} packages updated and restarted, everything still works
-er was niets bij te werken, na een herstart werkt alles nog|there was nothing to update, after a restart everything still works
+1 pakket bijgewerkt en herstart, wat werkte werkt nog|1 package updated and restarted, what worked still works
+{} pakketten bijgewerkt en herstart, wat werkte werkt nog|{} packages updated and restarted, what worked still works
+er was niets bij te werken, na een herstart werkt nog wat werkte|there was nothing to update, after a restart what worked still works
+gecontroleerd op een kopie van de backup van {}: {}|checked on a copy of the backup of {}: {}
+gestopt om de andere machines: opslag {} is voor {}% vol|stopped for the other machines: storage {} is {}% full
+gestopt om de andere machines: op {} is nog maar {} MB geheugen vrij|stopped for the other machines: only {2} MB of memory is free on {1}
+geplaatst in een versie die niet op een kopie is geprobeerd: {}|installed in a version that was not tried on a copy: {}
 werkt niet meer na de update: {}|does not work any more after the update: {}
 werkt niet na de herstart: {}|does not work after the restart: {}
 nog niet aan de beurt bij het opstarten: {}|its turn to start has not come yet: {}
