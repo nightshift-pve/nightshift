@@ -1,6 +1,6 @@
 // The demo of Nightshift Business: a play with made-up customers, written for this page only. It is not the product and holds nothing of it.
 // Nothing is sent and nothing is kept: a new page starts at the beginning.
-import { checked, customers, jobs, kinds, world } from './data.js'
+import { approvers, checked, customers, jobs, kinds, world } from './data.js'
 
 const $ = id => document.getElementById(id)
 const safe = text => String(text).replace(/[&<>"']/g, x => `&#${x.charCodeAt(0)};`)
@@ -10,12 +10,14 @@ const drawing = path => `<svg viewBox="0 0 20 20" width="18" height="18" aria-hi
 const alarm = 'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14M10 6.8v3.7M10 13v.2'
 const signs = Object.fromEntries(Object.entries({ bad: alarm, hot: alarm, silent: 'M8.2 5.5l1.6-1.6a3.4 3.4 0 0 1 4.8 4.8L13 10.3M11.8 14.5l-1.6 1.6a3.4 3.4 0 0 1-4.8-4.8L7 9.7M4 4l12 12', wait: 'M10 16V4.5M5.5 9 10 4.5 14.5 9', boot: 'M15.5 7A6.3 6.3 0 1 0 16.3 11M16 3.6V7.2h-3.6', up: 'M4.8 10.6l3.4 3.4 7-7.6' }).map(([k, path]) => [k, drawing(path)]))
 
-let state = world(), me = 'Alex', only = '', find = '', group = 'need', asking = '', findMachine = '', step = -1
+let state = world(), me = 'Alex', only = '', find = '', group = 'need', asking = '', findMachine = '', step = -1, from = ''
 
 // who may do what ------------------------------------------------------------------------------------------------------------------------
 const user = () => state.people.find(p => p.name === me)
 const sees = of => user().role === 'admin' || !user().sees || user().sees.includes(of)
 const works = c => ['admin', 'work'].includes(user().role) && !c.look && !c.silent
+const approves = c => !!approvers[c.of]?.who.includes(me)
+const waiting = c => c.round === 'waits' || c.round === 'no'                         // after a no it keeps waiting, and a yes is still possible
 const clusters = () => state.clusters.filter(c => sees(c.of))
 const cluster = id => clusters().find(c => c.id === id)
 const pages = () => user().role === 'approve' ? [['approval', 'Approval']]
@@ -50,7 +52,7 @@ function overview() {
   <div class="over"><h2>${some(rows.length, 'cluster', 'clusters')}</h2><div class="pick" role="group" aria-label="Order"><button id="by-need" data-group="need" aria-pressed="${group === 'need'}">By urgency</button><button id="by-customer" data-group="customer" aria-pressed="${group === 'customer'}">By customer</button></div></div>
   <div class="box rows" id="rows">${rows.map(({ c, n, kind, words }) => {
     const head = group === 'customer' && last !== c.of ? `<h3>${customers[last = c.of]}</h3>` : ''
-    const mark = c.round === 'waits' ? 'waits for approval' : c.paused ? `paused until ${c.paused}` : ''
+    const mark = waiting(c) ? 'waits for approval' : c.paused ? `paused until ${c.paused}` : ''
     return `${head}<a class="line" id="row-${c.id}" href="#/cluster/${c.id}"><b class="tile ${kind}" aria-hidden="true">${signs[kind]}</b><span class="name"><strong>${c.id}</strong><small>${customers[c.of]}${mark ? ` · ${mark}` : ''}</small></span>
       <span class="much">${strip(n)}<small>${c.machines.length} machines</small></span><span class="says"><span class="${kind}">${words}</span><small>Last run ${c.last}</small></span><span class="when"><small>Next run</small>${c.next}</span></a>`
   }).join('') || '<p class="none">Nothing here. Try another word, or another filter.</p>'}</div>`
@@ -64,44 +66,45 @@ function customerList() {
 }
 
 function customer(k) {
-  const mine = clusters().filter(c => c.of === k), papers = state.reports.filter(r => r.of === k), last = papers[0]
+  const mine = clusters().filter(c => c.of === k), papers = state.reports.filter(r => r.of === k)
   return `<div class="title"><div><h1>${customers[k]}</h1><p><a href="#/customers">All customers</a></p></div></div>
   <div class="box rows">${mine.map(c => { const x = look(c); return `<a class="line two" href="#/cluster/${c.id}"><span><b class="dot ${x.kind}"></b><strong>${c.id}</strong></span><small>${x.words}</small></a>` }).join('')}</div>
-  <div class="cards"><section class="box"><h2>What you agreed</h2><dl><dt>Security updates placed on time</dt><dd>95% within 7 days</dd><dt>Attacked leak closed</dt><dd>within 3 days</dd>${last ? `<dt>Last month</dt><dd class="${last.met ? 'up' : 'bad'}">${last.met ? 'Met' : 'Not met'}</dd>` : ''}</dl><p>Every report says whether that was met.</p></section>
+  <div class="cards"><section class="box"><h2>What you agreed</h2><dl><dt>Security updates placed on time</dt><dd>95% within 7 days</dd><dt>Attacked leak closed</dt><dd>within 3 days</dd></dl><p>Every report says whether that was met.</p></section>
   <section class="box"><h2>Reports</h2>${papers.map(r => `<p><a href="#/reports/${r.id}">${r.period}</a>, ${r.state.toLowerCase()}</p>`).join('') || '<p>No report yet.</p>'}</section>
-  <section class="box"><h2>Approval by somebody else</h2><p>${k === 'northgate' ? 'On. After the test group, Pat says yes or no to the rest of the monthly round. A ticket number is asked for.' : 'Off for this customer. The monthly round goes on by itself when the test group went well.'}</p></section></div>`
+  <section class="box"><h2>Approval by somebody else</h2><p>${approvers[k] ? `On. After the test group, ${approvers[k].who.join(' or ')} says yes or no to the rest of the monthly round. A ticket number is asked for. ${approvers[k].by} arranged this, and can therefore never approve here.` : 'Off for this customer. The monthly round goes on by itself when the test group went well.'}</p></section></div>`
 }
 
+const rounds = { waits: ['Waits for approval', 'wait'], yes: ['Approved, starts Saturday 22:00', 'up'], no: ['Not approved, keeps waiting', 'bad'], done: ['Approved and done', 'up'] }
 function approvals() {
-  const waits = clusters().filter(c => c.round === 'waits')
+  const waits = clusters().filter(c => c.round && c.round !== 'done')
   return `<div class="title"><h1>Approval</h1></div><h2>Waits for approval</h2>
-  <div class="box rows">${waits.map(c => `<a class="line two" href="#/approval/${c.id}"><span><b class="dot hot"></b><strong>${c.id}</strong><small> ${customers[c.of]}, January 2027</small></span><small>The test group went well: 10 machines</small></a>`).join('') || '<p class="none">Nothing waits for you.</p>'}</div>
+  <div class="box rows">${waits.map(c => `<a class="line two" href="#/approval/${c.id}"><span><b class="dot ${rounds[c.round][1]}"></b><strong>${c.id}</strong><small> ${customers[c.of]}, January 2027</small></span><small>${rounds[c.round][0]}. The test group went well: 10 machines</small></a>`).join('') || '<p class="none">Nothing waits for you.</p>'}</div>
   <h2>Decided before</h2><div class="box scroll" tabindex="0" role="region" aria-label="Decided before"><table><thead><tr><th>Round</th><th>Decision</th><th>When</th></tr></thead><tbody>${state.before.filter(b => cluster(b[0])).map(b => `<tr><td><strong>${b[0]}</strong><small>${b[1]}</small></td><td>${safe(b[2])}</td><td>${b[3]}</td></tr>`).join('')}</tbody></table></div>`
 }
 
-const outcome = { failed: ['bad', 'Went wrong on a copy'], unsure: ['boot', 'Could not be judged on a copy'], cannot: ['off', 'Cannot be tried on a copy'] }
+const outcome = { failed: ['bad', 'Went wrong on a copy, waits'], unsure: ['boot', 'Could not be judged on a copy, waits'] }
 function copies(c, short) {
-  const good = c.machines.length - state.tried.length - 5
-  return `${state.tried.map(([name, how, why]) => `<details class="${outcome[how][0]}" id="copy-${name}"><summary><b class="dot ${outcome[how][0]}"></b><strong>${name}</strong><span>${outcome[how][1]}${how === 'failed' ? ', waits' : ''}</span></summary><p>${why}</p>${how === 'cannot' ? '' : `<p>${checked}</p>`}</details>`).join('')}
-    <details><summary><b class="dot up"></b><strong>${good} machines went well on a copy</strong></summary><p>${checked}</p></details><p class="quiet">5 machines have not been tried yet.${short ? '' : ' A good result on a copy says a lot, but it is no guarantee.'}</p>`
+  const cannot = c.machines.filter(m => m.os.startsWith('Windows')).length, good = c.machines.length - state.tried.length - cannot
+  return `${state.tried.map(([name, how, why]) => `<details class="${outcome[how][0]}" id="copy-${name}"><summary><b class="dot ${outcome[how][0]}"></b><strong>${name}</strong><span>${outcome[how][1]}</span></summary><p>${why}</p><p>${checked}</p></details>`).join('')}
+    <details><summary><b class="dot up"></b><strong>${good} machines went well on a copy</strong></summary><p>${checked}</p></details>
+    <details><summary><b class="dot off"></b><strong>${cannot} machines cannot be tried on a copy</strong></summary><p>These run Windows, and for that it does not work yet. The round takes them along without it.</p></details>${short ? '' : '<p class="quiet">A good result on a copy says a lot, but it is no guarantee.</p>'}`
 }
 
 function round(id) {
-  const c = cluster(id), may = user().role === 'approve' || user().role === 'admin'
+  const c = cluster(id), goes = user().role !== 'approve'          // who only approves does not see the cluster itself
   if (!c?.waits) return nothing()
-  const word = { waits: 'Waits for approval', yes: 'Approved', no: 'Not approved', done: 'Done' }[c.round]
   return `<div class="title"><div><h1>${c.id}</h1><p>${customers[c.of]}, January 2027 · <a href="#/approval">Approval</a></p></div></div>
-  <div class="cards"><section class="box"><h2>The round</h2><dl><dt>State</dt><dd class="${c.round === 'no' ? 'bad' : c.round === 'waits' ? 'wait' : 'up'}">${word}</dd><dt>Test group</dt><dd>Went well: 10 machines</dd><dt>The others start</dt><dd>${c.round === 'no' ? 'not this month' : 'Saturday 22:00'}</dd><dt>On a copy</dt><dd>1 machine waits: no good result</dd></dl></section>
-  <section class="box" id="decide"><h2>Your decision</h2>${c.round !== 'waits' ? `<p>${{ yes: 'Approved. The round goes on by itself at its own time.', no: 'Not approved. The others are left alone this month.', done: 'Approved, and the round is over.' }[c.round]}</p>${c.round === 'yes' ? '<p class="act"><button class="main" id="night" data-act="night">Demo: skip to Saturday night</button></p>' : c.round === 'done' ? `<p class="act"><a class="button" href="#/cluster/${c.id}">See how it went</a></p>` : ''}`
-    : may ? '<label for="ticket">Ticket number</label><input id="ticket" autocomplete="off" maxlength="40" placeholder="CHG-1057"><label for="remark">Remark, or why not</label><input id="remark" autocomplete="off" maxlength="120"><p id="missing" class="bad" role="alert"></p><p class="act"><button class="main" id="yes" data-act="yes">Approve</button><button id="no" data-act="no">Do not approve</button></p><p class="quiet">Once approved, the round goes on by itself at its own time. Until then it keeps waiting.</p>'
-      : '<p>Pat approves for this customer. You can read along.</p>'}</section></div>
+  <div class="cards"><section class="box"><h2>The round</h2><dl><dt>State</dt><dd class="${rounds[c.round][1]}">${c.run ? c.run.text : rounds[c.round][0]}</dd><dt>Test group</dt><dd>Went well: 10 machines</dd><dt>The others start</dt><dd>Saturday 22:00</dd><dt>On a copy</dt><dd>${state.tried.length} machines wait: no good result</dd></dl></section>
+  <section class="box" id="decide"><h2>Your decision</h2>${c.round === 'no' ? '<p class="bad">Not approved. The round keeps waiting, and a yes is still possible.</p>' : ''}${!waiting(c) ? `<p>${c.round === 'yes' ? 'Approved. The round goes on by itself at its own time.' : 'Approved, and the round is over.'}</p>${c.run ? `<progress max="${c.run.names.length}" value="${c.run.at}" aria-label="Progress"></progress>` : c.round === 'yes' ? '<p class="act"><button class="main" id="night" data-act="night">Demo: skip to Saturday night</button></p>' : goes ? `<p class="act"><a class="button" href="#/cluster/${c.id}">See how it went</a></p>` : ''}`
+    : approves(c) ? '<label for="ticket">Ticket number</label><input id="ticket" autocomplete="off" maxlength="40" placeholder="CHG-20733"><label for="remark">Remark, or why not</label><input id="remark" autocomplete="off" maxlength="120"><p id="missing" class="bad" role="alert"></p><p class="act"><button class="main" id="yes" data-act="yes">Approve</button><button id="no" data-act="no">Do not approve</button></p><p class="quiet">Once approved, the round goes on by itself at its own time. Until then it keeps waiting.</p>'
+      : `<p>${approvers[c.of].by === me ? 'You arranged who approves for this customer. So somebody else has to do it' : 'You can read along here. It is up to somebody else'}: ${approvers[c.of].who.join(' or ')}.</p>`}</section></div>
   <h2>Tried on a copy first</h2><p class="quiet under">Each machine was updated on a copy of itself. A machine that waits is left out of the round; an approval does not change that.</p><div class="box folds" id="copies">${copies(c)}</div>
   <h2>Updates that wait now</h2><div class="box folds">${c.machines.filter(m => m.updates).map(m => `<p class="fact"><b class="dot ${m.kind}"></b><strong>${m.name}</strong><span>${said(m)}</span></p>`).join('') || '<p class="none">None any more.</p>'}</div>`
 }
 
 function reportList() {
   const mine = state.reports.filter(r => sees(r.of))
-  return `<div class="title"><div><h1>Reports</h1><p>By itself on the first of the month, or when you ask for one.</p></div></div><div class="box scroll" tabindex="0" role="region" aria-label="Reports"><table><thead><tr><th>Customer</th><th>Period</th><th>State</th><th>Agreement</th></tr></thead><tbody>${mine.map(r => `<tr><td><a href="#/reports/${r.id}">${customers[r.of]}</a><small>${r.number}</small></td><td>${r.period}</td><td>${r.state}</td><td class="${r.met ? 'up' : 'bad'}">${r.met ? 'Met' : 'Not met'}</td></tr>`).join('')}</tbody></table></div>${mine.length ? '' : '<p class="none">No report yet for the customers you see.</p>'}`
+  return `<div class="title"><div><h1>Reports</h1><p>By itself on the first of the month, or when you ask for one.</p></div></div><div class="box scroll" tabindex="0" role="region" aria-label="Reports"><table><thead><tr><th>Customer</th><th>Period</th><th>State</th><th>Made</th></tr></thead><tbody>${mine.map(r => `<tr><td><a href="#/reports/${r.id}">${customers[r.of]}</a><small>${r.number}</small></td><td>${r.period}</td><td>${r.state}</td><td>${r.made}</td></tr>`).join('')}</tbody></table></div>${mine.length ? '' : '<p class="none">No report yet for the customers you see.</p>'}`
 }
 function report(id) {
   const r = state.reports.find(x => x.id === id && sees(x.of))
@@ -132,12 +135,12 @@ function panel(c) {
   const shown = all.filter(m => `${m.name} ${m.os} ${m.vmid} ${said(m)}`.toLowerCase().includes(findMachine.toLowerCase()))
   const ready = n.hot + n.wait, attention = all.filter(m => m.kind === 'bad' || m.kind === 'hot')
   const buttons = busy ? '' : asking === 'all' ? `<p>Update all machines of ${c.id}? Its hosts are left out.</p><p class="act"><button class="main" id="sure" data-act="update">Yes, update</button><button id="cancel" data-act="cancel">Cancel</button></p>`
-    : `<p class="act">${ready && c.round !== 'waits' && c.round !== 'yes' ? '<button class="main" id="ask" data-act="ask">Update</button>' : ''}<button id="check" data-act="check">Check</button></p>`
-  return `<div class="head"><b class="tile ${kind}" aria-hidden="true">${signs[kind]}</b><div><h2 id="panel-name">${c.id}</h2><p>${customers[c.of]}, ${some(c.hosts, 'host', 'hosts')}, ${c.machines.length} machines</p></div><button id="close" data-act="close" aria-label="Close">×</button></div>
+    : `<p class="act">${ready && (!c.round || c.round === 'done') ? '<button class="main" id="ask" data-act="ask">Update</button>' : ''}<button id="check" data-act="check">Check</button></p>`
+  return `<div class="head"><b class="tile ${kind}" aria-hidden="true">${signs[kind]}</b><div><h2 id="panel-name">${c.id}</h2><p>${customers[c.of]} (made up), ${some(c.hosts, 'host', 'hosts')}, ${c.machines.length} machines</p></div><button id="close" data-act="close" aria-label="Close">×</button></div>
   <section class="box" id="now"><p class="big ${kind}">${words}</p><p class="quiet">${c.silent ? 'Last contact 3 hours ago. What you see here is from then. The cluster goes on by itself at its own time.' : 'Last contact 2 seconds ago'}</p>${busy ? `<progress max="${busy.names.length || 1}" value="${busy.at}" aria-label="Progress"></progress>` : ''}
-    ${c.round === 'waits' && !c.silent ? '<p class="quiet">A round waits for approval. Until then only one machine at a time can be updated from here.</p>' : ''}${can ? buttons : ''}</section>
-  ${c.waits ? `<section class="box"><h3>Approval</h3><p class="fact"><b class="dot ${c.round === 'waits' ? 'hot' : c.round === 'no' ? 'bad' : 'up'}"></b><strong>January 2027</strong><span>${{ waits: 'Waits for approval', yes: 'Approved, starts Saturday 22:00', no: 'Not approved', done: 'Approved and done' }[c.round]}</span></p><p class="act"><a class="button" id="round" href="#/approval/${c.id}">Look at the round</a></p></section>` : ''}
-  ${c.copies ? `<section class="box folds"><h3>Tried on a copy first</h3>${copies(c, true)}</section>` : `<section class="box"><h3>Tried on a copy first</h3><p class="fact"><b class="dot off"></b><strong>Switched off</strong></p><p class="quiet">When it is on, each machine is updated on a copy of itself before the monthly round. Without a good result it is left out. In this demo it is on for <a href="#/cluster/north-prod">north-prod</a>.</p></section>`}
+    ${waiting(c) && !c.silent ? '<p class="quiet">A round waits for approval. Until then only one machine at a time can be updated from here.</p>' : ''}${can ? buttons : ''}</section>
+  ${c.waits ? `<section class="box"><h3>Approval</h3><p class="fact"><b class="dot ${rounds[c.round][1]}"></b><strong>January 2027</strong><span>${rounds[c.round][0]}</span></p><p class="act"><a class="button" id="round" href="#/approval/${c.id}">Look at the round</a></p></section>` : ''}
+  ${c.copies ? `<section class="box folds"><h3>Tried on a copy first</h3>${copies(c, true)}</section>` : `<section class="box"><h3>Tried on a copy first</h3><p class="fact"><b class="dot off"></b><strong>Switched off</strong></p><p class="quiet">When it is on, each machine is updated on a copy of itself before the monthly round. When that goes wrong or cannot be judged, the machine itself waits. In this demo it is on for <a href="#/cluster/north-prod">north-prod</a>.</p></section>`}
   ${attention.length ? `<section class="box folds"><h3>What needs attention</h3>${attention.map(m => `<p class="fact"><b class="dot ${m.kind}"></b><strong>${m.name}</strong><span>${said(m)}</span><small>${m.why}</small></p>`).join('')}</section>` : ''}
   <section class="box folds"><h3>Planning</h3>${c.paused ? `<p class="fact"><strong>Paused</strong><span>until ${c.paused}</span></p>` : ''}<p class="fact"><strong>Last run</strong><span>${c.last}</span></p><p class="fact"><strong>Next run</strong><span>${c.next}</span></p></section>
   <section class="box"><h3>What you may do here</h3><p>${c.look ? 'Only look.' : 'Look, check and update.'} The cluster decides this itself.</p></section>
@@ -170,18 +173,19 @@ function draw() {
   // the bar stands in the panel while that is open: everything outside it is out of reach then
   const home = one ? $('panel') : document.body
   if ($('tour').parentElement !== home) home.append($('tour'))
-  put($('bar'), `<p><b>Demo</b><span>Every customer, person and machine is made up. Nothing is sent.</span></p><p><button id="guide" data-act="guide">Show me around</button><label for="as">Look as</label><select id="as" aria-label="Look as">${state.people.map(p => `<option${p.name === me ? ' selected' : ''} value="${p.name}">${p.name}: ${jobs[p.role].toLowerCase()}</option>`).join('')}</select><button id="reset" data-act="reset">Start again</button><a href="../business.html">Back to the site</a></p>`)
+  put($('bar'), `<p><b>Demo, made up</b><span>Every customer, person and machine is made up. Nothing is sent.</span></p><p><button id="guide" data-act="guide">Show me around</button><label for="as">Look as</label><select id="as" aria-label="Look as">${state.people.map(p => `<option${p.name === me ? ' selected' : ''} value="${p.name}">${p.name}: ${jobs[p.role].toLowerCase()}</option>`).join('')}</select><button id="reset" data-act="reset">Start again</button><a href="../business.html">Back to the site</a></p>`)
 }
 
 // what happens when somebody does something ----------------------------------------------------------------------------------------------------
 function start(c, names, done) {
+  if (c.run) return
   c.run = { names, at: 0, text: `Starting, ${some(names.length, 'machine', 'machines')}` }
   const next = () => {
     if (!c.run) return
     const name = names[c.run.at - 1], m = c.machines.find(x => x.name === name)
     if (m && done !== 'check') Object.assign(m, { kind: 'up', updates: 0, security: 0, why: '' })
     if (c.run.at === names.length) { c.run = null; finish(c, names, done); draw(); return }
-    c.run.at++; c.run.text = `${done === 'check' ? 'Checking' : 'Updating'} ${names[c.run.at - 1]}, ${c.run.at} of ${names.length}`; draw()
+    c.run.at++; c.run.text = `${done === 'check' ? 'Checking' : 'Updating'}, ${c.run.at} of ${names.length}`; draw()
     c.clock = setTimeout(next, names.length > 12 ? 260 : 700)
   }
   c.clock = setTimeout(next, 500); draw()
@@ -189,7 +193,7 @@ function start(c, names, done) {
 function finish(c, names, done) {
   c.last = 'just now'
   if (done === 'round') { c.round = 'done'; c.last = 'Saturday 22:00' }
-  state.history.unshift([c.id, done === 'check' ? 'Check, from here' : done === 'round' ? 'Monthly round, everything else' : 'Update, from here', 'Went well', done === 'check' ? `${names.length} looked at` : `${names.length} updated${done === 'round' ? `, ${c.machines.length - names.length - 2} were up to date, 2 skipped` : ''}`, c.last, done === 'round' ? '1 hour and 12 minutes' : '4 minutes'])
+  state.history.unshift([c.id, done === 'check' ? 'Check, from here' : done === 'round' ? 'Monthly round, everything else' : 'Update, from here', 'Went well', done === 'check' ? `${names.length} looked at` : `${names.length} updated${done === 'round' ? `, ${c.machines.length - names.length - state.tried.length} were up to date, ${state.tried.length} skipped` : ''}`, c.last, done === 'round' ? '1 hour and 12 minutes' : '4 minutes'])
 }
 const note = (what, about) => state.deeds.unshift([me, what, about, 'just now'])
 const acts = {
@@ -197,7 +201,7 @@ const acts = {
   update: c => { asking = ''; note('Update started', c.id); start(c, c.machines.filter(m => m.updates).map(m => m.name), 'update') },
   check: c => { note('Check started', c.id); start(c, c.machines.slice(0, 8).map(m => m.name), 'check') },
   yes: c => decide(c, 'yes'), no: c => decide(c, 'no'),
-  night: c => { location.hash = `#/cluster/${c.id}`; start(c, c.machines.filter(m => m.updates && m.name !== 'proxy01').map(m => m.name), 'round') },
+  night: c => { if (user().role !== 'approve') location.hash = `#/cluster/${c.id}`; start(c, c.machines.filter(m => m.updates && !state.tried.some(t => t[0] === m.name)).map(m => m.name), 'round') },
   reset: () => { for (const c of state.clusters) clearTimeout(c.clock); state = world(); me = 'Alex'; only = find = asking = findMachine = ''; group = 'need'; step = -1; tour(); location.hash = '#/'; scrollTo(0, 0) },
   guide: () => { acts.reset(); step = 0; tour() }, next: () => { step++; tour() }, back: () => { step--; tour() }, stop: () => { step = -1; tour(); $('guide').focus() },
 }
@@ -244,7 +248,7 @@ document.addEventListener('click', e => {
   else return
   draw()
 })
-function become(name) { me = name; only = find = asking = findMachine = ''; location.hash = `#/${pages()[0][0]}` }
+function become(name) { me = name; if (step >= 0) { step = -1; tour() } only = find = asking = findMachine = ''; location.hash = `#/${pages()[0][0]}` }
 document.addEventListener('input', e => {
   if (e.target.id === 'find') find = e.target.value
   else if (e.target.id === 'find-machine') findMachine = e.target.value
@@ -260,6 +264,9 @@ $('panel').addEventListener('cancel', e => { e.preventDefault(); acts.close() })
 addEventListener('hashchange', () => {
   asking = findMachine = ''; draw()
   if (step >= 0 && location.hash !== walk[step][0]) { step = -1; tour() }
-  if (step < 0 && !$('panel').open) { scrollTo(0, 0); $('content').focus({ preventScroll: true }) }
+  if (step >= 0 || $('panel').open) { from = $('panel').open ? `row-${place()[1]}` : ''; return }
+  const row = place().length ? null : $(from)                                   // out of the panel: back to the line it came from
+  from = ''
+  if (row) row.focus(); else { scrollTo(0, 0); $('content').focus({ preventScroll: true }) }
 })
 draw()

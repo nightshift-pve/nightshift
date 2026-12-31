@@ -67,8 +67,11 @@ X
 n 'systemctl reboot'; sleep 20; up 'uname -r | grep -q pve && pvesh get /version'          # with the kernel of Proxmox, as with everybody
 scp "${S[@]}" "$file" root@10.9.0.11:/root/nightshift; scp "${S[@]}" "$me" root@10.9.0.11:/root/real_rehearse.sh
 [ ! -e vm.qcow2 ] || { scp "${S[@]}" vm.qcow2 root@10.9.0.11:/root/vm.qcow2; rm vm.qcow2; }
+last_words() { # what the node said on its screen before it went, and whether it began again by itself
+  echo "it started $(grep -c 'Linux version' console) times"; sleep 60; grep -nE 'Linux version' console
+  awk '/Linux version/ && NR > 1 {for (i = NR - 60; i < NR; i++) if (i in x) print x[i]; print "-- start --"} {x[NR]=$0; delete x[NR - 61]}' console; tail -n 15 console; }
 inside() { n "bash /root/real_rehearse.sh inside $*"; }
-case $part in power) w=container ;; power-vm) w=vm ;; *) inside "$part"; r=$?; [ $r != 255 ] || { echo "FAIL  the connection with the node is gone"; tail -n 80 console; }; exit $r ;; esac
+case $part in power) w=container ;; power-vm) w=vm ;; *) inside "$part"; r=$?; [ $r != 255 ] || { echo "FAIL  the connection with the node is gone"; last_words; }; exit $r ;; esac
 inside before $w || bad=1
 inside cut $w; [ $? = 255 ] || { echo "FAIL  the power did not go"; exit 1; }          # 255: the connection is gone
 sleep 15; up 'uname -r && pvesh get /version'

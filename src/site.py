@@ -16,31 +16,43 @@ DEMO = "business-demo/index.html business-demo/demo.css business-demo/demo.js bu
 KINDS = {".html", ".css", ".js", ".jpg", ".png", ".svg", ".ico", ".pdf", ".txt", ".pub", ".ics"}
 OURS = "https://nightshift-pve.app/"
 # never on the site, in whatever file
-NEVER = [(r"PRIVATE KEY", "a private key"), (r"\b(gh[pousr]_|github_pat_)[A-Za-z0-9]{20}", "a token"), (r"sourceMappingURL|\.map\b[\"']", "a source map"),
-         (r"nightshift-pve/business\b", "the private repository"), (r"/Users/|/home/(runner|[a-z]+)/|[A-Z]:\\\\Users", "a path of a computer"), (r"<<<<<<<|>>>>>>>", "a conflict that is left")]
+NEVER = [(r"PRIVATE KEY|MC4CAQAwBQYDK2V[wx]|MII[EJ][\w+/]{60}", "a private key"), (r"\b(gh[pousr]_|github_pat_)[A-Za-z0-9]{20}", "a token"), (r"sourceMappingURL|\.map\b[\"']", "a source map"),
+         (r"nightshift-pve/(?!nightshift\b)\w", "another repository than this one"), (r"/Users/|/home/(runner|[a-z]+)/|/private/(tmp|var)/|[A-Z]:\\{1,2}Users", "a path of a computer"),
+         (r"[\x00-\x08\x0e-\x1f\u202a-\u202e\u2066-\u2069\ufffd]", "signs that nobody sees, or no UTF-8"), (r"<<<<<<<|>>>>>>>", "a conflict that is left")]
+# The site has no server. What only a program on a server has, came from somewhere else: a file under another name, or a piece that was pasted in
+SERVER = [(r"(?m)^\s*(async )?def \w+\(.*:|^\s*from [\w.]+ import \w|^\s*@\w+\.(get|post|route)\(", "Python"), (r"\{%-? ?(if|for|set|block|extends|from|macro|call|include)\b", "a template"), (r"(?i)\bcsrf", "a form of a server"),
+          (r"\b(SELECT\b.{1,200}\bFROM|INSERT (OR \w+ )?INTO|CREATE TABLE)\b", "a question to a database")]
 # not in the demo: whatever can fetch, send, keep or run something that is not in the file itself
-NOT_IN_DEMO = [(r"\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|Worker|WebAssembly|eval|Function)\b\s*\(", "can fetch, send or run something"), (r"\bimport\s*\(", "loads something later on"),
-               (r"\b(localStorage|sessionStorage|indexedDB|document\.cookie|serviceWorker)\b", "keeps something"), (r"\batob\b|\\x[0-9a-f]{2}\\x|String\.fromCharCode", "hides something")]
+NOT_IN_DEMO = [(r"\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|Worker|WebAssembly|eval|Function)\b", "can fetch, send or run something"), (r"\bimport\s*\(", "loads something later on"),
+               (r"\b(window|globalThis|self|top|parent)\s*\[|\bopen\s*\(|\blocation\b(?!\.hash\b)|(?i:http-equiv=.?refresh)", "can go to another place"),
+               (r"\b(localStorage|sessionStorage|indexedDB|document\.cookie|serviceWorker)\b", "keeps something"), (r"\batob\b|\\x[0-9a-f]{2}\\x|\\u[0-9a-f{]|String\.fromCharCode", "hides something")]
+CLOSED = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'"
+# how a file of this kind begins and ends: something else under its name, or something behind it, is not a picture
+SHAPE = {".jpg": (b"\xff\xd8\xff", b"\xff\xd9"), ".png": (b"\x89PNG\r\n\x1a\n", b"IEND\xaeB`\x82"), ".ico": (b"\0\0\1\0", b""), ".pdf": (b"%PDF-", b"%%EOF")}
 LINKS = set("../logo.svg ../business.html ../business-report.pdf ../business-cover.jpg ../business-summary.jpg demo.css demo.js ./data.js".split())
 
 
 class Page(HTMLParser):
     def __init__(self):
-        super().__init__(); self.to, self.ids = [], set()
+        super().__init__(); self.to, self.ids, self.loads, self.closed = [], set(), [], ""
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs); self.ids.add(a.get("id"))
         self.to += [a[k] for k in ("href", "src", "poster") if a.get(k)]
+        self.loads += [a[k] for k in ("src", "poster", "srcset", "data", "href") if a.get(k) and (k != "href" or tag == "link" and a.get("rel") in ("stylesheet", "icon", "preload", "modulepreload"))]
+        if (a.get("http-equiv") or "").lower() == "content-security-policy": self.closed = a.get("content")
 
 
 def words_of(data, name):
     """The text in a file, also what is packed in a PDF."""
-    out = data.decode("utf-8", "replace") if not name.endswith((".jpg", ".png", ".ico", ".pdf")) else data.decode("latin-1")
-    if name.endswith(".pdf"):
-        for part in re.findall(rb"stream\r?\n(.*?)\r?\nendstream", data, re.S):
-            try: out += "\n" + zlib.decompress(part).decode("latin-1")
-            except zlib.error: pass
-    return out
+    if not name.endswith(tuple(SHAPE)): return data.decode("utf-8", "replace")
+    if not name.endswith(".pdf"): return re.sub(r"[^\t\n\r -~]", " ", data.decode("latin-1"))
+    out, parts = data.decode("latin-1"), re.findall(rb"stream\r?\n(.*?)\r?\nendstream", data, re.S)
+    if len(parts) != data.count(b"endstream"): out += "\n/Unread"
+    for part in parts:
+        try: out += "\n" + zlib.decompress(part).decode("latin-1")
+        except zlib.error: out += "\n/Unread"
+    return re.sub(r"[^\t\n\r -~]", " ", re.sub(r"#([0-9A-Fa-f]{2})", lambda m: chr(int(m[1], 16)), out))
 
 
 def look(root):
@@ -57,10 +69,16 @@ def look(root):
     for n, data in sorted(have.items()):
         if os.path.splitext(n)[1] not in KINDS: bad.append(f"{n}: this kind of file is not published")
         text = words_of(data, n)
+        first, last = SHAPE.get(os.path.splitext(n)[1], (b"", b""))
+        if not data.startswith(first) or not data.rstrip(b"\r\n").endswith(last): bad.append(f"{n}: is not what its name says, or has something behind it")
         bad += [f"{n}: {what}" for rule, what in NEVER if re.search(rule, text)]
+        if not first: bad += [f"{n}: {what}, and that is not of this site" for rule, what in SERVER if re.search(rule, text)]
+        if n.endswith(".css") and re.search(r"@import|url\(\s*[\"']?(\w+:)?//", text): bad.append(f"{n}: fetches something elsewhere")
+        if n.endswith(".svg") and re.search(r"(?i)<(script|foreignObject|style)|\son\w+\s*=|href|<!", text): bad.append(f"{n}: is more than a drawing")
         if n.endswith(".pdf"): bad += pdf(n, text)
-        if n.endswith((".jpg", ".png")) and re.search(rb"Exif\x00|<x:xmpmeta|tEXt|iTXt", data): bad.append(f"{n}: tells more than the picture")
+        if n.endswith((".jpg", ".png")) and (re.search(rb"Exif\x00|<x:xmpmeta|tEXt|iTXt|zTXt", data) or n.endswith(".jpg") and told(data)): bad.append(f"{n}: tells more than the picture")
         if n.endswith(".html"): pages[n] = Page(); pages[n].feed(text)
+        if n.endswith(".html"): bad += [f"{n}: loads {x} from elsewhere" for x in pages[n].loads if re.match(r"\s*(\w+:)?//|\s*(?!data:image/)\w+:", x) and not x.startswith(OURS)]
         if n in DEMO: bad += demo(n, text)
     for n, p in pages.items():
         for to in p.to:
@@ -73,19 +91,32 @@ def look(root):
     return bad
 
 
+def told(data):
+    """Whether a JPEG has a part that is no picture: a remark, or something a program wrote. Its size (JFIF) and its colours (ICC) are fine."""
+    at = 2
+    while data[at:at + 1] == b"\xff" and data[at + 1:at + 2] not in (b"\xda", b""):
+        kind, what = data[at + 1], data[at + 4:at + 16]
+        if kind == 0xfe or 0xe0 <= kind <= 0xef and not what.startswith((b"JFIF\0", b"ICC_PROFILE\0")): return True
+        at += 2 + max(2, int.from_bytes(data[at + 2:at + 4], "big"))
+    return False
+
+
 def demo(n, text):
     out = [f"{n}: {what}" for rule, what in NOT_IN_DEMO if re.search(rule, text)]
     out += [f"{n}: names {to}, which the demo may not use" for to in re.findall(r"""(?:src|href)=["'](?!#|\$)([^"'$]+)["']|from\s+["']([^"']+)["']|url\(([^)]+)\)""", text) for to in [next(filter(None, to), "")]
             if to not in LINKS and to != OURS + "business-demo/"]
-    if n.endswith(".html") and not all(x in text for x in ("default-src 'none'", "connect-src 'none'", "form-action 'none'")): out.append(f"{n}: does not close itself off")
+    if n.endswith(".html"):
+        page = Page(); page.feed(text)
+        if page.closed != CLOSED: out.append(f"{n}: does not close itself off")
+        out += [f"{n}: names {to}, which the demo may not use" for to in page.to if to not in LINKS and not to.startswith("#") and to != OURS + "business-demo/"]
     if not n.endswith(".html") and "http" in text: out.append(f"{n}: names an address")
     return out
 
 
 def pdf(n, text):
     """The example report: made by the product, about nobody."""
-    out = [f"{n}: something that can run or that is packed in it: {x}" for x in ("/JavaScript", "/JS ", "/EmbeddedFile", "/Launch", "/OpenAction", "/AcroForm") if x in text]
-    return out + [f"{n}: says who or what made it: {x}" for x in re.findall(r"/(Author|Creator|Keywords|Subject)\s*\((?!\)|Compass IT\))", text)]
+    out = [f"{n}: something that can run or that is packed in it: {x}" for x in ("/JavaScript", "/JS", "/EmbeddedFile", "/Filespec", "/Launch", "/OpenAction", "/AcroForm", "/URI", "/Unread") if re.search(x + r"(?![a-z])" if x == "/JS" else x, text)]
+    return out + [f"{n}: says who or what made it: {x}" for x in re.findall(r"/(Author|Creator|Keywords|Subject)\s*(?!\(\)|\(Compass IT\))[(<]", text)]
 
 
 def live(root, base, wait=20, times=30):

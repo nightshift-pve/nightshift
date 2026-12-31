@@ -9,7 +9,7 @@ const customers = {
 
 // what a machine does -> what runs on it
 const roles = [
-  ['web', 'Debian 13', 'container'], ['mail', 'Debian 13', 'container'], ['app', 'Ubuntu 24.04', 'VM'], ['db', 'Debian 13', 'VM'], ['files', 'Windows Server 2022', 'VM'],
+  ['web', 'Debian 13', 'container'], ['mail', 'Debian 13', 'container'], ['app', 'Ubuntu 24.04', 'VM'], ['db', 'Debian 13', 'container'], ['files', 'Windows Server 2022', 'VM'],
   ['dns', 'Alpine 3.23', 'container'], ['proxy', 'Debian 12', 'container'], ['backup', 'Debian 13', 'container'], ['git', 'Rocky Linux 9', 'VM'], ['monitor', 'Debian 13', 'container'],
   ['print', 'Windows Server 2022', 'VM'], ['wiki', 'Ubuntu 24.04', 'container'], ['queue', 'Debian 13', 'container'], ['build', 'Ubuntu 24.04', 'VM'], ['desk', 'Windows Server 2025', 'VM'],
 ]
@@ -33,7 +33,7 @@ const list = [
   { id: 'fox-warehouse', of: 'fox', hosts: 1, count: 7, last: 'yesterday 22:40', next: 'Saturday 23:30', silent: true, odd: {} },
   { id: 'sunrise', of: 'sunrise', hosts: 2, count: 21, last: 'Sunday 23:30', next: 'Sunday 23:00',
     odd: {
-      web01: ['wait', 31, 9, 'The first of these updates has been waiting for 30 days.'], app01: ['wait', 26, 7, 'The first of these updates has been waiting for 30 days.'], db01: ['wait', 18, 5, 'The first of these updates has been waiting for 26 days.'],
+      web01: ['wait', 31, 9, 'The first of these updates has been waiting for 29 days.'], app01: ['wait', 26, 7, 'The first of these updates has been waiting for 29 days.'], db01: ['wait', 18, 5, 'The first of these updates has been waiting for 26 days.'],
       desk01: ['wait', 3, 3, 'The first of these updates has been waiting for 26 days.'], mail01: ['wait', 8, 2],
     } },
   { id: 'linden', of: 'linden', hosts: 3, count: 30, last: 'last night 03:05', next: 'tomorrow 03:00', look: true, odd: { files01: ['boot', 0, 0], desk01: ['boot', 0, 0], desk02: ['boot', 0, 0] } },
@@ -56,8 +56,7 @@ function machines(c) {
 const tried = [
   ['proxy01', 'failed', 'nginx does not start any more after the update. It says: unknown directive in line 12 of its settings.'],
   ['git01', 'unsure', 'The copy did not answer within ten minutes, so nothing can be said about it.'],
-  ['build03', 'cannot', 'The machine is off, so there is nothing to compare with.'],
-  ['files01', 'cannot', 'Windows cannot be tried on a copy yet.'],
+  ['build03', 'unsure', 'The machine is off, so there is nothing to compare with.'],
 ]
 const checked = 'Looked at on the copy: does it start, are the same services running, do the same ports answer, and are the updates really in.'
 
@@ -67,44 +66,48 @@ const history = [
   ['office', 'Update, as planned', 'Went well', '6 updated, 28 were up to date, 1 skipped', 'last night 02:00', '35 minutes'],
   ['delta', 'Update, as planned', 'Went well', '4 updated, 15 were up to date', 'last night 01:30', '16 minutes'],
   ['fox-dc2', 'Monthly round, everything else', 'Went well', '51 updated, 12 were up to date, 1 skipped', 'last night 01:12', '2 hours and 8 minutes'],
-  ['north-test', 'Monthly round, test group', 'Went well', '10 updated', 'last night 01:00', '24 minutes'],
+  ['north-test', 'Update, as planned', 'Went well', '10 updated', 'last night 01:00', '24 minutes'],
   ['fox-warehouse', 'Update, as planned', 'Went well', '2 updated, 5 were up to date', 'yesterday 22:40', '9 minutes'],
+  ['north-prod', 'Monthly round, test group', 'Went well', '10 updated', 'Monday 22:00', '26 minutes'],
   ['harbour', 'Update, as planned', 'Went well', '11 updated, 13 were up to date', 'Monday 20:00', '52 minutes'],
   ['sunrise', 'Check, as planned', 'Went well', '21 looked at', 'Sunday 23:30', '3 minutes'],
   ['fox-dc1', 'Update, as planned', 'Went well', '37 updated, 57 were up to date, 2 skipped', 'Saturday 22:00', '1 hour and 44 minutes'],
 ]
 
 const deeds = [
-  ['Alex', 'Signed in', '', 'today 08:52'], ['Robin', 'Approval by somebody else switched on', 'Northgate Studio', 'yesterday 16:20'], ['Kim', 'Report made final', 'Harbour School, December 2026', 'yesterday 11:05'],
-  ['Alex', 'Role changed: Pat, only approve rounds', '', 'Monday 09:31'],
+  ['Alex', 'Signed in', '', 'today 08:52'], ['Kim', 'Report made final', 'Harbour School, December 2026', 'yesterday 11:05'],
+  ['Alex', 'Role changed: Pat, only approve rounds', '', 'Monday 09:31'], ['Sarah', 'Approval by somebody else switched on', 'Northgate Studio', '2 November 10:14'],
 ]
 
 const reports = [
-  { id: 'northgate-december', of: 'northgate', period: 'December 2026', state: 'Draft', number: '', met: true,
+  { id: 'northgate-december', of: 'northgate', period: 'December 2026', state: 'Draft', number: '', made: '1 January, by itself',
     text: ['In December updates were installed 238 times, on 60 of the 62 machines. Of the 141 security updates, 97% were in place within 7 days. Two leaks that were being attacked were closed within 2 days.',
       'Two updates gave a problem. Both are solved. On 3 machines a problem was found on a copy, before the machine itself was updated.'] },
-  { id: 'northgate', of: 'northgate', period: 'November 2026', state: 'Final', number: '2026-11-K7MWQP', met: true, page: true,
+  { id: 'northgate', of: 'northgate', period: 'November 2026', state: 'Final', number: '2026-11-K7MWQP', made: '1 December, by Sarah', page: true,
     text: ['In November updates were installed 213 times, on 57 of the 59 machines. Of the 129 security updates, 96% were in place within 7 days. Two leaks that were being attacked were closed within 2 days.',
       'Two updates gave a problem. Both are solved. On 2 machines a problem was found on a copy, before the machine itself was updated.'] },
-  { id: 'sunrise', of: 'sunrise', period: 'December 2026', state: 'Draft', number: '', met: false,
+  { id: 'sunrise', of: 'sunrise', period: 'December 2026', state: 'Draft', number: '', made: '1 January, by itself',
     text: ['In December updates were installed 19 times, on 12 of the 21 machines. Of the 44 security updates, 61% were in place within 7 days. The agreement was 95%, so it was not met.',
       'The cluster was only checked and not updated since 14 December. 23 security updates are waiting, the oldest for 16 days.'] },
-  { id: 'harbour', of: 'harbour', period: 'December 2026', state: 'Final', number: '2026-12-B3XTRD', met: true,
+  { id: 'harbour', of: 'harbour', period: 'December 2026', state: 'Final', number: '2026-12-B3XTRD', made: 'yesterday 11:05, by Kim',
     text: ['In December updates were installed 96 times, on all 24 machines. Of the 58 security updates, 98% were in place within 7 days. No leak that was being attacked was found on these machines.',
       'No update went wrong. Two machines wait for a restart, planned for the first Monday of January.'] },
 ]
 
 // who works here. `sees`: which customers, or everybody
 const people = [
-  { name: 'Alex', role: 'admin', sees: null }, { name: 'Robin', role: 'admin', sees: null }, { name: 'Kim', role: 'work', sees: ['harbour', 'sunrise'] },
+  { name: 'Alex', role: 'admin', sees: null }, { name: 'Sarah', role: 'admin', sees: null }, { name: 'Kim', role: 'work', sees: ['harbour', 'sunrise'] },
   { name: 'Sam', role: 'look', sees: ['linden'] }, { name: 'Pat', role: 'approve', sees: ['northgate'] },
 ]
 const jobs = { look: 'Look', work: 'Look, check and update', admin: 'Administrator', approve: 'Only approve rounds' }
 
-const before = [['north-prod', 'December 2026', 'Approved by Pat, ticket CHG-1042', '11 December 16:03'], ['fox-dc2', 'January 2027', 'Approved by Robin, ticket FOX-318', 'yesterday 15:47'],
-  ['north-prod', 'November 2026', 'Not approved by Pat: “stocktaking, a week later please”', '13 November 09:12']]
+// whose yes counts for which customer, and who arranged that: this last person never approves
+const approvers = { northgate: { who: ['Alex', 'Pat'], by: 'Sarah' } }
 
-export { kinds, customers, checked, jobs }
+const before = [['north-prod', 'December 2026', 'Approved by Pat, ticket CHG-20611', '11 December 16:03'],
+  ['north-prod', 'November 2026', 'Approved by James Hill, by phone on 16 November, written down by Sarah, ticket CHG-20417', '16 November 09:12']]
+
+export { approvers, kinds, customers, checked, jobs }
 export const world = () => structuredClone({
   clusters: list.map(c => ({ ...c, odd: undefined, machines: machines(c), run: null, round: c.waits ? 'waits' : '' })), history, deeds, reports, people, before, tried,
 })
