@@ -21,6 +21,7 @@ elif v[0]=="start":
         st.update(updated=len(cur)+w.get("defs",0),changed=1,msg="ok",reboot=1 if cur else 0); w["defs"]=0; w["pend"]=bool(cur) or w.get("altijd",0); st.update({"reboot":1} if w["pend"] else {}); st.update({} if cur else {"result":"uptodate"}); w["rounds"]=r if w.get("undo") else r[1:]; st["doneids"]=" ".join(cur).lower()
         if w.get("naupdate"): w.update(w.pop("naupdate"))
         if w.get("weigert"): st.update(health="bad",only=1,warn=["niet geinstalleerd (0x80070643): KB5034441","niet alles kon erbij: Windows moet eerst herstarten"])
+        if w.get("stil") and cur: st.update(health="bad",afterboot=1,warn=["service draait niet meer: camsvc"])
         if w.get("bad"): st.update(health="bad",warn=["service draait niet meer: MSSQL"])
     A=[]
     P={x.split("=",1)[0]:base64.b64decode(x.split("=",1)[1]).decode().split("\n") for x in v if x.startswith(("drop=","hold="))}; s["packed"]=P

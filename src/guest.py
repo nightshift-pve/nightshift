@@ -195,14 +195,20 @@ class GuestWork:
                  changed=job.d.get("changed") or d.get("changed") == "1", docker=self.docker(d) or job.d["docker"])
         # An update that Windows refuses does not hold up the restart for the ones that did work
         only = d.get("only") == "1" and not self.cfg["auto_rollback"]
+        later = res == "unhealthy" and d.get("afterboot") == "1"     # Windows stopped a service until the restart: only then it shows whether that is really gone
         must = d.get("mustboot") == "1"      # a firewall is only half updated until then
         idle = res == "uptodate" and job.fresh      # nothing done since the last restart: another one will not clear it either
-        if (res in ("ok", "uptodate") or only) and not idle and job.d["reboot"] and (must or self.may_reboot(job)):
+        if (res in ("ok", "uptodate") or only or later) and not idle and job.d["reboot"] and (must or self.may_reboot(job)):
             if must:
                 return self.reboot(job) or self.firewall_done(job) or res, d.get("msg", ""), True
             if not self.in_use(job):        # what must work is looked at after the restart: until then a service may rightly be down
-                return self.reboot(job) or res, d.get("msg", ""), True
-            res = res if only else self.works_after(job) or "ok"
+                bad = self.reboot(job)
+                if later and not bad:
+                    res = "ok"
+                    with job.lock:
+                        job.d["warnings"] = [w for w in job.d["warnings"] if not w.startswith(("service draait niet meer", "poort luistert niet meer"))]
+                return bad or res, d.get("msg", ""), True
+            res = res if only or later else self.works_after(job) or "ok"
             return res, f"{d['msg']}, {job.d['hold']}" if d.get("msg") else job.d["hold"], False
         if res in ("ok", "uptodate") and (job.d.get("changed") or job.fresh):
             res = self.works_after(job) or res

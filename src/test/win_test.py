@@ -97,6 +97,7 @@ def g():
     r=mk("gpo",wsus=WS,directErr="8024002E",updates=[U("KB1")]); d=go(r,"update","source=microsoft"); t("policy forbids: report, repair or change nothing",d.get("fatal")=="1" and "beleid" in d["msg"] and "stop " not in calls(r) and "changed" not in d,d)
 def e():
     d=go(mk("svc",breaks="MSSQL",updates=[U("KB1")]),"update"); t("service and port gone reported",d.get("health")=="bad" and W(d,"MSSQL") and W(d,"80") and not W(d,"edgeupdate"),d)
+    t("nothing to wait for: it does not say that a restart may help","afterboot" not in d,d); d=go(mk("svcboot",breaks="MSSQL",updates=[U("KB1",reboot=True)]),"update"); t("a service gone while Windows waits for its restart: only then it shows",d.get("health")=="bad" and d.get("afterboot")=="1" and d.get("reboot")=="1" and W(d,"MSSQL"),d)
     for k in ("ondemand","manual"): d=go(mk("svc"+k,updates=[U("KB1")],**{"to_"+k:"MSSQL"}),"update"); t("a service that now starts another way but runs is fine: "+k,d.get("result")=="ok" and d.get("health")!="bad" and not W(d,"MSSQL"),d)
     d=go(mk("svcboth",breaks="MSSQL",to_manual="MSSQL",updates=[U("KB1")]),"update"); t("a service that starts another way and does not run is reported",d.get("health")=="bad" and W(d,"MSSQL"),d)
     r=mk("vol",free=2,freeAfter=2,updates=[U("KB1")]); d=go(r,"update"); t("full disk: install nothing",d.get("result")=="failed" and "vol" in d["msg"] and "install " not in calls(r),d)
