@@ -696,4 +696,8 @@ def wrap(f):
     except Exception as e:
         import traceback; traceback.print_exc(); res.append(False)
 with ThreadPoolExecutor(10) as ex: list(ex.map(wrap,[f for f in [s_all,s_select,s_host,s_fail,s_net,s_parallel,s_extra,s_win,s_afterboot,s_chain,s_scroll,s_layout,s_reboot,s_hang,s_pair,s_pairfirst,s_pairtell,s_options,s_command,s_quick,s_new,s_software,s_group,s_settings,s_retry,s_iso,s_domain,s_haos,s_value] if not sys.argv[1:] or f.__name__ in sys.argv[1:]]))
+if not all(res):     # the computers of GitHub are thrown away: so show what PowerShell itself said, and the last log of that machine
+    for f in sorted(glob.glob(T+"/*/guests/*/main.out")):
+        d,i=f.split("/guests/")[0],f.split("/")[-2]
+        for x in [f]+sorted(glob.glob(f"{d}/log/*/{i}.log"))[-1:]: print(f"--- {x[len(T)+1:]}\n"+open(x,errors="replace").read()[-1500:])
 print(sum(res),"passed",len(res)-sum(res),"failed"); shutil.rmtree(T,ignore_errors=True) if all(res) else print("kept:",T); sys.exit(not all(res))
