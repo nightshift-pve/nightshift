@@ -10,8 +10,9 @@ def teksten(x,k=""):
     if isinstance(x,dict): return [z for a,b in x.items() for z in teksten(b,a)]
     if isinstance(x,list): return [z for b in x for z in teksten(b,k)]
     return [(k,x)] if isinstance(x,str) else []
+# the sender is root@ and the name of this computer, and that can hold any word, such as "net"
 MAG={"klaar","WEB-EEN","web-een"}
-def ned(a): return [(k,x) for k,x in teksten(a) if nl(x.replace('"Herstart"','')) and not x.endswith('@pve') and x not in MAG and k not in("argv","name","cmk","id","run")]
+def ned(a): return [(k,x) for k,x in teksten(a) if nl(x.replace('"Herstart"','')) and not x.endswith('@pve') and not x.startswith('root@') and x not in MAG and k not in("argv","name","cmk","id","run")]
 p=PG(); T("first page is English",'<html lang="en">' in p and "Sign in" in p and ">Aanmelden<" not in p)
 T("error when signing in is in English",(lambda a:a["code"]==401 and not nl(a["error"]))(api("login",user="jan",realm="pve",password="mis")))
 J=inlog("jan"); K=J["session"]; pick=api("overview",K)["machines"]

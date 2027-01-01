@@ -387,7 +387,7 @@ ls -t /var/lib/vz/dump; [ "$(ls -t /var/lib/vz/dump/vzdump-lxc-101-*.tar.zst | h
 # Can a copy reach anything at all? The real machine reaches all of it, so silence of the copy is not just a mistake in here. Two ways of asking: something in it that calls
 # home from its very first second until it is thrown away, as an agent or a webhook would, and somebody inside who tries every road there is
 outside() { # nothing, or vm
-local c p o me x d gate id=101 cards=() six=; [ "${1:-}" != vm ] || { id=201; six=,ip6=fd00:10::201/64,gw6=fd00:10::1; cards=(--net1 virtio,bridge=vmbr1 --ipconfig1 ip=10.20.0.201/24); }
+local c p o me x d gate id=101 cards=() six=; [ "${1:-}" != vm ] || { id=201; six=,ip6=fd00:10::201/64,gw6=fd00:10::1; cards=(--net1 "virtio,bridge=vmbr1" --ipconfig1 "ip=10.20.0.201/24"); }
 ip link add vmbr1 type bridge; ip addr add 10.20.0.1/24 dev vmbr1; ip link set vmbr1 up; ip addr add fd00:10::1/64 dev vmbr0 nodad
 # a neighbour on both networks. Its network has no name: named ones are what left() looks for
 unshare -n sleep infinity & p=$!; sleep 1
