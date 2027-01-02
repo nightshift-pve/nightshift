@@ -2216,7 +2216,10 @@ class Doer:
             d = read_queue()
             if not d["items"] or d["paused"] or lock_held(cluster_node()):
                 return
-            last = next((st for st in Runs().all(1) if st["done"]), None)
+            runs = Runs().all(1)
+            if runs and running(runs[0]):       # a run gives the lock back just before it writes down how it ended, and that may be: stopped
+                return
+            last = next((st for st in runs if st["done"]), None)
             if last and last["run"] != d["seen"] and (last["end"] or 0) >= d["items"][0]["at"]:
                 d["seen"] = last["run"]
                 if last["stop"] and not last["stop"].startswith("eindtijd"):

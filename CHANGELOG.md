@@ -1,5 +1,9 @@
 # Changes
 
+## 5.46.2
+
+- Stopping a run also stops the queue behind it, until you let it go on. When the queue looked in the very moment that the run ended, the next task started anyway. Now it waits until the run has written down how it ended
+
 ## 5.46.1
 
 - Windows stops some of its own services until the restart that finishes an update. Nightshift called that a problem and did not restart, so the update stayed half done until the next run. Now it restarts first, and then looks whether everything runs. A service that is still gone after that is reported as before
