@@ -1,5 +1,5 @@
 # What goes online is only what is on the list: the site as it is passes, and every way in which something else could slip in is stopped.
-import os,shutil,subprocess,sys,tempfile,zlib
+import json,os,re,shutil,subprocess,sys,tempfile,zlib
 H=os.path.dirname(os.path.abspath(__file__)); SITE=H+"/../../site"; n=bad=0
 def t(name,ok,say=""):
     global n,bad
@@ -45,4 +45,35 @@ for name,change in [("a file that is not on the list",put("business-demo/app.js"
         ("a link in the demo without quotes",add("business-demo/index.html","<a href=//example.com>x</a>")),
         *[("in the demo: "+x,add("business-demo/demo.js","\n"+x)) for x in DEMO]]:
     c,o=look(change); t("stopped: "+name,c==1 and "Traceback" not in o,o)
+
+# A browser keeps files, and a phone keeps tabs. What goes online carries its version, so after an update nobody looks at the old one
+def online(change=None):
+    d=tempfile.mkdtemp(); s=d+"/site"; shutil.copytree(SITE,s)
+    try:
+        if change: change(s)
+        r=subprocess.run([sys.executable,H+"/../site.py",s,"--to",d+"/out"],capture_output=True,text=True); got={}
+        for at,_,names in os.walk(d+"/out"):
+            for x in names:
+                with open(os.path.join(at,x),"rb") as f: got[os.path.relpath(os.path.join(at,x),d+"/out")]=f.read()
+        return r.returncode,r.stdout+r.stderr,got
+    finally: shutil.rmtree(d)
+c,o,A=online(); v=A.get("version.txt",b"").decode().strip(); t("the site is written as it goes online",c==0 and re.fullmatch("[0-9a-f]{12}",v),o)
+t("the same files are the same version",online()[2]==A)
+_,_,B=online(add("style.css","\n/* another colour */")); w=B["version.txt"].decode().strip(); t("one sign more is another version",w!=v and w.encode() in B["index.html"] and v.encode() not in B["index.html"])
+loose=[f"{x}: {y}" for x,data in A.items() if x.endswith((".html",".css",".js")) for y in re.findall(r"""(?:\b(?:src|href)=|from |url\()["']?(?!https?:|data:|[#$])([^"'\s)>]+\.(?:css|js|jpg|png|svg|ico|pdf|ics))["')]""",data.decode())]
+t("nothing is loaded without its version",not loose,"\n".join(loose))
+pages=[x for x in A if x.endswith(".html") and x not in("demo.html","business-demo/index.html")]
+t("every page asks whether it is the newest",len(pages)==5 and all(A[x].count(f'<script src="fresh.js?v={v}" data-version="{v}" defer></script>'.encode())==1 for x in pages),str(pages))
+c,o,C=online(put("business-demo/app.js",b"1")); t("a site that is not right is not written",c==1 and not C,o)
+# fresh.js itself, in a browser that is played: what is online, what the page is, what was tried before
+PLAY="""const [src,online,page,state,open]=JSON.parse(process.argv[1]);let asked=[],again=0,kept=state;
+globalThis.document={currentScript:{dataset:{version:'aaaaaaaaaaaa'}},hidden:false,querySelector:()=>open?{}:null,addEventListener(){}};globalThis.addEventListener=()=>{};globalThis.location={href:'https://x.test/docs.html#a',reload(){again++}};
+globalThis.history={get state(){return kept},replaceState(s){kept=s}};globalThis.fetch=async(u,o)=>{asked.push(o.cache);if(online===null)throw Error('no network');return{ok:true,text:async()=>u.startsWith('version')?online:page}};
+(0,eval)(src);setTimeout(()=>console.log(JSON.stringify([again,asked.length,kept])),30)"""
+NEW="bbbbbbbbbbbb"; GOT=f'<script data-version="{NEW}">'
+if shutil.which("node"):
+    with open(SITE+"/fresh.js") as f: SRC=f.read()
+    for name,args,want in [("the newest page stays",["aaaaaaaaaaaa\n","",None,False],[0,1,None]),("an old page fetches itself again",[NEW+"\n",GOT,None,False],[1,2,{"fresh":NEW}]),("but not twice for one version",[NEW,GOT,{"fresh":NEW},False],[0,1,{"fresh":NEW}]),
+            ("nor while the new page is not there yet",[NEW,"old",None,False],[0,2,None]),("nor under a window that is open",[NEW,GOT,None,True],[0,0,None]),("no network is no trouble",[None,"",None,False],[0,1,None]),("an answer that is no version is nothing",["<html>","",None,False],[0,1,None])]:
+        r=subprocess.run(["node","-e",PLAY,json.dumps([SRC,*args])],capture_output=True,text=True); t("fresh: "+name,r.stdout.strip() and json.loads(r.stdout)==want,r.stdout+r.stderr)
 print(f"{n-bad} passed {bad} failed"); sys.exit(bool(bad))

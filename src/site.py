@@ -2,10 +2,12 @@
 """What may be on the website, and nothing else. Runs before every publication and stops it when something is not as it should be.
 
     python3 src/site.py site                          the folder that is about to be published
+    python3 src/site.py site --to FOLDER              that folder as it goes online: with its version in it, so that nobody keeps an old one
     python3 src/site.py site --live https://…         what is really online: every file, byte for byte
 
 The list below is made by hand on purpose: a file that is not in it does not go online. The demo of Nightshift Business (business-demo/) is a play that was
 written for the site. It is made from the files here only, talks to nothing, and may be read by everybody."""
+import hashlib
 import os
 import re
 import sys
@@ -16,7 +18,7 @@ import zlib
 from html.parser import HTMLParser
 
 FILES = """.well-known/security.txt about.html apple-touch-icon.png business.css business.html business-approval.jpg business-cover.jpg business-report.pdf business-screen.jpg
-business-social.jpg business-summary.jpg city.js demo.html docs.html favicon.ico index.html logo.svg model.js night.jpg night-tall.jpg nightshift-business.ics page.js poster.jpg release.pub show.js social.jpg
+business-social.jpg business-summary.jpg city.js demo.html docs.html favicon.ico fresh.js index.html logo.svg model.js night.jpg night-tall.jpg nightshift-business.ics page.js poster.jpg release.pub show.js social.jpg
 style.css tested.html""".split()
 DEMO = "business-demo/index.html business-demo/demo.css business-demo/demo.js business-demo/data.js".split()
 KINDS = {".html", ".css", ".js", ".jpg", ".png", ".svg", ".ico", ".pdf", ".txt", ".pub", ".ics"}
@@ -125,15 +127,43 @@ def pdf(n, text):
     return out + [f"{n}: says who or what made it: {x}" for x in re.findall(r"/(Author|Creator|Keywords|Subject)\s*(?!\(\)|\(Compass IT\))[(<]", text)]
 
 
+def stamped(root):
+    """Every file as it goes online. Browsers keep files for ten minutes, each on its own, and an open tab for weeks. So whatever a page loads has the version
+    of the site behind its name, and every page looks whether it is still the newest (fresh.js). The version is made of what is in the files."""
+    have = {}
+    for n in sorted([*FILES, *DEMO]):
+        with open(os.path.join(root, n), "rb") as f: have[n] = f.read()
+    all_ = hashlib.sha256()
+    for n, data in have.items(): all_.update(f"{n} {len(data)}\n".encode() + data)
+    version = all_.hexdigest()[:12]
+    names = [n for n in FILES if n.endswith((".css", ".js", ".jpg", ".png", ".svg", ".ico", ".pdf", ".ics"))] + ["demo.html", "business-demo/"] + [n.partition("/")[2] for n in DEMO if not n.endswith(".html")]
+    named = re.compile(r"""(?<=["'`(])((?:\.{1,2}/)?(?:""" + "|".join(map(re.escape, names)) + r"""))(?=["'`)#])""")
+    for n, data in have.items():
+        if not n.endswith((".html", ".css", ".js")): continue
+        text = named.sub(rf"\1?v={version}", data.decode())
+        if n.endswith(".html") and n not in ("demo.html", *DEMO):
+            text = text.replace("</head>", f'<script src="fresh.js?v={version}" data-version="{version}" defer></script>\n</head>', 1)
+        have[n] = text.encode()
+    return {**have, "version.txt": (version + "\n").encode()}
+
+
+def write(root, to):
+    """Writes the site as it goes online in a new folder."""
+    os.makedirs(to)
+    for n, data in stamped(root).items():
+        os.makedirs(os.path.dirname(os.path.join(to, n)), exist_ok=True)
+        with open(os.path.join(to, n), "wb") as f: f.write(data)
+
+
 def live(root, base, wait=20, times=30):
     """What is online has to be what is here. A new version takes a while to arrive."""
-    todo = [*FILES, *DEMO]
+    here = stamped(root); todo = list(here)
     for turn in range(times):
         left = []
         for n in todo:
             try:
-                with urllib.request.urlopen(f"{base.rstrip('/')}/{n}?at={int(time.time())}", timeout=30) as r, open(os.path.join(root, n), "rb") as f:
-                    if r.read() != f.read(): left.append(n)
+                with urllib.request.urlopen(f"{base.rstrip('/')}/{n}?at={int(time.time())}", timeout=30) as r:
+                    if r.read() != here[n]: left.append(n)
             except (OSError, urllib.error.URLError): left.append(n)
         todo = left
         if not todo: return []
@@ -142,7 +172,8 @@ def live(root, base, wait=20, times=30):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) not in (2, 4): raise SystemExit(__doc__)
-    found = live(sys.argv[1], sys.argv[3]) if len(sys.argv) == 4 else look(sys.argv[1])
+    if len(sys.argv) != 2 and (len(sys.argv) != 4 or sys.argv[2] not in ("--to", "--live")): raise SystemExit(__doc__)
+    found = live(sys.argv[1], sys.argv[3]) if sys.argv[2:3] == ["--live"] else look(sys.argv[1])
+    if not found and sys.argv[2:3] == ["--to"]: write(sys.argv[1], sys.argv[3])
     print("\n".join(found) if found else "The site is as it should be: " + str(len(FILES) + len(DEMO)) + " files.")
     raise SystemExit(bool(found))
