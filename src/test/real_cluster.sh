@@ -123,6 +123,9 @@ o=$(N check all --plain); echo "$o" | tail -n 25; has "$o" 'web01.*[0-9]+ update
 # how many updates wait; asked again when the count itself did not make it, for so small a container sometimes runs out of memory
 left() { local k o; for k in 1 2 3; do o=$(n "$1" "pct exec $2 -- sh -c 'apt-get update -q >/dev/null && apt-get -s full-upgrade >/run/left && grep -c ^Inst /run/left'"); [ -n "$o" ] && break; sleep 5; done; echo "$o"; }
 where() { n 1 'pvesh get /cluster/resources --type vm --output-format json' | python3 -c 'import json,sys; print(sorted((x["vmid"],x["node"],x["status"]) for x in json.load(sys.stdin)))'; }
+really() { # the same, but asked of each host itself: the list of the cluster runs up to ten seconds behind, and then says that what just started is still off
+  for i in 1 2 3; do n "$i" 'pct list; qm list' 2>/dev/null | awk -v h="pve$i" '$1 ~ /^[0-9]+$/ { print $1, h, / running / ? "running" : "stopped" }'; done | python3 -c 'import sys; print(sorted((int(a), b, c) for a, b, c in map(str.split, sys.stdin)))'
+}
 halfway() { # node, container: until its update is really installing packages
   n "$1" "pct exec $2 -- sh -c 'for i in \$(seq 150); do pgrep -f \"[d]pkg .*--(unpack|configure)\" >/dev/null && exit 0; sleep 1; done; exit 1'" && return 0
   echo "FAIL  the update in $2 did not begin"; n 1 'tail -n 40 /root/halfway.log; nightshift list; ls -t /var/log/nightshift | head -n 4'; n "$1" "pct status $2; pct exec $2 -- ps ax" | tail -n 25; exit 1
@@ -150,7 +153,7 @@ n 1 'ha-manager rules add node-affinity home --resources ct:102 --nodes pve2:2,p
 care() { n 1 'python3 -c "import json; print(*(n for n, x in json.load(open(\"/etc/pve/ha/manager_status\"))[\"node_status\"].items() if x == \"maintenance\"))"'; }
 boots >boot.old; where | tee where.old
 (while sleep 2; do care 2>/dev/null; done >care.seen) & w=$!
-hosts pve2 pve3 pve1; kill $w; boots >boot.new; where | tee where.new; n 1 'ha-manager status; grep -h " pve2\| pve3" /var/log/nightshift/hosts.log 2>/dev/null | tail -n 30; journalctl -u pve-ha-crm --no-pager -n 40'
+hosts pve2 pve3 pve1; kill $w; boots >boot.new; really | tee where.new; n 1 'ha-manager status; grep -h " pve2\| pve3" /var/log/nightshift/hosts.log 2>/dev/null | tail -n 30; journalctl -u pve-ha-crm --no-pager -n 40'
 grep -q pve2 care.seen; t "HA has the host in maintenance as long as it restarts" $?
 # A host that is off stays in it until it is back. What counts is that nobody asks for it any more
 o2=$(n 1 'cat /etc/pve/ha/manager_status'); echo "$o2"; ! has "$o2" '"maintenance": *1' && ! has "$(care)" 'pve[12]' && ! has "$o" 'has this host in maintenance'; t "and none is asked for afterwards, also not for the one that stayed away" $?
@@ -160,14 +163,14 @@ has "$o" 'pve3.*not back.*Still on another host: dns02'; t "pve3 stays away: it 
 [ "$(sed -n 1p boot.old)" = "$(sed -n 1p boot.new)" ]; t "no other host is restarted after that" $?
 [ "$(grep -o running where.new | wc -l)" = 5 ]; t "every machine still runs" $?
 vm 3 disk3.qcow2 3700; up 3 'pvecm status | grep -q "Quorate: *Yes" && touch /etc/pve/writable && rm /etc/pve/writable' 80
-boots >boot.old; hosts pve3; boots >boot.new; where | tee where.new
+boots >boot.old; hosts pve3; boots >boot.new; really | tee where.new
 [ "$(sed -n 3p boot.old)" != "$(sed -n 3p boot.new)" ] && ! has "$o" 'failed' && [ "$(grep -o running where.new | wc -l)" = 5 ]; t "pve3 is on again: restarting it works, and every machine runs" $?
 o2=$(care); echo "in maintenance now: $o2"; [ -z "$o2" ]; t "and no host is in maintenance any more" $?
 
 say "a host that an administrator has in maintenance"
 n 1 'ha-manager crm-command node-maintenance enable pve3'; up 1 'grep -q "\"pve3\": *\"maintenance\"" /etc/pve/ha/manager_status'
 boots >boot.old; (while sleep 1; do where 2>/dev/null; done >where.seen) & w=$!
-hosts pve2; kill $w; boots >boot.new; where | tee where.new; o2=$(care); echo "in maintenance now: $o2"
+hosts pve2; kill $w; boots >boot.new; really | tee where.new; o2=$(care); echo "in maintenance now: $o2"
 # pve1 may have no room for them, then they are off for a while: that is fine, as long as they do not go to pve3
 [ "$(sed -n 2p boot.old)" != "$(sed -n 2p boot.new)" ] && [ -s where.seen ] && ! grep -q "'pve3'" where.seen && [ "$(grep -o running where.new | wc -l)" = 5 ]; t "pve2 restarts, nothing moves to pve3, and every machine runs" $?
 [ "$o2" = pve3 ]; t "pve3 stays in maintenance, and pve2 does not" $?
@@ -269,14 +272,14 @@ say "restarting all hosts, one by one"
 for i in 1 2 3; do n "$i" 'cat /proc/sys/kernel/random/boot_id'; done >boot.old
 n 2 'pct set 104 --onboot 0; pct shutdown 104'          # what is off has to stay off; with onboot Proxmox itself would start it again
 for _ in $(seq 20); do where | grep -q "104, 'pve2', 'stopped'" && break; sleep 3; done
-where | tee where.old; N hosts
+really | tee where.old; N hosts
 from=$(date +%s); watching=(); for a in 101 102 103 201; do (while :; do ping -c 1 -W 1 "10.9.0.$a" >/dev/null 2>&1 && date +%s.%N; sleep .5; done >"seen$a") & watching+=($!); done
 N hosts restart pve1 pve2 pve3
 for _ in $(seq 150); do sleep 6; o=$(N hosts); has "$o" '^HOSTS' && break; done      # no answer, or a connection that is closed: pve1 is restarting itself
 sleep 60; to=$(date +%s); kill "${watching[@]}" 2>/dev/null; echo "$o"; n 1 'cat /var/log/nightshift/hosts.json 2>/dev/null || ls /var/log/nightshift' | head -c 1500; echo
 for i in 1 2 3; do n "$i" 'cat /proc/sys/kernel/random/boot_id'; done >boot.new
 [ "$(sort boot.old boot.new | uniq | wc -l)" = 6 ]; t "every host really restarted" $?
-where | tee where.new; cmp -s where.old where.new && [ "$(grep -o running where.new | wc -l)" = 4 ]; t "every machine is home again, and what was off is still off" $?
+really | tee where.new; cmp -s where.old where.new && [ "$(grep -o running where.new | wc -l)" = 4 ]; t "every machine is home again, and what was off is still off" $?
 n 2 'dmesg | grep -i mmp | tail -n 3'
 # the longest time without an answer, also before the first and after the last one: a machine that never answered was away all the time
 gap() { awk -v p="$from" -v to="$to" '$1-p>m {m=$1-p} {p=$1} END {if (to-p>m) m=to-p; printf "%d\n", m+.5}' "seen$1"; }
